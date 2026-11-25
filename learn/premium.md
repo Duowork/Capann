@@ -8,7 +8,8 @@ ever being lost.
 Everything here exists only in the premium build. `PREMIUM_ENABLED`
 (`src/shared/features.ts`) gates the build and `premiumActive(account)` a
 feature (premium build, signed in, paid); `scripts/build.mjs` adds the website
-connection and the side panel to the premium manifest. The free build shows
+connection to the premium manifest and the Screenshot and Links tabs to the
+side panel (every build has the panel, with Settings). The free build shows
 one link to the pricing page and makes no network calls.
 
 What a paid account gets:
@@ -119,7 +120,8 @@ A job has two halves that finish independently:
 
 The copy starts at `ask`, `saving`, or `skipped` from the stored preference.
 `ask` shows the dialog; "Don't ask again" stores `always` or `never`, which the
-Record view shows as **Keep a copy**. An unanswered dialog counts as "No
+side panel's Settings tab shows as **Keep a copy** (it sends
+`premium-copy-preference`, and the worker saves it). An unanswered dialog counts as "No
 thanks" after ten minutes, since the link exists.
 
 The job is done when the upload has finished and the copy is settled. Only then

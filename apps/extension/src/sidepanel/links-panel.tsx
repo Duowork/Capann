@@ -22,7 +22,7 @@ import {
   LinkSimpleIcon,
   PlayIcon,
 } from "@phosphor-icons/react";
-import { API_URL } from "../shared/features";
+import { API_URL, PREMIUM_UNLOCKED } from "../shared/features";
 import { ApiError, listLinks, requestMagicLink } from "@capann/api-client";
 import { RETENTION_DAYS } from "@capann/contract";
 import {
@@ -316,8 +316,9 @@ export function LinksPanel() {
       )}
       {sync === "signed-out" && (
         <p role="status" style={{ ...MUTED, marginTop: 16 }}>
-          Showing links saved in this browser. Sign in from Capann's Record view to see
-          links from all your devices.
+          {PREMIUM_UNLOCKED
+            ? "Dev build: links need a signed-in, paid account on a server, so recordings are saved to your computer instead."
+            : "Showing links saved in this browser. Sign in from Capann's Record view to see links from all your devices."}
         </p>
       )}
 

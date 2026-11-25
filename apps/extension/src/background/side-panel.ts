@@ -1,11 +1,10 @@
 /**
  * Opens Chrome's side panel on one of its tabs (`SidePanelSection`).
  *
- * The side panel ships in the premium build only (screenshot styling and
- * Links are both Premium; the free manifest has no side panel). The requested
- * tab is written to
+ * Every build has the side panel: the premium build shows Screenshot, Links,
+ * and Settings; the free build only Settings. The requested tab is written to
  * `chrome.storage.session`, which the panel reads on load and follows while
- * open, so opening it from "Style" or "My links" lands on the right tab even
+ * open, so opening it from "Style", "My links", or "Settings" lands on the right tab even
  * if it was already open.
  *
  * `sidePanel.open()` must run in the same task as the user's click, so it is

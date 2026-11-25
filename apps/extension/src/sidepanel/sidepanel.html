@@ -52,9 +52,28 @@
       }
       dialog[open] { animation: fade-in 180ms var(--ease-morph) both; }
       .pop { animation: pop 320ms var(--ease-morph) both; }
+      /* Settings' step slider (settings-panel.tsx): the thumb carries focus. */
+      .spinner {
+        width: 12px;
+        height: 12px;
+        flex: none;
+        border-radius: 999px;
+        border: 2px solid rgba(255, 255, 255, 0.18);
+        border-top-color: var(--accent-violet);
+        animation: spin 800ms linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .step-slider { outline: none; }
+      .step-slider:focus-visible .step-slider-thumb {
+        box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.6), 0 1px 4px rgba(0, 0, 0, 0.45) !important;
+      }
+      .step-slider-thumb { transition: left 180ms var(--ease-morph); }
+      .step-slider-fill { transition: width 180ms var(--ease-morph); }
       .row { animation: fade-in 180ms var(--ease-morph) both; }
       @media (prefers-reduced-motion: reduce) {
         .pop, .row, dialog[open] { animation: none; }
+        .step-slider-thumb, .step-slider-fill { transition: none; }
+        .spinner { animation-duration: 2400ms; }
       }
     </style>
   </head>

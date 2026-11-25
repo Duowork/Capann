@@ -12,7 +12,8 @@
  * clears it when the panel closes.
  */
 
-import { DotsSixIcon } from "@phosphor-icons/react";
+import { DotsSixIcon, GearSixIcon } from "@phosphor-icons/react";
+import { PREMIUM_UNLOCKED } from "../shared/features";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -68,6 +69,11 @@ export interface CapannShellProps {
   onPositionChange: (position: ShellPosition) => void;
   /** Fade the panel out (parent keeps it mounted until the fade finishes). */
   closing?: boolean;
+  /**
+   * Opens the side panel's Settings tab. Shown as "Settings" at the bottom of
+   * every view, since settings cover recording now and annotation later.
+   */
+  onOpenSettings?: () => void;
   children: ReactNode;
 }
 
@@ -89,6 +95,7 @@ export function CapannShell({
   position,
   onPositionChange,
   closing = false,
+  onOpenSettings,
   children,
 }: CapannShellProps) {
   const panelRef = useRef<HTMLElement>(null);
@@ -275,6 +282,53 @@ export function CapannShell({
         {children}
       </div>
 
+      {(onOpenSettings || PREMIUM_UNLOCKED) && (
+        <footer
+          style={{
+            display: "flex",
+            alignItems: "center",
+            minHeight: 18,
+            marginTop: 14,
+            paddingTop: 10,
+            borderTop: "1px solid rgba(255,255,255,0.08)",
+          }}
+        >
+          {onOpenSettings && (
+          <button
+            type="button"
+            className="capann-settings-link"
+            onClick={onOpenSettings}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "2px 0",
+              border: 0,
+              background: "transparent",
+              color: "#8B8B93",
+              font: "500 12px/1.2 Manrope, Inter, system-ui, sans-serif",
+              cursor: "pointer",
+            }}
+          >
+            <GearSixIcon size={14} weight="fill" aria-hidden="true" />
+            Settings
+          </button>
+          )}
+          {PREMIUM_UNLOCKED && (
+            <span
+              title="npm run build:dev: Premium is unlocked for testing. Never ship this build."
+              style={{
+                marginLeft: "auto",
+                color: "#8B8B93",
+                font: "500 11px/1.2 Manrope, Inter, system-ui, sans-serif",
+              }}
+            >
+              Dev build
+            </span>
+          )}
+        </footer>
+      )}
+
       <style>{`
         /* Every panel opens the same way: its rows stagger in (--stagger-row,
            50ms apart) for the first moments after mount. Rows that appear
@@ -307,6 +361,12 @@ export function CapannShell({
         .capann-rows.entering > :only-child > :nth-child(11) { animation-delay: 500ms; }
         .capann-rows.entering > :not(:only-child):nth-child(12),
         .capann-rows.entering > :only-child > :nth-child(12) { animation-delay: 550ms; }
+        .capann-settings-link:hover { color: #F5F5F7 !important; }
+        .capann-settings-link:focus-visible {
+          outline: 2px solid #A78BFA;
+          outline-offset: 2px;
+          border-radius: 4px;
+        }
         @keyframes panelOut {
           from { opacity: 1; }
           to { opacity: 0; }

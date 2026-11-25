@@ -37,6 +37,16 @@ if (!EDITIONS.includes(edition)) {
 }
 const premium = edition === 'premium';
 
+// `--unlock-premium` (`npm run build:dev` / `watch:dev`): the premium edition
+// with every Premium gate open and no sign-in prompts, for testing on this
+// machine. Links still need a signed-in, paid account on a server. Never in
+// capann.config.json, so no branch can build or ship it by default.
+const unlocked = process.argv.includes('--unlock-premium');
+if (unlocked && !premium) {
+  console.error('--unlock-premium needs the premium edition (--edition=premium).');
+  process.exit(1);
+}
+
 // Premium backend and website. `--api-url=` / `--site-url=` point a local build
 // at `wrangler dev` and the website's dev server without editing the config.
 function origin(name, value) {
@@ -56,21 +66,18 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(path.join(dist, 'icons'), { recursive: true });
 mkdirSync(path.join(dist, 'offscreen'), { recursive: true });
 mkdirSync(path.join(dist, 'permissions'), { recursive: true });
-if (premium) mkdirSync(path.join(dist, 'sidepanel'), { recursive: true });
+mkdirSync(path.join(dist, 'sidepanel'), { recursive: true });
 
 // The manifest is generated per edition from manifest.json. Premium adds the
 // website, as the one page allowed to hand the extension a sign-in session.
-// The free build drops the side panel: its tabs (screenshot styling, links)
-// are both Premium.
+// Both builds have the side panel: the free build's shows only Settings
+// (screenshot styling and links are Premium).
 const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 if (premium) {
   // Match patterns cannot name a port, and a pattern without one matches all,
   // so a localhost dev site still connects.
   const site = new URL(siteUrl);
   manifest.externally_connectable = { matches: [`${site.protocol}//${site.hostname}/*`] };
-} else {
-  delete manifest.side_panel;
-  manifest.permissions = manifest.permissions.filter((permission) => permission !== 'sidePanel');
 }
 writeFileSync(path.join(dist, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 for (const file of readdirSync(path.join(root, 'icons'))) {
@@ -78,14 +85,14 @@ for (const file of readdirSync(path.join(root, 'icons'))) {
 }
 copyFileSync(path.join(root, 'src/offscreen/offscreen.html'), path.join(dist, 'offscreen.html'));
 copyFileSync(path.join(root, 'src/permissions/permissions.html'), path.join(dist, 'permissions.html'));
-if (premium) copyFileSync(path.join(root, 'src/sidepanel/sidepanel.html'), path.join(dist, 'sidepanel.html'));
+copyFileSync(path.join(root, 'src/sidepanel/sidepanel.html'), path.join(dist, 'sidepanel.html'));
 
 const entryPoints = {
   'background/service-worker': path.join(root, 'src/background/service-worker.ts'),
   'content/overlay': path.join(root, 'src/content/overlay.tsx'),
   'offscreen/recorder': path.join(root, 'src/offscreen/recorder.ts'),
   'permissions/permissions': path.join(root, 'src/permissions/permissions.ts'),
-  ...(premium ? { 'sidepanel/sidepanel': path.join(root, 'src/sidepanel/sidepanel.tsx') } : {}),
+  'sidepanel/sidepanel': path.join(root, 'src/sidepanel/sidepanel.tsx'),
 };
 
 const options = {
@@ -100,12 +107,15 @@ const options = {
   jsxDev: false,
   define: {
     __CAPANN_EDITION__: JSON.stringify(edition),
+    __CAPANN_UNLOCKED__: JSON.stringify(unlocked),
     __CAPANN_API_URL__: JSON.stringify(apiUrl),
     __CAPANN_SITE_URL__: JSON.stringify(siteUrl),
   },
 };
 
-const target = premium ? ` (api ${apiUrl}, site ${siteUrl})` : '';
+const target =
+  (premium ? ` (api ${apiUrl}, site ${siteUrl})` : '') +
+  (unlocked ? ' — DEV BUILD: Premium unlocked, never ship this' : '');
 if (watch) {
   const ctx = await context(options);
   await ctx.watch();

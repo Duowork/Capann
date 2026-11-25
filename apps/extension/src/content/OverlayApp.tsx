@@ -52,6 +52,16 @@
  *   document into page space at once; losing Premium only switches back once
  *   the document is empty. Anything that maps annotations to the screen must
  *   use `pageScroll()`, never `window.scrollX/Y` directly.
+ * - Start counts down on screen first (`countdown`, 3/5/10 s from Settings),
+ *   THEN runs the unchanged capture sequence (`startRecording`: hide, mint the
+ *   stream ID, record). During the count, `record-arm` has the recorder get
+ *   the camera, microphone, and encoder ready (nothing touching the tab), so
+ *   the capture starts at zero; a countdown that ends without a start sends
+ *   `record-disarm`. The countdown overlay lives in #capann-host, so the
+ *   synchronous host hide removes it; with "Annotate screen" it unmounts in
+ *   the same render as `captureHidden`, and `startRecording` already waits two
+ *   frames before minting. Never mint the stream ID before the countdown
+ *   ends: Chrome's IDs expire within seconds.
  * - For the annotation overlay, the shadow host is the only sanctioned way to
  *   make Capann invisible to a capture. Hiding it hides everything: canvases,
  *   shell, timer/mask chips, and any open text composer.
@@ -184,8 +194,12 @@ import {
 } from "../shared/screenshot-style";
 import type { ScreenshotStyle } from "../shared/screenshot-style";
 import { CapannShell, PANEL_FADE_MS, SHELL_BUTTON } from "./shell";
+import { RecordingCountdown } from "./countdown";
+import { useCapannSettings } from "../shared/settings";
 import type { ShellPosition } from "./shell";
 import { AnnotateControls } from "./annotate-controls";
+import { useRememberedChoices } from "./remembered";
+import type { RememberedChoices } from "./remembered";
 import { ShadowRootContext } from "./overlay";
 import { annotateBridge } from "./annotate-bridge";
 import {
@@ -598,6 +612,9 @@ export function OverlayApp() {
     "idle" | "preparing" | "ready" | "failed"
   >("idle");
   const [startRequested, setStartRequested] = useState(false);
+  // Seconds left before a requested recording starts; null when not counting.
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const { countdownSeconds } = useCapannSettings();
   const [permissionRequested, setPermissionRequested] = useState(false);
   const [mediaPermission, setMediaPermission] =
     useState<MediaPermissionState | null>(null);
@@ -2507,6 +2524,9 @@ export function OverlayApp() {
       .sendMessage({ kind: "open-side-panel", section } satisfies ContentToBackgroundMessage)
       .catch(() => undefined);
   }, []);
+  /** "Settings" at the bottom of every panel view. */
+  const openSettings = useCallback(() => openSidePanel("settings"), [openSidePanel]);
+  const openRecordings = useCallback(() => openSidePanel("recordings"), [openSidePanel]);
 
   // The frame style is a preference the side panel edits; follow it live.
   const screenshotOpen = uiView === "screenshot";
@@ -2689,6 +2709,82 @@ export function OverlayApp() {
     shadowRoot,
     startRequested,
   ]);
+
+  // Start → a countdown on screen → `startRecording` at zero. The countdown
+  // runs before the capture sequence, so it is never in the video and the
+  // short-lived stream ID is only minted once it ends (see the fusion note).
+  const requestRecording = useCallback(() => {
+    if (startRequested || countdown !== null) return;
+    if (recorderPreparation !== "ready") {
+      void prepareRecorder();
+      return;
+    }
+    commitTextInput();
+    handleDrawModeToggle(false);
+    setCountdown(countdownSeconds);
+    // The recorder gets the camera, microphone, and encoder ready during the
+    // countdown, so the capture starts at zero instead of seconds after it.
+    void chrome.runtime
+      .sendMessage({ kind: "record-arm", ...recordOptions } satisfies ContentToBackgroundMessage)
+      .catch(() => undefined);
+  }, [
+    commitTextInput,
+    countdown,
+    countdownSeconds,
+    handleDrawModeToggle,
+    prepareRecorder,
+    recordOptions,
+    recorderPreparation,
+    startRequested,
+  ]);
+  const cancelCountdown = useCallback(() => setCountdown(null), []);
+
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      setCountdown(null);
+      void startRecording();
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setCountdown((left) => (left === null ? null : left - 1)),
+      1_000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [countdown, startRecording]);
+
+  // Leaving the Record view (Back, Close, the shortcut) cancels the countdown.
+  useEffect(() => {
+    if (uiView !== "record") setCountdown(null);
+  }, [uiView]);
+
+  // A countdown that ends without starting a capture (Cancel, Esc, leaving the
+  // Record view, a recorder that wasn't ready) releases what record-arm got
+  // ready, so the camera doesn't stay on. Reaching zero starts the capture in
+  // the same render (`startRequested`), which adopts it instead.
+  const counting = countdown !== null;
+  const wasCountingRef = useRef(false);
+  useEffect(() => {
+    if (wasCountingRef.current && !counting && !startRequested)
+      void chrome.runtime
+        .sendMessage({ kind: "record-disarm" } satisfies ContentToBackgroundMessage)
+        .catch(() => undefined);
+    wasCountingRef.current = counting;
+  }, [counting, startRequested]);
+
+  // Esc cancels the countdown, before any other Esc handling (the page's own
+  // included): capture phase on window, and the event stops here.
+  useEffect(() => {
+    if (!counting) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setCountdown(null);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [counting]);
 
   // Create the offscreen document while the user chooses recording options.
   // Getting the recorder ready up front means the tab stream ID can be handed
@@ -3168,7 +3264,9 @@ export function OverlayApp() {
             setStartRequested(false);
             setUiView("record");
             setStatusText(
-              message.status.state === "saved"
+              message.status.state === "saving"
+                ? "Saving video"
+                : message.status.state === "saved"
                 ? "Recording saved"
                 : message.status.state === "sharing"
                   ? "Creating your link"
@@ -3255,6 +3353,55 @@ export function OverlayApp() {
     recordingStatus.state === "recording" ||
     recordingStatus.state === "paused" ||
     recordingStatus.state === "starting";
+  // The capture is over and the recorder is finishing the file: Start waits.
+  const savingVideo = recordingStatus.state === "saving";
+
+  // The panel's choices carry over between pages, tabs, and restarts
+  // (remembered.ts). The Screenshot tool is a step, not a way of drawing, so
+  // while it is picked the tool remembered stays the one before it. They are
+  // applied again whenever the panel opens with no recording running, so a
+  // choice made in another tab carries over, but never mid-recording: the
+  // Record toggles must keep showing what is being recorded.
+  const rememberedChoices = {
+    ...(tool === "screenshot" ? {} : { tool }),
+    color,
+    strokeWidth,
+    headStyle,
+    filled,
+    textFont,
+    zoomLevel,
+    lensSize,
+    camera: recordOptions.camera,
+    microphone: recordOptions.microphone,
+    tabAudio: recordOptions.tabAudio,
+  };
+  const applyRemembered = useCallback((choices: Partial<RememberedChoices>) => {
+    if (choices.tool) setTool(choices.tool);
+    if (choices.color) setColor(choices.color);
+    if (choices.strokeWidth !== undefined) setStrokeWidth(choices.strokeWidth);
+    if (choices.headStyle) setHeadStyle(choices.headStyle);
+    if (choices.filled !== undefined) setFilled(choices.filled);
+    if (choices.textFont) setTextFont(choices.textFont);
+    if (choices.zoomLevel !== undefined) setZoomLevel(choices.zoomLevel);
+    if (choices.lensSize) setLensSize(choices.lensSize);
+    setRecordOptions((options) => {
+      const next = {
+        camera: choices.camera ?? options.camera,
+        microphone: choices.microphone ?? options.microphone,
+        tabAudio: choices.tabAudio ?? options.tabAudio,
+      };
+      return next.camera === options.camera &&
+        next.microphone === options.microphone &&
+        next.tabAudio === options.tabAudio
+        ? options
+        : next;
+    });
+  }, []);
+  useRememberedChoices(
+    rememberedChoices,
+    applyRemembered,
+    uiView !== "closed" && !recordingIsActive,
+  );
   // Options are on by default, so a fresh install needs one grant before the
   // camera bubble or microphone audio can be included.
   const missingPermissions: ("camera" | "microphone")[] = [];
@@ -3485,6 +3632,32 @@ export function OverlayApp() {
           white-space: pre;
           transform-origin: 0 0;
         }
+        .capann-spinner {
+          width: 12px;
+          height: 12px;
+          flex: none;
+          border-radius: 999px;
+          border: 2px solid rgba(255,255,255,0.18);
+          border-top-color: #A78BFA;
+          animation: capannSpin 800ms linear infinite;
+        }
+        @keyframes capannSpin { to { transform: rotate(360deg); } }
+        .capann-text-link {
+          padding: 0;
+          border: 0;
+          background: none;
+          color: #F5F5F7;
+          font: inherit;
+          text-decoration: underline;
+          text-decoration-color: rgba(245,245,247,0.3);
+          text-underline-offset: 3px;
+          cursor: pointer;
+        }
+        .capann-text-link:hover { text-decoration-color: #F5F5F7; }
+        .capann-text-link:focus-visible { outline: 2px solid #A78BFA; outline-offset: 2px; border-radius: 2px; }
+        @media (prefers-reduced-motion: reduce) {
+          .capann-spinner { animation-duration: 2400ms; }
+        }
         .free-text-composer::placeholder {
           color: rgba(139, 139, 147, 0.85);
           opacity: 1;
@@ -3501,6 +3674,7 @@ export function OverlayApp() {
             position={panelPosition}
             onPositionChange={setPanelPosition}
             closing={panelClosing}
+            onOpenSettings={openSettings}
           >
             <div style={{ display: "grid", gap: 8 }}>
                <button
@@ -3568,6 +3742,7 @@ export function OverlayApp() {
             position={panelPosition}
             onPositionChange={setPanelPosition}
             closing={panelClosing}
+            onOpenSettings={annotatingCapture ? undefined : openSettings}
           >
             <AnnotateControls
               {...controlProps}
@@ -3605,6 +3780,7 @@ export function OverlayApp() {
             position={panelPosition}
             onPositionChange={setPanelPosition}
             closing={panelClosing}
+            onOpenSettings={openSettings}
           >
             <AnnotateControls
               {...controlProps}
@@ -3633,6 +3809,7 @@ export function OverlayApp() {
             position={panelPosition}
             onPositionChange={setPanelPosition}
             closing={panelClosing}
+            onOpenSettings={openSettings}
           >
             <PremiumStyles />
             {/* Positioning context for the "Save a copy?" dialog. */}
@@ -3704,10 +3881,12 @@ export function OverlayApp() {
             )}
             {!recordingIsActive && (
               <button
-                onClick={() => void startRecording()}
+                onClick={requestRecording}
                 disabled={
                   recorderPreparation === "preparing" ||
                   startRequested ||
+                  counting ||
+                  savingVideo ||
                   shareBusy
                 }
                 style={{
@@ -3721,18 +3900,22 @@ export function OverlayApp() {
                   cursor:
                     recorderPreparation === "preparing" ||
                     startRequested ||
+                    savingVideo ||
                     shareBusy
                       ? "wait"
                       : "pointer",
                   opacity:
                     recorderPreparation === "preparing" ||
                     startRequested ||
+                    savingVideo ||
                     shareBusy
                       ? 0.65
                       : 1,
                 }}
               >
-                {shareBusy
+                {savingVideo
+                  ? "Saving video…"
+                  : shareBusy
                   ? "Finishing your link…"
                   : recorderPreparation === "preparing"
                     ? "Preparing recorder…"
@@ -3795,14 +3978,57 @@ export function OverlayApp() {
               </>
             )}
             {recordingStatus.state === "error" && (
-              <p role="alert" style={{ color: "#FCA5A5", margin: "14px 0 0" }}>
+              <p
+                role="alert"
+                style={{
+                  // A stalled save is a heads-up (plain text): the download
+                  // may still finish, and then "Saved" replaces it.
+                  color: recordingStatus.code === "FILE_SAVE_STALLED" ? undefined : "#FCA5A5",
+                  margin: "14px 0 0",
+                }}
+              >
                 {recordingStatus.error}
               </p>
             )}
+            {recordingStatus.state === "saving" && (
+              <div role="status" style={{ margin: "14px 0 0" }}>
+                <p style={{ display: "flex", alignItems: "center", gap: 8, margin: 0 }}>
+                  <span aria-hidden="true" className="capann-spinner" />
+                  Saving video…
+                </p>
+                <p style={{ margin: "4px 0 0", color: "#8B8B93", fontSize: 11 }}>
+                  It keeps saving if you close Capann.{" "}
+                  <button type="button" className="capann-text-link" onClick={openRecordings}>
+                    Recordings
+                  </button>
+                </p>
+              </div>
+            )}
             {recordingStatus.state === "saved" && (
-              <p role="status" style={{ color: "#86EFAC", margin: "14px 0 0" }}>
-                Saved {recordingStatus.filename}
-              </p>
+              <div role="status" style={{ margin: "14px 0 0" }}>
+                <p style={{ color: "#86EFAC", margin: 0, overflowWrap: "anywhere" }}>
+                  Saved {recordingStatus.filename}
+                </p>
+                <p style={{ display: "flex", gap: 14, margin: "6px 0 0", fontSize: 11 }}>
+                  <button
+                    type="button"
+                    className="capann-text-link"
+                    onClick={() =>
+                      void chrome.runtime
+                        .sendMessage({
+                          kind: "recording-show-file",
+                          sessionId: recordingStatus.sessionId,
+                        } satisfies ContentToBackgroundMessage)
+                        .catch(() => undefined)
+                    }
+                  >
+                    Show in folder
+                  </button>
+                  <button type="button" className="capann-text-link" onClick={openRecordings}>
+                    Recordings
+                  </button>
+                </p>
+              </div>
             )}
             {recordingStatus.state === "discarded" && (
               <p role="status" style={{ color: "#8B8B93", margin: "14px 0 0" }}>
@@ -3844,6 +4070,10 @@ export function OverlayApp() {
               )}
             </div>
           </CapannShell>
+        )}
+
+        {countdown !== null && countdown > 0 && (
+          <RecordingCountdown seconds={countdown} onCancel={cancelCountdown} />
         )}
 
         {/* Timer chip (bottom-left) — independent of the active view */}

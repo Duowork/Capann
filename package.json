@@ -15,6 +15,8 @@
     "watch": "npm run watch -w @capann/extension",
     "watch:free": "npm run watch:free -w @capann/extension",
     "watch:premium": "npm run watch:premium -w @capann/extension",
+    "build:dev": "npm run build:dev -w @capann/extension",
+    "watch:dev": "npm run watch:dev -w @capann/extension",
     "test:wiring": "npm run test:wiring -w @capann/extension",
     "test:premium": "npm run test:premium -w @capann/extension",
     "api:dev": "npm run dev -w @capann/api",

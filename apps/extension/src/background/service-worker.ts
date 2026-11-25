@@ -18,6 +18,8 @@ import {
   shareRequestForStop,
 } from "./premium";
 import { openSidePanel } from "./side-panel";
+import { findRecording, updateRecording } from "../shared/recordings";
+import type { LocalRecording } from "../shared/recordings";
 
 if (PREMIUM_ENABLED) registerWebsiteMessaging();
 
@@ -114,6 +116,8 @@ function updateActionBadge(status: RecordingStatus): void {
     let title = "Open Capann on this page";
     if (status.state === "error") {
       title = `Capann — ${status.error}`;
+    } else if (status.state === "saving") {
+      title = "Capann is saving your recording";
     } else if (status.state === "saved") {
       title = `Capann — Saved ${status.filename}`;
     } else if (status.state === "sharing") {
@@ -430,6 +434,15 @@ function notifyRecordingTab(status: RecordingStatus): void {
   latestStatus = status;
   recordingPaused = status.state === "paused";
   updateActionBadge(status);
+  // Listed in the side panel's Recordings tab from the moment it's saving, so
+  // it can be followed (and found) after Capann's panel is closed.
+  if (status.state === "saving")
+    void updateRecording(status.sessionId, {
+      filename: status.filename,
+      state: "saving",
+      durationMs: status.durationMs,
+      ...(recordingTabId !== null ? { tabId: recordingTabId } : {}),
+    });
   if (recordingTabId === null) return;
   const tabId = recordingTabId;
   void sendToTab(tabId, { kind: "recording-status", status }).catch(
@@ -452,6 +465,13 @@ function notifyRecordingTab(status: RecordingStatus): void {
   }
 }
 
+/** Downloads still reading a Blob made by the offscreen document. */
+async function offscreenDownloadsPending(): Promise<boolean> {
+  const prefix = `blob:${chrome.runtime.getURL("")}`;
+  const running = await chrome.downloads.search({ state: "in_progress" });
+  return running.some((item) => (item.finalUrl || item.url).startsWith(prefix));
+}
+
 // "Idle" means no recording AND no share job: after a Premium stop the
 // recording is over but the document still holds the file it is uploading.
 // The share job reports `recorder-share-finished`, which calls this again.
@@ -459,10 +479,131 @@ async function closeOffscreenIfIdle(): Promise<void> {
   if (recordingActive) return;
   if (await offscreenDocumentExists()) {
     if (await offscreenBusy()) return;
+    // A download still reading one of its Blobs (a recording, a Premium copy)
+    // keeps it open; downloads.onChanged calls this again when it finishes.
+    if (await offscreenDownloadsPending()) return;
     await closeOffscreen();
     offscreenCreatePromise = null;
     offscreenReady = false;
   }
+}
+
+/**
+ * Tells the page how a recording's save went. While that recording is the
+ * current one this is its normal status. Once it has ended (the page stopped
+ * waiting for a stalled download, or the worker restarted since Stop), the
+ * result is shown only while nothing newer is: a status for an old recording
+ * must never reach a recording in progress, because it would end that
+ * recording on the page and bring the overlay back into the capture.
+ */
+function reportSaveResult(entry: LocalRecording, status: RecordingStatus): void {
+  if (entry.id === currentSessionId) {
+    notifyRecordingTab(status);
+    return;
+  }
+  if (recordingActive) return;
+  if (latestStatus.state !== "idle" && latestStatus.sessionId !== entry.id) return;
+  latestStatus = status;
+  updateActionBadge(status);
+  if (entry.tabId !== undefined)
+    void sendToTab(entry.tabId, { kind: "recording-status", status }).catch(() => undefined);
+}
+
+/**
+ * A recording's download finished (or failed). "saved" waits for this rather
+ * than for the download to start, and so does closing the offscreen document
+ * that holds the Blob. Idempotent: the download callback and onChanged can
+ * both report the same download.
+ */
+async function onDownloadFinished(downloadId: number, ok: boolean): Promise<void> {
+  const entry = await findRecording((item) => item.downloadId === downloadId);
+  if (entry && entry.state === "saving") {
+    await updateRecording(entry.id, { state: ok ? "saved" : "failed" });
+    // Premium copies report through their share card instead.
+    if (!entry.id.startsWith("copy-"))
+      reportSaveResult(
+        entry,
+        ok
+          ? { state: "saved", filename: entry.filename, sessionId: entry.id }
+          : {
+              state: "error",
+              error: toUserError("", "FILE_SAVE_FAILED"),
+              code: "FILE_SAVE_FAILED",
+              sessionId: entry.id,
+            },
+      );
+  }
+  void closeOffscreenIfIdle();
+}
+
+/** Ties a download to its recording, then settles it if it already finished. */
+async function trackRecordingDownload(id: string, downloadId: number): Promise<void> {
+  await updateRecording(id, { downloadId });
+  const [item] = await chrome.downloads.search({ id: downloadId });
+  if (item?.state === "complete" || item?.state === "interrupted")
+    await onDownloadFinished(downloadId, item.state === "complete");
+}
+
+chrome.downloads.onChanged.addListener((delta) => {
+  const state = delta.state?.current;
+  if (state === "complete" || state === "interrupted")
+    void onDownloadFinished(delta.id, state === "complete");
+});
+
+// A recording's download is checked every 2 seconds while it runs. Five
+// checks in a row without progress (about 10 seconds) and the page stops
+// waiting for it. Each check is an extension API call, which also keeps the
+// worker alive while it watches.
+const DOWNLOAD_CHECK_MS = 2_000;
+const DOWNLOAD_STALL_CHECKS = 5;
+
+/**
+ * Watches a recording's download for a stall. Chrome can hold a download
+ * that has all its bytes until the presenter answers its download bubble
+ * (whether to keep the file, a scan), and until then the Record view would
+ * say "Saving video…" with Start disabled.
+ */
+function watchRecordingDownload(id: string, downloadId: number): void {
+  let received = -1;
+  let still = 0;
+  const check = async (): Promise<void> => {
+    const [item] = await chrome.downloads
+      .search({ id: downloadId })
+      .catch((): chrome.downloads.DownloadItem[] => []);
+    // Finished or failed (onChanged settles it), or erased from the list.
+    if (item?.state !== "in_progress") return;
+    still = item.bytesReceived === received ? still + 1 : 0;
+    received = item.bytesReceived;
+    if (still >= DOWNLOAD_STALL_CHECKS) {
+      void onDownloadStalled(id, item);
+      return;
+    }
+    setTimeout(() => void check(), DOWNLOAD_CHECK_MS);
+  };
+  setTimeout(() => void check(), DOWNLOAD_CHECK_MS);
+}
+
+/**
+ * The page stops waiting for a stalled download: Start works again, and the
+ * Recordings tab says Chrome is waiting. The download carries on (the
+ * offscreen document stays open while it reads the Blob) and still settles
+ * the recording, through onDownloadFinished, whenever it ends.
+ */
+async function onDownloadStalled(id: string, item: chrome.downloads.DownloadItem): Promise<void> {
+  const entry = await updateRecording(id, { waiting: true });
+  if (entry?.state !== "saving") return;
+  logStage(id, "finalizing", {
+    download: "stalled",
+    danger: item.danger,
+    bytes: item.bytesReceived,
+    total: item.totalBytes,
+  });
+  reportSaveResult(entry, {
+    state: "error",
+    error: toUserError("", "FILE_SAVE_STALLED"),
+    code: "FILE_SAVE_STALLED",
+    sessionId: id,
+  });
 }
 
 // Convert internal error codes to user-facing messages.
@@ -490,6 +631,8 @@ function toUserError(internalError: string, code: RecordingErrorCode): string {
       return "Recording ended unexpectedly — your video wasn't saved. Start a new recording when you're ready.";
     case "FILE_SAVE_FAILED":
       return "Recording is ready, but couldn't be saved — check your download permissions, then record again.";
+    case "FILE_SAVE_STALLED":
+      return "Chrome hasn't saved your video yet. Check Chrome's downloads: it may be waiting for you to keep the file.";
     default:
       console.error("[Capann] Unknown recorder error code:", code, internalError);
       return "Capann couldn't begin the recording. Try again.";
@@ -575,6 +718,22 @@ async function openPermissionPage(
 chrome.windows.onRemoved.addListener((windowId) => {
   if (windowId === permissionWindowId) permissionWindowId = null;
 });
+
+async function armRecorder(devices: { camera: boolean; microphone: boolean }): Promise<void> {
+  try {
+    if (!offscreenReady) await ensureRecorderReady();
+    await sendOffscreenCommand({ kind: "offscreen-arm", target: "offscreen", ...devices });
+  } catch {
+    // Not fatal: record-start acquires whatever isn't ready.
+  }
+}
+
+async function disarmRecorder(): Promise<void> {
+  if (!(await offscreenDocumentExists())) return;
+  await sendOffscreenCommand({ kind: "offscreen-disarm", target: "offscreen" }).catch(
+    () => undefined,
+  );
+}
 
 async function startRecording(
   options: RecordOptions,
@@ -753,6 +912,19 @@ chrome.runtime.onMessage.addListener(
       void prewarmRecorder(sendResponse);
       return true;
     }
+    // The countdown before a recording. The recorder gets the camera,
+    // microphone, and encoder ready meanwhile, so the capture starts at zero.
+    // Nothing here touches the tab stream: its ID is still minted only at
+    // record-start, after the overlay is hidden.
+    if (message.kind === "record-arm") {
+      if (!recordingActive && !startInFlight)
+        void armRecorder({ camera: message.camera, microphone: message.microphone });
+      return false;
+    }
+    if (message.kind === "record-disarm") {
+      if (!recordingActive && !startInFlight) void disarmRecorder();
+      return false;
+    }
     if (message.kind === "record-permission-state") {
       void reportPermissions(sendResponse);
       return true;
@@ -781,10 +953,11 @@ chrome.runtime.onMessage.addListener(
       // replace the recorder before the page prepares it again. Close first so
       // a prewarm started right after this message creates a fresh document.
       void (async () => {
-        // A share job still holds its file in this document. Leave it; the
-        // job closes the document when it finishes, and the next recording
-        // then starts in a fresh one that has the new grant.
-        if (await offscreenBusy()) {
+        // A share job, or a download Chrome hasn't finished (one the page
+        // stopped waiting for), still holds its file in this document. Leave
+        // it; the document closes once that ends, and the next recording then
+        // starts in a fresh one that has the new grant.
+        if ((await offscreenBusy()) || (await offscreenDownloadsPending())) {
           await sendToTab(message.tabId, {
             kind: "recording-permission",
             camera: message.camera,
@@ -833,9 +1006,8 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
     if (message.kind === "open-side-panel") {
-      // The free build has no side panel (no `sidePanel` permission).
-      if (!PREMIUM_ENABLED) return false;
-      // Before any await: sidePanel.open() needs the click's user gesture.
+      // Every build has the side panel (the free build's shows only
+      // Settings). Before any await: sidePanel.open() needs the click's user gesture.
       void openSidePanel(sender, message.section).then(sendResponse);
       return true;
     }
@@ -944,22 +1116,31 @@ chrome.runtime.onMessage.addListener(
       return false;
     }
     if (message.kind === "recorder-download-request") {
-      const { blobUrl, filename, mimeType, sessionId } = message;
+      const { blobUrl, filename, sessionId } = message;
       if (sessionId !== currentSessionId) return false;
-      chrome.downloads.download({ url: blobUrl, filename, saveAs: false }, () => {
-        const error = chrome.runtime.lastError;
-        if (error) {
+      chrome.downloads.download({ url: blobUrl, filename, saveAs: false }).then(
+        // "saved" waits for the download to complete (onDownloadFinished):
+        // the page shows "Saving video…" until then, or until the download
+        // stalls, and the offscreen document, which holds the Blob, stays open.
+        (downloadId) => {
+          void trackRecordingDownload(sessionId, downloadId);
+          watchRecordingDownload(sessionId, downloadId);
+        },
+        (error: unknown) => {
+          void updateRecording(sessionId, { state: "failed" });
           notifyRecordingTab({
             state: "error",
-            error: "FILE_SAVE_FAILED",
+            error: toUserError(error instanceof Error ? error.message : "", "FILE_SAVE_FAILED"),
             code: "FILE_SAVE_FAILED",
             sessionId,
           });
-        } else {
-          // "saved" is terminal: notifyRecordingTab closes the offscreen
-          // document, which releases the Blob behind blobUrl.
-          notifyRecordingTab({ state: "saved", filename, sessionId });
-        }
+        },
+      );
+      return false;
+    }
+    if (message.kind === "recording-show-file") {
+      void findRecording((item) => item.id === message.sessionId).then((entry) => {
+        if (entry?.downloadId !== undefined) chrome.downloads.show(entry.downloadId);
       });
       return false;
     }
@@ -969,7 +1150,13 @@ chrome.runtime.onMessage.addListener(
     }
     if (message.kind === "recorder-copy-download") {
       if (!PREMIUM_ENABLED) return false;
-      downloadCopy(message.blobUrl, message.filename, sendResponse);
+      // Listed in the side panel's Recordings tab like any saved recording.
+      downloadCopy(message.blobUrl, message.filename, sendResponse, (downloadId) => {
+        const id = `copy-${downloadId}`;
+        void updateRecording(id, { filename: message.filename, state: "saving" }).then(() =>
+          trackRecordingDownload(id, downloadId),
+        );
+      });
       return true;
     }
     if (message.kind === "recorder-share-finished") {

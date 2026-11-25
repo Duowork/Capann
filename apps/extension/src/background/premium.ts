@@ -122,10 +122,15 @@ export function downloadCopy(
   blobUrl: string,
   filename: string,
   sendResponse: (response: { ok: boolean }) => void,
+  onStarted?: (downloadId: number) => void,
 ): void {
-  chrome.downloads.download({ url: blobUrl, filename, saveAs: false }, () => {
-    sendResponse({ ok: !chrome.runtime.lastError });
-  });
+  chrome.downloads.download({ url: blobUrl, filename, saveAs: false }).then(
+    (downloadId) => {
+      onStarted?.(downloadId);
+      sendResponse({ ok: true });
+    },
+    () => sendResponse({ ok: false }),
+  );
 }
 
 type PremiumContentMessage = Extract<

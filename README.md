@@ -53,9 +53,17 @@ browser-AI layer is planned.
 ### Record
 
 - Records **the current tab** to a local `.webm`, with optional camera bubble, microphone, and tab audio.
+- **Start** counts down on screen first (5 seconds; 3 or 10 in Settings), so you can get ready. `Esc` or **Cancel** stops it, and nothing is recorded.
+- After **Stop**, Capann finishes the file ("Saving video…") so it has a duration and can be scrubbed in any player, then saves it to Downloads. It keeps saving if you close Capann; the side panel's **Recordings** tab lists this session's recordings with **Show in folder**.
 - The Capann panel and annotations are hidden from the video. Turn on **Mark screen** in the Record view to draw during a recording instead — annotations then appear in the video, and the pencil bubble above the chip shows or hides the panel.
 - A recording chip on the left edge (stop & save, timer, pause / resume, discard) and the camera bubble at the bottom right stay visible and are part of the recording.
 - Missing camera, microphone, or tab audio never blocks a recording; a one-time grant page handles device permissions.
+
+### Settings
+
+**Settings** at the bottom of the Capann panel opens the side panel's Settings tab, in every build (the side panel also has **Recordings**). It sets the recording countdown with a three-step slider (3s, 5s, 10s) and, with Premium, **Keep a copy**; annotation settings will join them.
+
+The panel also remembers what you last picked, on any page and after a restart: the tool, color, size, and tool options in Mark screen; which of camera, microphone, and tab audio to record; and the camera bubble's size.
 
 ### Premium
 
@@ -70,7 +78,7 @@ A paid account in the premium build adds:
 
 - **Sign in with email** from the Record view — no password. The emailed link opens the website, which hands the session to the extension.
 - **Upgrade** opens Bachs checkout for the signed-in email; the panel picks up the new plan when you return.
-- When a paid user stops a recording, it **uploads and the link is copied** to the clipboard. A dialog asks whether to also keep the `.webm` (with "Don't ask again"; change it later under **Keep a copy**).
+- When a paid user stops a recording, it **uploads and the link is copied** to the clipboard. A dialog asks whether to also keep the `.webm` (with "Don't ask again"; change it later in Settings under **Keep a copy**).
 - A failed upload always saves the file locally, so a recording is never lost.
 - **My links** opens the side panel's Links tab: every live link with Play, Copy, Open, and a countdown to its 7-day expiry, plus "Lost a link?" email recovery.
 - The free build shows one link to the pricing page instead, and makes no network calls.
@@ -107,8 +115,9 @@ the edition in `capann.config.json` on `dev` and never hardcode an edition in
 source — use the edition build commands below. The gate (`PREMIUM_ENABLED`)
 lives in `apps/extension/src/shared/features.ts`, with `premiumActive(account)` for
 features that need a paid account. The premium build adds the account row, share
-flow, and the side panel (Screenshot style and Links), and its manifest adds
-`externally_connectable` for the website; the free manifest drops the side panel.
+flow, and the side panel's Screenshot style and Links tabs, and its manifest
+adds `externally_connectable` for the website. Both builds have the side panel's
+Settings tab.
 
 ## Build
 
@@ -119,11 +128,15 @@ npm install             # one install for every workspace
 npm run build           # typecheck + bundle into apps/extension/dist/ (edition from capann.config.json)
 npm run build:free      # free edition
 npm run build:premium   # premium edition
-npm run watch           # rebuild on change (also watch:free / watch:premium)
+npm run build:dev       # premium with every Premium feature unlocked, for testing (never ship it)
+npm run watch           # rebuild on change (also watch:free / watch:premium / watch:dev)
 npm run typecheck       # typecheck every workspace: extension, api, packages
 ```
 
 The build prints `Built <edition> edition` — check it before loading the build.
+`build:dev` adds `DEV BUILD: Premium unlocked` to that line, and the panel says
+"Dev build" at the bottom right. It needs no account; links still do, so its
+recordings are saved to your computer.
 
 `apps/extension/capann.config.json` also sets the Premium backend (`apiUrl`) and
 website (`siteUrl`). To try Premium against a local API and website without
@@ -192,6 +205,7 @@ src/background/          Service worker: action/shortcuts, tab capture, offscree
 src/content/             Content script (React, Shadow DOM)
   OverlayApp.tsx           Chooser, Mark screen / Record views, canvases, history, persistence
   premium-panel.tsx        Premium account row, share card, "Save a copy?" dialog, free teaser
+  remembered.ts            The panel's last choices, kept across pages and restarts
   annotate-controls.tsx    Tool, color, size, and option controls
   shell.tsx                Shared draggable panel
   recording-chip.tsx       Recording chip, camera bubble, Mark screen bubble
@@ -205,7 +219,7 @@ src/content/             Content script (React, Shadow DOM)
 src/offscreen/           Offscreen recorder: composition, audio mixing, local WebM
   share.ts, uploader.ts    Premium share jobs and the single/multipart uploader
 src/permissions/         One-time camera/microphone grant page
-src/sidepanel/           Side panel (premium build): Screenshot style, Links with playback
+src/sidepanel/           Side panel: Settings (every build); Screenshot style and Links with playback (premium)
 src/shared/
   types.ts                 Annotation types and the extension's message contracts
   features.ts              Edition gate (PREMIUM_ENABLED), API and site URLs

@@ -38,6 +38,7 @@ await build({
   logLevel: "error",
   define: {
     __CAPANN_EDITION__: '"premium"',
+    __CAPANN_UNLOCKED__: "false",
     __CAPANN_API_URL__: JSON.stringify(API),
     __CAPANN_SITE_URL__: '"http://localhost:5173"',
   },

@@ -33,6 +33,7 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 import { annotateBridge } from "./annotate-bridge";
+import { useRememberedChoices } from "./remembered";
 import type {
   BackgroundToContentMessage,
   ContentToBackgroundMessage,
@@ -280,6 +281,12 @@ export function RecordingChip() {
   const frameSeqRef = useRef(0);
 
   const active = isActiveState(status);
+  // The bubble keeps the size it was last given (remembered.ts), read again as
+  // each recording starts so a size picked in another tab carries over.
+  const applyCameraSize = useCallback((choices: { cameraSize: CameraBubbleSize }) => {
+    setCameraSize(choices.cameraSize);
+  }, []);
+  useRememberedChoices({ cameraSize }, applyCameraSize, active);
   const paused = status.state === "paused";
   const starting = status.state === "starting";
   const nextCameraSize = NEXT_CAMERA_BUBBLE_SIZE[cameraSize];

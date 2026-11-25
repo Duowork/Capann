@@ -1,15 +1,18 @@
 /**
- * sidepanel.tsx — Capann in Chrome's side panel (premium build only; the free
- * build's manifest has no side panel).
+ * sidepanel.tsx — Capann in Chrome's side panel (every build).
  *
  * Tabs keep the panel's jobs apart:
  *
- * - Screenshot: the screenshot frame style (style-panel.tsx), or sign-in and
- *   upgrade without a paid account (styling is Premium)
- * - Links: shared recordings with playback (links-panel.tsx)
+ * - Screenshot (premium build): the screenshot frame style (style-panel.tsx),
+ *   or sign-in and upgrade without a paid account (styling is Premium)
+ * - Links (premium build): shared recordings with playback (links-panel.tsx)
+ * - Recordings (every build): recordings saved to this computer this
+ *   session, "Saving video…" until each is written (recordings-panel.tsx)
+ * - Settings (every build): preferences such as the recording countdown
+ *   (settings-panel.tsx)
  *
- * Which tab opens is
- * decided by whoever opened the panel ("Style" or "My links"): the worker
+ * Which tab opens is decided by whoever opened the panel ("Style", "My
+ * links", or "Settings" at the bottom of Capann's panel): the worker
  * writes it to `chrome.storage.session` (background/side-panel.ts), and the
  * panel follows that key while open. When Chrome won't open the side panel,
  * the same page opens in a tab with the section in its hash.
@@ -21,11 +24,19 @@ import { PREMIUM_ENABLED } from "../shared/features";
 import { SIDE_PANEL_SECTION_KEY } from "../shared/screenshot-style";
 import type { SidePanelSection } from "../shared/types";
 import { LinksPanel } from "./links-panel";
+import { RecordingsPanel } from "./recordings-panel";
+import { SettingsPanel } from "./settings-panel";
 import { ScreenshotStylePanel } from "./style-panel";
 
 const TABS: { id: SidePanelSection; label: string }[] = [
-  { id: "screenshot", label: "Screenshot" },
-  ...(PREMIUM_ENABLED ? [{ id: "links" as const, label: "Links" }] : []),
+  ...(PREMIUM_ENABLED
+    ? [
+        { id: "screenshot" as const, label: "Screenshot" },
+        { id: "links" as const, label: "Links" },
+      ]
+    : []),
+  { id: "recordings", label: "Recordings" },
+  { id: "settings", label: "Settings" },
 ];
 
 function available(value: unknown): SidePanelSection | null {
@@ -34,7 +45,7 @@ function available(value: unknown): SidePanelSection | null {
 
 function SidePanelApp() {
   const [section, setSection] = useState<SidePanelSection>(
-    () => available(location.hash.slice(1)) ?? "screenshot",
+    () => available(location.hash.slice(1)) ?? TABS[0]!.id,
   );
 
   useEffect(() => {
@@ -118,11 +129,15 @@ function SidePanelApp() {
         className="row"
         style={{ marginTop: 18 }}
       >
-        {PREMIUM_ENABLED && section === "links" ? (
+        {section === "settings" ? (
+          <SettingsPanel />
+        ) : section === "recordings" ? (
+          <RecordingsPanel />
+        ) : PREMIUM_ENABLED && section === "links" ? (
           <LinksPanel />
-        ) : (
+        ) : PREMIUM_ENABLED ? (
           <ScreenshotStylePanel onOpenLinks={() => choose("links")} />
-        )}
+        ) : null}
       </section>
     </main>
   );

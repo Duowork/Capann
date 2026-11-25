@@ -115,7 +115,12 @@ async function testWorker() {
     tabCapture: {
       getMediaStreamId: (_opts, cb) => setTimeout(() => cb("fake-stream-id"), 0),
     },
-    downloads: { download: async () => 1 },
+    downloads: {
+      download: async () => 1,
+      search: async () => [],
+      show: () => undefined,
+      onChanged: { addListener: () => undefined },
+    },
   };
 
   const sandbox = {
@@ -390,6 +395,203 @@ async function testWorker() {
   assert(!contextsOpen, "recorder document closes once idle");
 }
 
+// A recording's download that Chrome holds (waiting for an answer in its
+// download bubble) must not keep the Record view on "Saving video…" forever,
+// and the late result must never reach a newer recording. The worker's timers
+// run 20x faster here, so its 10 second stall takes half a second.
+async function testStalledSave() {
+  console.log("\nStalled recording download");
+  let onMessage = null;
+  let onChanged = null;
+  let contextsOpen = false;
+  let offscreenCommand = null;
+  const sessionStore = {};
+  const tabMessages = [];
+  const items = new Map();
+  let nextDownloadId = 41;
+  let completeOnStart = false;
+  const fast = (fn, ms = 0, ...args) => setTimeout(fn, ms / 20, ...args);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  const chrome = {
+    runtime: {
+      onInstalled: { addListener() {} },
+      onMessage: { addListener(fn) { onMessage = fn; } },
+      onMessageExternal: { addListener() {} },
+      getURL: (p) => `chrome-extension://test/${p}`,
+      getManifest: () => ({ version: "test" }),
+      lastError: undefined,
+      getContexts: async () => (contextsOpen ? [{ contextType: "OFFSCREEN_DOCUMENT" }] : []),
+      sendMessage(message, callback) {
+        if (message.kind !== "offscreen-ping") offscreenCommand = message;
+        if (callback) setTimeout(() => callback({ ok: true, busy: false }), 0);
+        return Promise.resolve();
+      },
+    },
+    storage: {
+      session: {
+        setAccessLevel: async () => {},
+        get: async (key) => (key in sessionStore ? { [key]: structuredClone(sessionStore[key]) } : {}),
+        set: async (values) => Object.assign(sessionStore, structuredClone(values)),
+      },
+      local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+    },
+    action: {
+      onClicked: { addListener() {} },
+      setBadgeText: async () => {},
+      setTitle: async () => {},
+      setBadgeBackgroundColor: async () => {},
+    },
+    commands: { onCommand: { addListener() {} } },
+    tabs: {
+      query: async () => [],
+      sendMessage: async (id, message) => { tabMessages.push({ id, message }); },
+      captureVisibleTab: async () => "",
+      onRemoved: { addListener() {} },
+      onUpdated: { addListener() {} },
+    },
+    windows: { create: async () => ({ id: 1 }), remove: async () => {}, onRemoved: { addListener() {} } },
+    offscreen: {
+      Reason: { USER_MEDIA: "USER_MEDIA", BLOBS: "BLOBS", AUDIO_PLAYBACK: "AUDIO_PLAYBACK" },
+      createDocument: async () => {
+        contextsOpen = true;
+        setTimeout(() => onMessage({ kind: "offscreen-ready", target: "offscreen" }, {}, () => {}), 0);
+      },
+      closeDocument: async () => { contextsOpen = false; },
+    },
+    tabCapture: { getMediaStreamId: (_opts, cb) => setTimeout(() => cb("fake-stream-id"), 0) },
+    downloads: {
+      // Every byte arrives at once; Chrome then holds the download unless
+      // `completeOnStart` (a normal save).
+      download: async ({ url, filename }) => {
+        const id = nextDownloadId++;
+        items.set(id, {
+          id, url, filename, danger: "safe", bytesReceived: 1000, totalBytes: 1000,
+          state: completeOnStart ? "complete" : "in_progress",
+        });
+        return id;
+      },
+      search: async (query) =>
+        [...items.values()]
+          .filter((item) => (query.id === undefined || item.id === query.id) &&
+            (query.state === undefined || item.state === query.state))
+          .map((item) => ({ ...item })),
+      show: () => undefined,
+      onChanged: { addListener(fn) { onChanged = fn; } },
+    },
+  };
+  const sandbox = {
+    chrome,
+    console: { log() {}, error() {}, warn() {} },
+    setTimeout: fast,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Date,
+    Math,
+    Promise,
+    Error,
+    URL,
+    Blob,
+    fetch: async () => ({}),
+    crypto: { randomUUID: () => "uuid" },
+  };
+  createContext(sandbox);
+  runInContext(swCode, sandbox);
+
+  const recordings = () => sessionStore.capann_recordings ?? [];
+  const statusesFor = (sessionId) =>
+    tabMessages
+      .filter(({ message }) => message.kind === "recording-status" && message.status.sessionId === sessionId)
+      .map(({ message }) => message.status);
+
+  // Start, go live, stop, and hand the worker a file to download.
+  async function recordAndSave(filename) {
+    const started = await new Promise((resolve) => {
+      onMessage({ kind: "record-start", camera: false, microphone: false, tabAudio: false }, { tab: { id: 7 } }, resolve);
+      setTimeout(() => resolve({ ok: false }), 4000);
+    });
+    assert(started.ok === true, `${filename}: recording starts`);
+    const sessionId = offscreenCommand.sessionId;
+    const live = { state: "recording", startedAt: Date.now(), camera: false, microphone: false, tabAudio: false, unavailable: [], sessionId };
+    onMessage({ kind: "record-status", status: live }, {}, () => {});
+    onMessage({ kind: "record-stop" }, { tab: { id: 7 } }, () => {});
+    await wait(20);
+    onMessage({ kind: "record-status", status: { state: "saving", filename, durationMs: 15_000, sessionId } }, {}, () => {});
+    await wait(20);
+    onMessage(
+      { kind: "recorder-download-request", blobUrl: `blob:chrome-extension://test/${filename}`, filename, mimeType: "video/webm", sessionId, target: "offscreen" },
+      {},
+      () => {},
+    );
+    return sessionId;
+  }
+  const downloadOf = (filename) => [...items.values()].find((item) => item.filename === filename).id;
+  const finish = async (downloadId) => {
+    items.get(downloadId).state = "complete";
+    onChanged({ id: downloadId, state: { current: "complete" } });
+    await wait(100);
+  };
+
+  // A normal save: saved, and the watchdog never reports a stall.
+  completeOnStart = true;
+  const quick = await recordAndSave("quick.webm");
+  await wait(1000);
+  assert(statusesFor(quick).some((s) => s.state === "saved"), "a download that completes reports saved");
+  assert(!statusesFor(quick).some((s) => s.code === "FILE_SAVE_STALLED"), "a completed download never reports a stall");
+  completeOnStart = false;
+
+  // Held by Chrome while the page is idle.
+  const held = await recordAndSave("held.webm");
+  await wait(1000);
+  const stalled = statusesFor(held).at(-1);
+  assert(stalled?.state === "error" && stalled.code === "FILE_SAVE_STALLED", "a held download stops the page waiting (FILE_SAVE_STALLED)");
+  const heldEntry = recordings().find((r) => r.id === held);
+  assert(heldEntry?.state === "saving" && heldEntry.waiting === true, "Recordings tab: still saving, waiting for Chrome");
+  assert(contextsOpen, "the recorder document stays open while the download reads its file");
+
+  onMessage({ kind: "permission-granted", tabId: 7, camera: true, microphone: false }, {}, () => {});
+  await wait(100);
+  assert(contextsOpen, "a permission grant doesn't close the document under a pending download");
+  assert(
+    tabMessages.some(({ message }) => message.kind === "recording-permission"),
+    "the page still hears about the grant",
+  );
+
+  await finish(downloadOf("held.webm"));
+  assert(statusesFor(held).at(-1)?.state === "saved", "finishing late reports saved to the idle page");
+  assert(recordings().find((r) => r.id === held)?.state === "saved", "Recordings tab: saved");
+  assert(!contextsOpen, "the recorder document closes once the download is done");
+
+  // Held by Chrome, then a newer recording starts before it finishes.
+  const old = await recordAndSave("old.webm");
+  const oldDownload = downloadOf("old.webm");
+  await wait(1000);
+  assert(statusesFor(old).at(-1)?.code === "FILE_SAVE_STALLED", "second held download stalls");
+  const started = await new Promise((resolve) => {
+    onMessage({ kind: "record-start", camera: false, microphone: false, tabAudio: false }, { tab: { id: 7 } }, resolve);
+    setTimeout(() => resolve({ ok: false }), 4000);
+  });
+  assert(started.ok === true, "a new recording starts while the old download is held");
+  const current = offscreenCommand.sessionId;
+  onMessage(
+    { kind: "record-status", status: { state: "recording", startedAt: Date.now(), camera: false, microphone: false, tabAudio: false, unavailable: [], sessionId: current } },
+    {},
+    () => {},
+  );
+  await wait(20);
+  const before = tabMessages.length;
+  await finish(oldDownload);
+  assert(
+    !tabMessages.slice(before).some(({ message }) => message.kind === "recording-status"),
+    "the old download's result never reaches the page mid-recording",
+  );
+  assert(recordings().find((r) => r.id === old)?.state === "saved", "Recordings tab: the old recording is saved");
+  assert(contextsOpen, "the recorder document stays open for the live recording");
+  onMessage({ kind: "record-status", status: { state: "discarded", sessionId: current } }, {}, () => {});
+  await wait(100);
+}
+
 // Recorder: an unrecognized command must be answered, not left hanging.
 async function testRecorder() {
   console.log("\nRecorder command handling");
@@ -451,5 +653,6 @@ async function testRecorder() {
 }
 
 await testWorker();
+await testStalledSave();
 await testRecorder();
 console.log("\nRECORD WIRING TEST PASSED");
