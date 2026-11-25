@@ -417,7 +417,7 @@ under [Repository Layout](#repository-layout).
 Any change to a message shape must update every participant. The website
 messages are a contract with the separate website codebase.
 
-**Permissions**: `<all_urls>`, `storage`, `activeTab`, `downloads`, `tabCapture`, `tabs`, `offscreen`, `sidePanel` (every edition; it shows no install warning). No `<all_urls>` alternative works — annotations and PNG capture must function on whatever the presenter is sharing. It also covers the API origin, which is what exempts the worker, offscreen document, and side panel from CORS.
+**Permissions**: `<all_urls>`, `storage`, `downloads`, `tabCapture`, `offscreen`, `sidePanel` (every edition; it shows no install warning). There is no `tabs` permission: Capann never reads a tab's address, title, or icon (tab ids and `chrome.tabs` messaging, querying, capture, and events don't need it), and the Chrome Web Store rejected a build that asked for it unused. There is no `activeTab` either: `<all_urls>` already covers every page, and the right to record a tab comes from `tabCapture` itself when the presenter clicks the icon or presses a shortcut (tested with a real toolbar click). Add a permission only with the code that uses it. No `<all_urls>` alternative works — annotations and PNG capture must function on whatever the presenter is sharing. It also covers the API origin, which is what exempts the worker, offscreen document, and side panel from CORS.
 
 ### Recording Internals
 

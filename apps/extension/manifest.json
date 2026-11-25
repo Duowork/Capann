@@ -37,10 +37,8 @@
   ],
   "permissions": [
     "storage",
-    "activeTab",
     "downloads",
     "tabCapture",
-    "tabs",
     "offscreen",
     "sidePanel"
   ],
