@@ -122,10 +122,15 @@ export function downloadCopy(
   blobUrl: string,
   filename: string,
   sendResponse: (response: { ok: boolean }) => void,
+  onStarted?: (downloadId: number) => void,
 ): void {
-  chrome.downloads.download({ url: blobUrl, filename, saveAs: false }, () => {
-    sendResponse({ ok: !chrome.runtime.lastError });
-  });
+  chrome.downloads.download({ url: blobUrl, filename, saveAs: false }).then(
+    (downloadId) => {
+      onStarted?.(downloadId);
+      sendResponse({ ok: true });
+    },
+    () => sendResponse({ ok: false }),
+  );
 }
 
 type PremiumContentMessage = Extract<
@@ -176,6 +181,10 @@ export function handlePremiumMessage(
             return { ok: true };
           } catch (error) {
             if (error instanceof ApiError && error.status === 401) await clearSession();
+            // Upgraded elsewhere: catch up, and the page shows Premium.
+            if (error instanceof ApiError && error.code === "ALREADY_PAID") {
+              if ((await refreshAccount(true)).paid) return { ok: true };
+            }
             return failure(error, "Capann couldn't open checkout. Try again.");
           }
         })(),

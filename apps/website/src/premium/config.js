@@ -7,7 +7,7 @@
 const env = import.meta.env
 
 /** Worker API origin, without a trailing slash. */
-export const API_URL = (env.VITE_CAPANN_API_URL || 'https://api.capann.duowork.tech').replace(/\/+$/, '')
+export const API_URL = (env.VITE_CAPANN_API_URL || 'https://capann-api.usecapann.workers.dev').replace(/\/+$/, '')
 
 /**
  * Extension IDs to look for: the Chrome Web Store ID plus any local unpacked
@@ -18,6 +18,13 @@ export const EXTENSION_IDS = (env.VITE_CAPANN_EXTENSION_IDS || '')
   .split(',')
   .map((id) => id.trim())
   .filter(Boolean)
+
+/**
+ * Whether Pay-per-day can be bought here. Off until Capann takes real payments
+ * (live Bachs keys) and the Premium extension can be installed: before that,
+ * the Pay button would sell something nobody can use.
+ */
+export const PAY_PER_DAY_OPEN = env.VITE_CAPANN_PAY_PER_DAY === 'on'
 
 /**
  * Where "Install Capann Premium" points. Until the Web Store listing exists,

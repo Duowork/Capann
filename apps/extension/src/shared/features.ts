@@ -13,20 +13,28 @@
  * `PREMIUM_ENABLED` and a feature on `premiumActive(account)`, so the UI and
  * the service worker cannot drift apart.
  */
+import { PREMIUM_MONTHLY_USD } from "@capann/contract";
 import type { Edition } from "@capann/contract";
 export type { Edition };
 
 export const EDITION: Edition = __CAPANN_EDITION__;
 export const PREMIUM_ENABLED = EDITION === "premium";
+/**
+ * The dev build (`npm run build:dev`): the premium edition with every Premium
+ * gate open and no sign-in prompts, for testing. Links still need a signed-in,
+ * paid account, since the server checks it. The panel says "Dev build".
+ */
+export const PREMIUM_UNLOCKED: boolean = PREMIUM_ENABLED && __CAPANN_UNLOCKED__;
 
 /**
  * Whether Premium features are on for this account: the premium build, signed
  * in, and paid (the cached claim; the API re-checks it on upload). Always
- * false in the free build.
+ * false in the free build; always true in the dev build.
  */
 export function premiumActive(
   account: { signedIn: boolean; paid: boolean } | null | undefined,
 ): boolean {
+  if (PREMIUM_UNLOCKED) return true;
   return PREMIUM_ENABLED && account?.signedIn === true && account.paid === true;
 }
 
@@ -36,5 +44,5 @@ export const API_URL: string = __CAPANN_API_URL__;
 export const SITE_URL: string = __CAPANN_SITE_URL__;
 /** Where the free build's one Premium teaser points. Opening it is a plain link. */
 export const PRICING_URL = `${SITE_URL}/#pricing`;
-/** Shown on the Upgrade button. Keep in step with the Bachs product price. */
-export const PREMIUM_PRICE_LABEL = "$7/month";
+/** Shown on the Upgrade button. */
+export const PREMIUM_PRICE_LABEL = `$${PREMIUM_MONTHLY_USD}/month`;

@@ -167,7 +167,14 @@ export type RecordingErrorCode =
   | "PERMISSION_DENIED_TAB_AUDIO"
   | "PROTECTED_PAGE"
   | "RECORDING_STOPPED_UNEXPECTEDLY"
-  | "FILE_SAVE_FAILED";
+  | "FILE_SAVE_FAILED"
+  /**
+   * Not a failure yet: the download stopped making progress (Chrome is
+   * usually waiting for an answer in its download bubble), so the page stops
+   * waiting. A later "saved" or FILE_SAVE_FAILED settles it. Shown as a
+   * heads-up, not in the error color.
+   */
+  | "FILE_SAVE_STALLED";
 
 export type RecordingStatus =
   | { state: "idle" }
@@ -175,6 +182,13 @@ export type RecordingStatus =
   | { state: "recording"; startedAt: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string }
   | { state: "paused"; elapsedMs: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string }
   | { state: "error"; error: string; code: RecordingErrorCode; sessionId?: string }
+  /**
+   * Not terminal: the capture is over and its streams are released, and the
+   * recorder is finishing the file (duration, seek index) before it is saved
+   * or shared. The page shows "Saving video…".
+   */
+  | { state: "saving"; filename: string; durationMs: number; sessionId: string }
+  /** The file is in Downloads (its download completed). */
   | { state: "saved"; filename: string; sessionId: string }
   /**
    * Terminal like "saved": capture is over and every stream is released, but
@@ -240,8 +254,11 @@ export type PremiumActionResult =
   | { ok: true }
   | { ok: false; error: string; retryAfter?: number };
 
-/** Tabs of the side panel. "links" exists only in the premium build. */
-export type SidePanelSection = "screenshot" | "links";
+/**
+ * Tabs of the side panel. "screenshot" and "links" exist only in the premium
+ * build; "recordings" and "settings" are in every build.
+ */
+export type SidePanelSection = "screenshot" | "links" | "recordings" | "settings";
 
 export type BackgroundToContentMessage =
   | { kind: "toggle-capann-ui" }
@@ -281,6 +298,12 @@ export type ContentToBackgroundMessage =
   | { kind: "record-stop" }
   | { kind: "record-discard" }
   | ({ kind: "record-start" } & RecordOptions)
+  /** The countdown began: get the camera, microphone, and encoder ready. */
+  | ({ kind: "record-arm" } & RecordOptions)
+  /** The countdown was cancelled: release what record-arm started. */
+  | { kind: "record-disarm" }
+  /** Show a saved recording in its folder (Downloads). */
+  | { kind: "recording-show-file"; sessionId: string }
   /** Opens Chrome's side panel on one of its tabs (needs the click's gesture). */
   | { kind: "open-side-panel"; section: SidePanelSection }
   /**
@@ -296,6 +319,7 @@ export type ContentToBackgroundMessage =
   | { kind: "premium-upgrade" }
   /** Premium: opens the side panel on its Links tab. */
   | { kind: "premium-open-links" }
+  /** Premium: "Keep a copy" in the side panel's Settings tab. */
   | { kind: "premium-copy-preference"; preference: CopyPreference }
   | { kind: "share-copy-choice"; sessionId: string; save: boolean; remember: boolean };
 
@@ -303,6 +327,8 @@ export type ContentToBackgroundMessage =
 export type BackgroundToRecorderMessage =
   | { kind: "offscreen-ping"; target: "offscreen" }
   | { kind: "offscreen-permission-state"; target: "offscreen" }
+  | { kind: "offscreen-arm"; target: "offscreen"; camera: boolean; microphone: boolean }
+  | { kind: "offscreen-disarm"; target: "offscreen" }
   | ({
       kind: "offscreen-start";
       sessionId: string;

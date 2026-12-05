@@ -2,7 +2,7 @@
   "name": "@capann/api-client",
   "version": "0.0.0",
   "private": true,
-  "description": "fetch-based client for Capann's API (sign-in, session, checkout, links). Used by the extension; usable by the website.",
+  "description": "Client for Capann's API (sign-in, session, checkout, links), built on Fetchfully. Used by the extension; usable by the website.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@capann/contract": "*"
+    "@capann/contract": "*",
+    "fetchfully": "^1.9.0"
   }
 }

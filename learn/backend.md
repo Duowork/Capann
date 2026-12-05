@@ -13,8 +13,8 @@ commands, and the full route table, see [`apps/api/README.md`](../apps/api/READM
 > **Status:** the Worker, the extension client, and the website's Premium pages
 > (`apps/website`) are built and pass end-to-end suites locally, including the
 > real sign-in hand-off between the three ([Premium share links](premium.md)
-> covers the extension). The Bachs webhook format is unverified (see
-> [Open items](#open-items)).
+> covers the extension). The Worker is deployed, with Bachs'
+> sandbox behind it (see [Open items](#open-items)).
 
 ## No accounts, by design
 
@@ -24,7 +24,7 @@ only server-side state is:
 
 | What | Where | Written by |
 |---|---|---|
-| Is this email paying? | KV `sub:<email>` = `"active"` | Bachs webhook only |
+| Is this email paying? | KV `sub:<email>`: its subscriptions and bought days by id, with state and period end | Bachs webhook only |
 | Recordings | R2 `recordings/<uuid>.<ext>` | uploads |
 | Which recordings are whose | R2 `owners/<sha256(email)>/<uuid>.<ext>` (empty markers) | uploads |
 | Rate-limit counters, used login links | `RateLimiter` Durable Object | magic-link, verify |
@@ -100,16 +100,46 @@ used to probe which emails are customers.
 
 ### Upgrade
 
-`POST /api/checkout` (session) returns the Bachs checkout URL with the email
-filled in. Requiring a session means the paid address is one the user has
-proven they own — the same address the webhook will mark paid. Bachs then calls
-`POST /api/webhooks/bachs`; the Worker verifies the HMAC signature over the
-**raw** body (parsing first would change the bytes) and writes
-`sub:<email>`. Writes are idempotent, so retried deliveries are harmless.
+`POST /api/checkout` (session) asks Bachs for a checkout for the signed-in email
+and returns its URL. Requiring a session means the paid address is one the user
+has proven they own — the same address the webhook will mark paid. An address
+that already has Premium gets `ALREADY_PAID` instead, so nobody pays twice.
 
-When Bachs reports a period end, the KV key is given an expiration of period
-end + 3 days. A missed cancellation webhook then can't grant access forever. A
-cancellation with time left keeps access until the period ends.
+Bachs then calls `POST /api/webhooks/bachs`. The Worker verifies the HMAC
+signature over the timestamp and the **raw** body (parsing first would change the
+bytes), refuses anything signed more than five minutes ago, and updates
+`sub:<email>`. Access follows the subscription, never the checkout redirect.
+
+Webhooks arrive at least once and in any order, so applying one has rules:
+
+- **Older than the stored state: ignored.** Each subscription remembers when its
+  newest event happened.
+- **Ended is final.** A late `updated` or `invoice.paid` can't revive a canceled
+  subscription. Subscribing again makes a new id, stored next to the old one.
+- **Only Capann's product starts Premium.** Once a subscription is known, every
+  event for it counts, so a renewal invoice (which names no product) works and a
+  new price doesn't cut off existing subscribers.
+- **Failures are `5xx`**, because Bachs never resends after a `4xx`. KV takes one
+  write per second to a key and a checkout sends three events at once, so the
+  write is retried first.
+
+Access lasts until the paid period's end plus 10 days: Bachs retries a failed
+renewal for about nine, and a missed cancellation can't give access forever. A
+scheduled cancellation changes nothing until Bachs sends `deleted` at the
+period's end; then access stops at once.
+
+### Pay-per-day
+
+The website sells 2 to 30 days, paid once (`PAY_PER_DAY` in the contract). It has
+no sign-in, so `POST /api/checkout/days` takes only the number of days, and Bachs
+asks for the buyer's email. That address isn't proven, which is fine: paying can
+only give Premium away, and using it still takes a sign-in email to that address.
+
+The Worker writes the number of days into the checkout's metadata, and Bachs sends
+it back in `checkout.completed`. The days go into `sub:<email>` under the checkout's
+id, so a repeated delivery adds nothing. They start when access already paid for
+ends, so buying more early loses none, and they end on time: there is no renewal
+to wait for, so no grace period.
 
 ### Upload
 
@@ -170,7 +200,8 @@ breaks a promise: storage grows forever, or links outlive their countdown.
 | Spamming someone's inbox | 3 magic-link emails per address per 15 min (Durable Object, case-insensitive) |
 | One client emailing thousands of addresses | 10 magic-link emails per IP per 15 min |
 | Replaying a login link | Single use, 15-minute lifetime |
-| Forged webhook marking an email paid | HMAC signature over the raw body |
+| Forged or replayed webhook marking an email paid | HMAC signature over the timestamp and raw body, five-minute limit |
+| Creating checkouts endlessly | Monthly needs a session, 10 per address per 15 min; Pay-per-day allows 10 per IP per 15 min |
 | Guessing someone's links | Random v4 UUIDs; no listing without a token |
 | Serving arbitrary content from our domain | Upload allowlist (`video/webm`, `video/mp4`), `nosniff` |
 | Unknown websites calling the API | CORS only for `SITE_URL` and `ALLOWED_ORIGINS` |
@@ -192,7 +223,8 @@ so uploads must come from the offscreen document or service worker.
    typecheck until they are updated in the same change. Update
    `apps/api/README.md` too.
 7. **Keep processor-specific code in `apps/api/src/bachs.ts`**, so swapping or
-   fixing the payment integration touches one file.
+   fixing the payment integration touches one file. `subscriptions.ts` only knows
+   active, inactive, and ended.
 
 ## Testing
 
@@ -213,12 +245,19 @@ recovery, the rate limit, cancellation, and CORS. It does **not** cover the
 
 ## Open items
 
-- **Bachs is unverified.** The signature header and encoding, payload shape, and
-  event names in `apps/api/src/bachs.ts` are assumptions listed at the top of the
-  file. Confirm them against Bachs' documentation before launch, along with the
-  `{email}` placeholder in `BACHS_CHECKOUT_URL`.
+- **Only part of Bachs is proven.** In the sandbox (December 2026), a monthly purchase
+  turned Premium on and cancelling it turned Premium off. Still to see with real
+  events: a renewal and a Pay-per-day purchase. Live needs its own products, key,
+  and webhook endpoint.
+- **Sign-in email only reaches the Resend account's owner** while `EMAIL_FROM` is
+  Resend's test sender. `duowork.tech` is verified in a different Resend account, so
+  this one needs `capann.duowork.tech` verified before `EMAIL_FROM` can move to it.
+- **Pay-per-day is off on the website** until `VITE_CAPANN_PAY_PER_DAY=on`. Turn it
+  on once payments are live and the Premium extension can be installed.
 - **The website's production config.** `apps/website/.env.production` (gitignored)
   needs the Chrome Web Store extension ID in `VITE_CAPANN_EXTENSION_IDS` before
   sign-in can hand off a session in production, and `VITE_CAPANN_INSTALL_URL`
   once the listing exists.
-- **Not deployed.** Nothing has run against real Cloudflare, Resend, or Bachs.
+- **Sign-in emails only reach us.** `EMAIL_FROM` is Resend's test sender, which
+  delivers only to the Resend account's own address. It needs an address on a
+  domain verified in Resend.

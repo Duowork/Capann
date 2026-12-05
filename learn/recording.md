@@ -29,10 +29,11 @@ A denied or dismissed grant never blocks recording: Start still works, the devic
    b. Hides the annotation host on the tab again as a safety net.
    c. Calls `chrome.tabCapture.getMediaStreamId({ targetTabId })` and then immediately sends the ID to the offscreen recorder, with no awaits in between (`acquiring-tab-stream`). IDs expire within seconds.
 4. The offscreen document (`src/offscreen/recorder.ts`):
-   a. Redeems the ID with `getUserMedia()` using `chromeMediaSource: "tab"` constraints (`acquiring-tab-stream`).
-   b. Composes tab video and mixes microphone audio with tab audio, routing captured tab audio back to local playback (`preparing-video`). The camera bubble is **not** composited here; the recorder streams small preview frames (`recorder-camera-frame`) to the page chip, which crops them into a circular bubble at the bottom right. Because the chip is in the tab, the bubble is part of the capture and the video matches what the presenter sees — and there is exactly one bubble. Hovering the bubble reveals a size control that cycles S → M → L; M is the default. The compositor redraws on a 33ms timer: offscreen documents are never rendered, so `requestAnimationFrame` does not run and `requestVideoFrameCallback` is unreliable. Without that timer the canvas emits one frame, `MediaRecorder` never fires `onstart`, and startup times out.
-   c. Creates `MediaRecorder`, waits for `onstart` before confirming startup (`starting-recorder`). Every startup await is bounded (tab stream 8s, camera/mic 6s in parallel, video 6s, audio 3s, recorder start 5s) so the worker always gets a response.
-   d. Records WebM chunks in memory. On save, creates a Blob URL and sends `recorder-download-request` to the service worker. The service worker invokes `chrome.downloads.download`, reports saved/failed status, and closes the offscreen document, which releases the Blob. Discard drops chunks without downloading. If the stop command carried a Premium share request, the recorder instead reports the terminal `sharing` status and hands the Blob to a share job ([Premium share links](premium.md)); the document then stays open until that job finishes.
+   a. Redeems the ID with `getUserMedia()` using `chromeMediaSource: "tab"` constraints (`acquiring-tab-stream`), capped at 1920×1200 and 30 fps (`TAB_VIDEO_LIMITS`). With only a maximum Chrome letterboxes the tab into that box; the 320×180 minimum (a different shape) makes it scale the tab down keeping its shape instead. Uncapped, a Retina tab arrives at 3360×2100, which VP9 can't encode in real time.
+   b. Records the tab's own video track and mixes microphone audio with tab audio, routing captured tab audio back to local playback (`preparing-video`). There is no canvas and no timer in the video path: the old compositor copied every frame onto a canvas from a 33ms timer, and Chrome may throttle timers in the never-shown offscreen document (down to once a minute), so videos thinned out and stopped while the audio went on. The camera bubble is **not** in the recorder's video; the recorder streams small preview frames (`recorder-camera-frame`) to the page chip, which crops them into a circular bubble at the bottom right. Because the chip is in the tab, the bubble is part of the capture and the video matches what the presenter sees — and there is exactly one bubble. The preview is driven by the camera's own frames (`MediaStreamTrackProcessor`), with a timer only where that is missing. Hovering the bubble reveals a size control that cycles S → M → L; M is the default.
+   c. Creates `MediaRecorder` and confirms startup as soon as `start()` returns "recording" (`starting-recorder`): the file covers everything from there. Its `start` event can come about a second later (with audio, Chrome holds it until it can mux a video frame, and a still tab sends few), so waiting for it made the chip appear late; a 5s watchdog fails a recorder whose event never comes. Every startup await is bounded (tab stream 8s, camera/mic 6s in parallel, video 6s, audio 3s) so the worker always gets a response.
+   d. Records WebM chunks in memory. On Stop it reports `saving` (the Record view shows "Saving video…") and fixes the file up with `webm-fix.ts`: MediaRecorder writes WebM as a live stream with no Duration, no seek index, and unknown sizes, so players show no length and VLC can't seek. The fix writes the real sizes, the Duration, a SeekHead, and a cue at every video keyframe, assembling the new Blob from slices of the old one (nothing copied in memory); any surprise keeps the file as recorded. Then it creates a Blob URL and sends `recorder-download-request`. The worker starts the download and reports `saved` only when it completes (`downloads.onChanged`); the offscreen document, which holds the Blob, closes after that. Chrome's download bubble stays visible: Chrome can hold a finished download until the presenter answers it (whether to keep the file, a scan). If the download makes no progress for about 10 s, the worker sends `FILE_SAVE_STALLED`. The Record view then says Chrome may be waiting and enables Start again, while the download carries on. Its late `saved` or `FILE_SAVE_FAILED` reaches the page only if no newer recording has started since (`reportSaveResult`). Discard drops chunks without downloading. If the stop command carried a Premium share request, the recorder instead reports the terminal `sharing` status and hands the fixed Blob to a share job ([Premium share links](premium.md)); the document then stays open until that job and any copy download finish.
+   e. Every save is listed in the side panel's Recordings tab for the browser session (`src/shared/recordings.ts`): "Saving video…" (or "Waiting for Chrome" after a stall), then the file with Show in folder, so a recording can be found after Capann's panel was closed.
 5. Recording state/chunks are temporary and do not survive a browser restart.
 
 Camera, microphone, or tab audio may be unavailable independently. The recorder keeps going with available inputs and reports unavailable sources in the Record view. Tab video is required; if it fails, capture stops with a recoverable error and no file is created.
@@ -42,8 +43,25 @@ Camera, microphone, or tab audio may be unavailable independently. The recorder 
 A `tabCapture` ID can only be redeemed once and expires quickly. Creating it before the offscreen document is ready is the main source of "it worked yesterday" failures, so the order is fixed:
 
 ```
-offscreen ready -> hide overlay -> mint ID -> send ID -> getUserMedia
+offscreen ready -> countdown -> hide overlay -> mint ID -> send ID -> getUserMedia
 ```
+
+Start doesn't capture at once: the page counts down first (`countdown.tsx`; 5
+seconds by default, 3 or 10 from the side panel's Settings tab). `requestRecording`
+in `OverlayApp.tsx` runs the count and calls the unchanged `startRecording` at
+zero. The countdown sits in `#capann-host`, so the usual hide removes it, and the
+ID is minted only after it, since one minted before would expire during it. Esc,
+Cancel, or leaving the Record view stops it, and no capture starts.
+
+The countdown is also the warm-up. When it begins, the page sends `record-arm`
+and the recorder (`offscreen-arm`) starts what doesn't need the tab: camera and
+microphone, the camera preview, and once per document a short throwaway
+recording that wakes the encoder. At zero, `start()` adopts them (`takeArmed`)
+and only redeems the tab stream and starts MediaRecorder, about 0.2 s. Without
+the warm-up a first recording took 1.6 s even with no camera, and a webcam adds
+a second or more. A countdown that ends without a start sends `record-disarm`;
+different devices at start, a failed start (`cleanup()` releases `adopting`),
+and a 20 s TTL release the armed media too, so the camera never stays on.
 
 The worker also refuses to run two starts at once (`startInFlight`), ignores status messages from sessions other than the current one, and closes the offscreen document on any startup failure so a timed-out start cannot leave the tab muted or a recorder running.
 
@@ -83,6 +101,7 @@ The in-page UI receives only concise, friendly status messages (see "Failure map
 | `PROTECTED_PAGE` | (any) | "This page can't be recorded — Chrome protects browser pages. Open a website or web app, then try again." |
 | `RECORDING_STOPPED_UNEXPECTEDLY` | (runtime) | "Recording ended unexpectedly — your video wasn't saved. Start a new recording when you're ready." |
 | `FILE_SAVE_FAILED` | (finalize) | "Recording is ready, but couldn't be saved — check your download permissions, then record again." |
+| `FILE_SAVE_STALLED` | (finalize; a heads-up in plain text) | "Chrome hasn't saved your video yet. Check Chrome's downloads: it may be waiting for you to keep the file." |
 
 On any startup failure, the session is invalidated, acquired tracks are stopped, timers and canvas resources are cleared, the offscreen document is closed, the action badge is reset, the overlay is restored, and no download is created.
 

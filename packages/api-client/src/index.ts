@@ -1,23 +1,29 @@
 /**
  * @capann/api-client
  *
- * A small fetch-based client for the API's JSON routes. Shapes come from
- * @capann/contract, so a route change that breaks a caller fails typecheck.
+ * A small client for the API's JSON routes, built on Fetchfully. Shapes come
+ * from @capann/contract, so a route change that breaks a caller fails typecheck.
  *
  * Runs anywhere with fetch: the extension's service worker and side panel
  * (extension pages are CORS-exempt for hosts in `host_permissions`; content
  * scripts are not, so the page never calls this), the website's Premium pages,
  * and Node in tests. Requests send no cookies, use no cache, and send no
  * referrer: auth is always the bearer token, and a token in a page URL must
- * not leak. Recording uploads are not here: they need upload progress, which only
- * XMLHttpRequest reports, so they live in the extension's offscreen uploader.
+ * not leak. They carry only Authorization and Content-Type, the two headers
+ * the API's CORS allows. Nothing is retried: POST routes send emails and spend
+ * single-use tokens. Recording uploads are not here: they need upload progress,
+ * which only XMLHttpRequest reports, so they live in the extension's offscreen
+ * uploader.
  */
 
+import { Fetchfully, HttpError } from "fetchfully";
+import type { RequestMethod } from "fetchfully";
 import { API_ROUTES } from "@capann/contract";
 import type {
   ApiErrorBody,
   ApiErrorCode,
   CheckoutResponse,
+  DayCheckoutRequest,
   LinkListResponse,
   MagicLinkPurpose,
   MagicLinkRequest,
@@ -47,6 +53,23 @@ export class ApiError extends Error {
 }
 
 const SERVER_TROUBLE = "Capann's server had a problem. Try again in a moment.";
+const NO_CONNECTION = "Couldn't reach Capann. Check your connection and try again.";
+
+/** The ApiError for an error response's body, already parsed. */
+function errorFromBody(
+  status: number,
+  body: unknown,
+  retryAfter: number | undefined,
+  fallbackMessage: string,
+): ApiError {
+  const error = (body as Partial<ApiErrorBody> | null | undefined)?.error;
+  return new ApiError(
+    status,
+    error?.code ?? "SERVER",
+    error?.message ?? fallbackMessage,
+    retryAfter,
+  );
+}
 
 /**
  * The ApiError for a non-success response. Shared by `apiFetch` and by
@@ -59,21 +82,25 @@ export function apiErrorFrom(
   retryAfter?: number,
   fallbackMessage = SERVER_TROUBLE,
 ): ApiError {
-  let error: Partial<ApiErrorBody["error"]> | undefined;
+  let body: unknown;
   try {
-    error = (JSON.parse(bodyText) as Partial<ApiErrorBody> | null)?.error;
+    body = JSON.parse(bodyText);
   } catch {
     // Not JSON (a proxy's error page, for instance): a server error.
   }
-  return new ApiError(
-    status,
-    error?.code ?? "SERVER",
-    error?.message ?? fallbackMessage,
-    retryAfter,
-  );
+  return errorFromBody(status, body, retryAfter, fallbackMessage);
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
+
+/** One instance for every call; `baseURL` is per call because callers pass the API's URL. */
+const api = Fetchfully.create({
+  credentials: "omit",
+  httpCache: "no-store",
+  referrerPolicy: "no-referrer",
+  timeout: REQUEST_TIMEOUT_MS,
+  readErrorBody: true,
+});
 
 /** Per-call options every helper accepts. */
 export interface RequestOptions {
@@ -84,56 +111,45 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-/**
- * Aborts when either signal does. `AbortSignal.any` is recent (Safari 17.4),
- * and `/view-my-links` opens from an email in any browser, so fall back to
- * linking them by hand.
- */
-function eitherSignal(a: AbortSignal, b: AbortSignal): AbortSignal {
-  if (typeof AbortSignal.any === "function") return AbortSignal.any([a, b]);
-  const controller = new AbortController();
-  for (const signal of [a, b]) {
-    if (signal.aborted) controller.abort(signal.reason);
-    else signal.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
-  }
-  return controller.signal;
-}
-
 export async function apiFetch<T>(
   apiUrl: string,
   path: string,
-  init: { method?: string; token?: string; json?: unknown } & RequestOptions = {},
+  init: { method?: RequestMethod; token?: string; json?: object } & RequestOptions = {},
 ): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (init.token) headers.authorization = `Bearer ${init.token}`;
-  if (init.json !== undefined) headers["content-type"] = "application/json";
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  let response: Response;
-  try {
-    response = await fetch(`${apiUrl}${path}`, {
-      method: init.method ?? "GET",
-      headers,
-      body: init.json === undefined ? undefined : JSON.stringify(init.json),
-      signal: init.signal ? eitherSignal(init.signal, timeout) : timeout,
-      cache: "no-store",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-    });
-  } catch (error) {
-    // The caller cancelled: not a failure of Capann's.
-    if (init.signal?.aborted) throw error;
-    throw new ApiError(0, "NETWORK", "Couldn't reach Capann. Check your connection and try again.");
+  const response = await api<T>({
+    baseURL: apiUrl,
+    path,
+    method: init.method ?? "GET",
+    headers: { Authorization: init.token ? `Bearer ${init.token}` : undefined },
+    body: init.json,
+    signal: init.signal,
+  });
+  if (response.isSuccess) {
+    // Fetchfully hands back a non-JSON success (a captive portal's page, say)
+    // as text: it isn't the API's answer.
+    if (!/json/i.test(response.headers?.get("content-type") ?? "")) {
+      throw new ApiError(response.statusCode ?? 0, "SERVER", SERVER_TROUBLE);
+    }
+    return response.data;
   }
-  const text = await response.text();
-  if (!response.ok) {
-    const retryAfter = Number(response.headers.get("retry-after")) || undefined;
-    throw apiErrorFrom(response.status, text, retryAfter);
+  // The caller cancelled: not a failure of Capann's. Fetchfully reports a
+  // CancelError; callers expect their own signal's reason.
+  if (init.signal?.aborted) throw init.signal.reason;
+  const { error } = response;
+  if (error instanceof HttpError) {
+    const status = Number(error.status);
+    const retryAfter = Number(response.headers?.get("retry-after")) || undefined;
+    // A body Fetchfully couldn't parse as JSON comes back as text.
+    throw typeof error.body === "string"
+      ? apiErrorFrom(status, error.body, retryAfter)
+      : errorFromBody(status, error.body, retryAfter, SERVER_TROUBLE);
   }
-  try {
-    return (text ? JSON.parse(text) : null) as T;
-  } catch {
-    throw new ApiError(response.status, "SERVER", SERVER_TROUBLE);
+  // A success whose JSON didn't parse.
+  if (error instanceof SyntaxError) {
+    throw new ApiError(response.statusCode ?? 0, "SERVER", SERVER_TROUBLE);
   }
+  // NetworkError, TimeoutError, CorsError, or a connection dropped mid-body.
+  throw new ApiError(0, "NETWORK", NO_CONNECTION);
 }
 
 /** Emails a sign-in link (`/verify`) or a link-recovery link (`/view-my-links`). */
@@ -179,6 +195,19 @@ export function startCheckout(
   options: RequestOptions = {},
 ): Promise<CheckoutResponse> {
   return apiFetch(apiUrl, API_ROUTES.checkout, { ...options, method: "POST", token });
+}
+
+/** Bachs checkout URL for a number of days, paid once. The website's Pay-per-day uses it. */
+export function startDayCheckout(
+  apiUrl: string,
+  days: number,
+  options: RequestOptions = {},
+): Promise<CheckoutResponse> {
+  return apiFetch(apiUrl, API_ROUTES.dayCheckout, {
+    ...options,
+    method: "POST",
+    json: { days } satisfies DayCheckoutRequest,
+  });
 }
 
 /**

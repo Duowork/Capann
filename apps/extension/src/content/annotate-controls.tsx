@@ -61,8 +61,8 @@ const HEAD_STYLES: { id: ArrowHeadStyle; label: string }[] = [
 
 const SHAPE_TOOLS: ToolId[] = ["rectangle", "ellipse"];
 
-const SIZE_MIN = 1;
-const SIZE_MAX = 100;
+export const SIZE_MIN = 1;
+export const SIZE_MAX = 100;
 
 /**
  * Brush-size slider. The track is a wedge that thickens left to right, so the

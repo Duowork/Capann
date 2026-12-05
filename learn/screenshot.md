@@ -102,18 +102,19 @@ async clipboard exists.
 
 ## Side panel
 
-The side panel ships in the premium build only (`scripts/build.mjs` drops it,
-and the `sidePanel` permission, from the free manifest). It is organised as
-tabs, so screenshot styling never mixes with links:
+The side panel ships in every build. The free build's shows only Settings; the
+premium build's is organised as tabs, so screenshot styling never mixes with
+links or settings:
 
 | Tab | Without Premium | With Premium | File |
 |---|---|---|---|
 | Screenshot | Explains styling is Premium; sign-in and upgrade (`AccountSection`) | The style controls | `sidepanel/style-panel.tsx` |
 | Links | Links saved in this browser | Every live link, with playback | `sidepanel/links-panel.tsx` |
+| Settings | The recording countdown (every build) | The countdown and Keep a copy | `sidepanel/settings-panel.tsx` |
 
 The Screenshot tab re-checks the account when it opens and on focus, so an
-upgrade made in the checkout tab unlocks it in place. **Style** and **My links** both
-go through `openSidePanel` in `background/side-panel.ts`, which notes the tab in
+upgrade made in the checkout tab unlocks it in place. **Style**, **My links**, and
+**Settings** (at the bottom of Capann's panel) all go through `openSidePanel` in `background/side-panel.ts`, which notes the tab in
 `chrome.storage.session` and opens the panel synchronously (it needs the click's
 gesture). The panel follows that key while open.
 

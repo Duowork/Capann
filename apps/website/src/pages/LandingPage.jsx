@@ -17,8 +17,11 @@ import {
   Timer,
   VideoCamera,
 } from '@phosphor-icons/react'
+import { ApiError, startDayCheckout } from '@capann/api-client'
+import { PAY_PER_DAY, PREMIUM_MONTHLY_USD } from '@capann/contract'
 import SiteFooter from '../components/SiteFooter.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
+import { API_URL, PAY_PER_DAY_OPEN } from '../premium/config.js'
 import heroShot from '../assets/product/hero.webp'
 import useFoundersShot from '../assets/product/use-founders.webp'
 import useProductShot from '../assets/product/use-feedback.webp'
@@ -47,23 +50,21 @@ const PANEL = 'mx-[clamp(8px,1.6vw,24px)] rounded-[clamp(28px,3.2vw,48px)]'
 const SECTION_SPACE = 'pb-[clamp(96px,13vw,176px)]'
 /** Anchor targets land under the floating header. */
 const ANCHOR = 'scroll-mt-28'
-const H2 = 'm-0 font-medium tracking-[-0.025em] leading-[1.06] text-balance text-[clamp(32px,4.2vw,52px)]'
-const BUTTON = 'inline-flex items-center justify-center px-6 py-3.5 rounded-full text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
-const BUTTON_PRIMARY = `${BUTTON} bg-draw text-ink hover:bg-draw-hover`
-const BUTTON_SECONDARY = `${BUTTON} bg-fg/[0.08] text-fg hover:bg-fg/[0.14]`
-const TEXT_LINK = 'text-fg underline decoration-fg/30 underline-offset-[5px] hover:decoration-fg transition-colors'
+const H2 = 'cp-heading'
+// Components from @capann/design (packages/design/capann.css).
+const BUTTON_PRIMARY = 'cp-button cp-button--primary'
+const BUTTON_SECONDARY = 'cp-button cp-button--secondary'
+const TEXT_LINK = 'cp-link'
 
-// Premium pricing. Monthly must match the extension (`PREMIUM_PRICE_LABEL` in
-// apps/extension/src/shared/features.ts). Pay-per-day is priced above the
-// monthly rate (about $0.23 a day) so the subscription stays the discount;
-// it is shown on the website only and can't be bought yet.
-const MONTHLY_PRICE = 7
-const DAY_PRICE = 0.5
-const MAX_DAYS = 30
+// Premium pricing: what the API charges (@capann/contract). Pay-per-day is
+// priced above the monthly rate (about $0.33 a day) so the subscription stays
+// the discount. It is sold on the website only.
+const MONTHLY_PRICE = PREMIUM_MONTHLY_USD
+const { usd: DAY_PRICE, minDays: MIN_DAYS, maxDays: MAX_DAYS } = PAY_PER_DAY
 const DEFAULT_DAYS = 7
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-/** $3.50 / $15.00; with `{ cents: false }`, whole dollars drop the cents ($7). */
+/** $3.50 / $15.00; with `{ cents: false }`, whole dollars drop the cents ($10). */
 function formatUsd(amount, { cents = true } = {}) {
   return !cents && Number.isInteger(amount) ? `$${amount}` : usd.format(amount)
 }
@@ -229,9 +230,9 @@ const KEY_LABELS = IS_MAC
 
 const FAQS = [
   ['Is Capann free?', 'Yes. Every annotation tool, the laser pointer, spotlight, and zoom lens, PNG and area screenshots, keyboard shortcuts, and recording the tab to your device are free.'],
-  ['What does Premium add?', 'Links for your recordings that play back in one click, marks that scroll with the page, and styled screenshots. It costs $7 a month.'],
-  ['Is Premium a subscription?', 'Premium monthly is a $7 subscription. Pay-per-day gives you the same Premium for 1 to 30 days at $0.50 a day, with no subscription. Annotating, screenshots, and recording stay free either way.'],
-  ['Which is cheaper, monthly or Pay-per-day?', 'Up to 14 days, Pay-per-day costs the same or less. From 15 days, Premium monthly at $7 is cheaper: 30 days by the day is $15.00.'],
+  ['What does Premium add?', 'Links for your recordings that play back in one click, marks that scroll with the page, and styled screenshots. It costs $10 a month.'],
+  ['Is Premium a subscription?', 'Premium monthly is a $10 subscription. Pay-per-day gives you the same Premium for 2 to 30 days at $0.50 a day, with no subscription. Annotating, screenshots, and recording stay free either way.'],
+  ['Which is cheaper, monthly or Pay-per-day?', 'Up to 20 days, Pay-per-day costs the same or less. From 21 days, Premium monthly at $10 is cheaper: 30 days by the day is $15.00.'],
   ['How long do shared links last?', 'Seven days. Video files you save to your device never expire.'],
   ['Can other people watch a shared recording?', 'Yes. Anyone with the link can watch, without installing Capann or creating an account.'],
   ['Do my annotations scroll with the page?', 'With Premium they do: each mark stays on what it points at. On the free plan, marks stay fixed on the screen while the page moves underneath.'],
@@ -458,7 +459,7 @@ function PremiumPanel() {
             Annotating, screenshots, and recording are free. Premium is for when your work leaves your screen.
           </p>
           <p className="mt-6 mb-0 text-[16px]">
-            {MONTHLY_LABEL} a month, or {formatUsd(DAY_PRICE)} a day.{' '}
+            {MONTHLY_LABEL} a month, or {formatUsd(DAY_PRICE)} a day for {MIN_DAYS} days or more.{' '}
             <a href="#pricing" className="underline decoration-on-inverse/30 underline-offset-[5px] hover:decoration-on-inverse transition-colors">
               See pricing
             </a>
@@ -556,7 +557,7 @@ function PremiumPanel() {
   )
 }
 
-const PLAN_CARD = 'flex flex-col rounded-[24px] p-[clamp(28px,2.8vw,40px)]'
+const PLAN_CARD = 'cp-plan'
 
 function CheckItem({ children }) {
   return (
@@ -579,21 +580,76 @@ function PlanHeading({ name, price, per }) {
   )
 }
 
+const NOT_PAYING = { opening: false, error: '' }
+
+/** Opens Bachs' checkout for a number of days, in this tab. */
+function useDayCheckout() {
+  const [checkout, setCheckout] = useState(NOT_PAYING)
+  const requestRef = useRef(null)
+
+  useEffect(() => {
+    // Going back from checkout can restore this page exactly as it was left.
+    function onPageShow(event) {
+      if (event.persisted) setCheckout(NOT_PAYING)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      window.removeEventListener('pageshow', onPageShow)
+      requestRef.current?.abort()
+    }
+  }, [])
+
+  async function pay(days) {
+    const controller = new AbortController()
+    requestRef.current = controller
+    setCheckout({ opening: true, error: '' })
+    try {
+      const { url } = await startDayCheckout(API_URL, days, { signal: controller.signal })
+      window.location.assign(url)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      setCheckout({
+        opening: false,
+        error: error instanceof ApiError ? error.message : 'Checkout didn’t open. Try again in a moment.',
+      })
+    }
+  }
+
+  return { ...checkout, pay, reset: () => setCheckout(NOT_PAYING) }
+}
+
 /**
- * Pay-per-day: Premium for 1–30 days at DAY_PRICE a day, priced so the
- * monthly subscription stays the discount. At 30 days the card asks whether
- * to subscribe instead. Website only for now: its buttons are placeholders,
- * like the rest of the pricing section's.
+ * Pay-per-day: Premium for MIN_DAYS–MAX_DAYS days at DAY_PRICE a day, priced so
+ * the monthly subscription stays the discount. At MAX_DAYS the card asks whether
+ * to subscribe instead. Paying opens Bachs' checkout, which asks for the email
+ * that gets Premium; until PAY_PER_DAY_OPEN, the button is a placeholder like
+ * the rest of the pricing section's.
  */
 function PayPerDayCard() {
   const [days, setDays] = useState(DEFAULT_DAYS)
+  const { opening, error, pay, reset } = useDayCheckout()
   const total = days * DAY_PRICE
   const full = days === MAX_DAYS
   const monthlySaves = MAX_DAYS * DAY_PRICE - MONTHLY_PRICE
-  const dayLabel = `${days} ${days === 1 ? 'day' : 'days'}`
+  const dayLabel = `${days} days`
+  const payLabel = `Pay ${formatUsd(total)} for ${dayLabel}`
+  const payButton = PAY_PER_DAY_OPEN ? (
+    <button type="button" onClick={() => pay(days)} disabled={opening} className={`${BUTTON_SECONDARY} w-full`}>
+      {opening ? 'Opening checkout…' : payLabel}
+    </button>
+  ) : (
+    <a href="#pricing" className={`${BUTTON_SECONDARY} w-full`}>
+      {payLabel}
+    </a>
+  )
+  const payError = error && (
+    <p role="alert" className="mt-3 mb-0 text-center text-[13px] text-error">
+      {error}
+    </p>
+  )
 
   return (
-    <div className={`${PLAN_CARD} bg-panel`}>
+    <div className={PLAN_CARD}>
       <PlanHeading name="Pay-per-day" price={formatUsd(total)} per={`for ${dayLabel}`} />
       <div className="flex items-baseline justify-between mt-8 mb-2">
         <label htmlFor="pay-per-day-days" className="text-[14px] font-medium">
@@ -604,21 +660,25 @@ function PayPerDayCard() {
       <input
         id="pay-per-day-days"
         type="range"
-        min={1}
+        min={MIN_DAYS}
         max={MAX_DAYS}
         step={1}
         value={days}
-        onChange={(event) => setDays(Number(event.target.value))}
+        disabled={opening}
+        onChange={(event) => {
+          setDays(Number(event.target.value))
+          reset()
+        }}
         aria-valuetext={`${dayLabel}, ${formatUsd(total)}`}
         className="w-full h-6 accent-accent cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
       />
       <div aria-hidden="true" className="flex justify-between mt-1 text-[12px] text-muted tabular-nums">
-        <span>1 day</span>
+        <span>{MIN_DAYS} days</span>
         <span>{MAX_DAYS} days</span>
       </div>
       <ul className="flex flex-col gap-3 mt-8 mb-0 p-0 list-none">
         <CheckItem>Everything in Premium, for the days you pay for</CheckItem>
-        <CheckItem>{formatUsd(DAY_PRICE)} a day, 1 to {MAX_DAYS} days</CheckItem>
+        <CheckItem>{formatUsd(DAY_PRICE)} a day, {MIN_DAYS} to {MAX_DAYS} days</CheckItem>
         <CheckItem>Pay once, no subscription</CheckItem>
       </ul>
       <div className="mt-auto pt-10">
@@ -631,19 +691,18 @@ function PayPerDayCard() {
               <a href="#premium-plan" className={BUTTON_PRIMARY}>
                 Subscribe for {MONTHLY_LABEL} a month
               </a>
-              <a href="#pricing" className={BUTTON_SECONDARY}>
-                Pay {formatUsd(total)} for {MAX_DAYS} days
-              </a>
+              {payButton}
             </div>
+            {payError}
           </div>
         ) : (
           <>
-            <a href="#pricing" className={`${BUTTON_SECONDARY} w-full`}>
-              Pay {formatUsd(total)} for {dayLabel}
-            </a>
-            <p className="mt-3 mb-0 text-center text-[13px] text-muted">
-              {total > MONTHLY_PRICE ? `Premium monthly is cheaper: ${MONTHLY_LABEL} for the whole month.` : `Premium ends after ${dayLabel}.`}
-            </p>
+            {payButton}
+            {payError || (
+              <p className="mt-3 mb-0 text-center text-[13px] text-muted">
+                {total > MONTHLY_PRICE ? `Premium monthly is cheaper: ${MONTHLY_LABEL} for the whole month.` : `Premium ends after ${dayLabel}.`}
+              </p>
+            )}
           </>
         )}
       </div>
@@ -662,7 +721,7 @@ function PricingSection() {
         Start free. Upgrade to share.
       </h2>
       <div className="grid gap-4 mt-14 md:grid-cols-2 xl:grid-cols-3">
-        <div className={`${PLAN_CARD} bg-panel`}>
+        <div className={PLAN_CARD}>
           <PlanHeading name="Free" price="$0" />
           <ul className="flex flex-col gap-3 mt-8 mb-0 p-0 list-none">
             {FREE_FEATURES.map((feature) => (
@@ -676,7 +735,7 @@ function PricingSection() {
           </div>
         </div>
         <PayPerDayCard />
-        <div id="premium-plan" tabIndex={-1} className={`${PLAN_CARD} bg-elevated outline-none scroll-mt-32 md:col-span-2 xl:col-span-1`}>
+        <div id="premium-plan" tabIndex={-1} className={`${PLAN_CARD} cp-plan--featured outline-none scroll-mt-32 md:col-span-2 xl:col-span-1`}>
           <PlanHeading name="Premium" price={MONTHLY_LABEL} per="a month" />
           <ul className="flex flex-col gap-3 mt-8 mb-0 p-0 list-none">
             {PREMIUM_FEATURES.map((feature) => (
@@ -707,7 +766,7 @@ function KeyCombo({ keys, small = false }) {
             </span>
           )}
           <kbd
-            className={`inline-flex items-center justify-center rounded-[9px] bg-elevated font-sans font-medium text-fg shadow-[inset_0_-2px_0_var(--keycap-edge)] ${
+            className={`cp-keycap ${
               small ? 'min-w-[28px] h-[28px] px-2 text-[12px]' : 'min-w-[40px] h-[40px] px-3 text-[14px]'
             }`}
           >
@@ -801,7 +860,7 @@ export default function LandingPage() {
 
       <main id="top" className="pt-[96px]">
         <section className={`${CONTAINER} pt-[clamp(56px,9vw,128px)]`}>
-          <h1 className="m-0 font-display font-bold uppercase leading-[0.86] tracking-[0.01em] text-[clamp(64px,10.5vw,156px)]">
+          <h1 className="cp-display">
             Show, don’t tell.
           </h1>
           <div className="flex flex-col gap-8 mt-8 lg:flex-row lg:items-end lg:justify-between">

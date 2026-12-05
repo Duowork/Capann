@@ -30,6 +30,7 @@ import {
 import {
   PREMIUM_ENABLED,
   PREMIUM_PRICE_LABEL,
+  PREMIUM_UNLOCKED,
   PRICING_URL,
 } from "../shared/features";
 import { PREFS_KEY, SESSION_KEY } from "../shared/premium/store";
@@ -37,7 +38,6 @@ import type {
   AccountSummary,
   BackgroundToContentMessage,
   ContentToBackgroundMessage,
-  CopyPreference,
   PremiumActionResult,
   ShareJobStatus,
 } from "../shared/types";
@@ -311,64 +311,6 @@ function waitMessage(result: PremiumActionResult): string {
 
 // ── Account row ───────────────────────────────────────────────────────────────
 
-const COPY_CHOICES: [CopyPreference, string][] = [
-  ["ask", "Ask"],
-  ["always", "Always"],
-  ["never", "Never"],
-];
-
-/** "Local copy: Ask / Always / Never", the remembered answer to the dialog. */
-function CopyPreferenceControl({
-  value,
-  onChange,
-}: {
-  value: CopyPreference;
-  onChange: (value: CopyPreference) => void;
-}) {
-  return (
-    <div
-      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}
-    >
-      <span style={{ fontSize: 12, color: "#F5F5F7", whiteSpace: "nowrap" }}>Keep a copy</span>
-      <div
-        role="radiogroup"
-        aria-label="Save a local copy"
-        style={{
-          display: "flex",
-          padding: 2,
-          borderRadius: 999,
-          background: "rgba(255,255,255,0.08)",
-        }}
-      >
-        {COPY_CHOICES.map(([choice, label]) => {
-          const selected = value === choice;
-          return (
-            <button
-              key={choice}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => onChange(choice)}
-              style={{
-                border: 0,
-                borderRadius: 999,
-                padding: "4px 8px",
-                background: selected ? "#A78BFA" : "transparent",
-                color: selected ? "#17131F" : "#8B8B93",
-                font: `500 11px/1.2 ${FONT}`,
-                cursor: "pointer",
-                transition: `background-color ${MOTION}, color ${MOTION}`,
-              }}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 type SignInState =
   | { step: "closed" }
   | { step: "open"; error: string }
@@ -376,8 +318,9 @@ type SignInState =
   | { step: "sent"; email: string };
 
 /**
- * Bottom of the Record view in the Premium build: sign in, upgrade, links,
- * and the local-copy preference.
+ * Bottom of the Record view in the Premium build: sign in, upgrade, and
+ * links. Whether a link also keeps a local copy is in the side panel's
+ * Settings tab.
  */
 export function AccountSection({
   account,
@@ -431,11 +374,6 @@ export function AccountSection({
     if (isAccount(next)) onAccount(next);
   };
 
-  const setPreference = async (preference: CopyPreference) => {
-    const next = await ask<AccountSummary>({ kind: "premium-copy-preference", preference });
-    if (isAccount(next)) onAccount(next);
-  };
-
   const openLinks = onOpenLinks ?? (() => void ask({ kind: "premium-open-links" }));
 
   if (!account) return null;
@@ -445,6 +383,9 @@ export function AccountSection({
       My links
     </button>
   );
+
+  // The dev build has Premium without an account: nothing to sign in for.
+  if (!account.signedIn && PREMIUM_UNLOCKED) return null;
 
   if (!account.signedIn) {
     return (
@@ -590,15 +531,9 @@ export function AccountSection({
       </div>
 
       {account.paid ? (
-        <>
-          <p style={{ ...MUTED, margin: "6px 0 10px" }}>
-            Stopping a recording uploads it and copies its link.
-          </p>
-          <CopyPreferenceControl
-            value={account.copyPreference}
-            onChange={(choice) => void setPreference(choice)}
-          />
-        </>
+        <p style={{ ...MUTED, marginTop: 6 }}>
+          Stopping a recording uploads it and copies its link.
+        </p>
       ) : (
         <button
           type="button"
@@ -929,7 +864,7 @@ export function CopyDialog({
       </div>
       {remember && (
         <p style={{ ...MUTED, marginTop: 8 }}>
-          You can change this under "Keep a copy" below.
+          You can change this in Settings, under "Keep a copy".
         </p>
       )}
     </div>

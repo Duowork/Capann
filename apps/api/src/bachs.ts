@@ -1,57 +1,37 @@
 /**
- * bachs.ts — the only file that knows Bachs' webhook format.
+ * bachs.ts — the only file that knows Bachs' API and webhook format.
  *
- * ASSUMPTIONS TO CONFIRM AGAINST BACHS' DOCUMENTATION BEFORE LAUNCH.
- * None of these were verified; adjust this file and nothing else:
+ * Written from Bachs' documentation (docs.bachs.io, read December 2026):
+ * - Webhooks: /guides/webhooks/overview (signature, envelope, retries)
+ * - Which event means what: /guides/subscriptions/lifecycle
+ * - Checkout: /guides/checkout/checkout-sessions
  *
- * 1. Signature: the `x-bachs-signature` header carries the lowercase hex
- *    HMAC-SHA256 of the raw request body, keyed with BACHS_WEBHOOK_SECRET.
- *    (Some processors sign `timestamp.body` or use base64 — change
- *    `signedPayload` / `decodeSignature` if so.)
- * 2. Payload: JSON `{ "type": string, "data": { "customer": { "email": string },
- *    "current_period_end"?: number | string } }`, where the period end is unix
- *    seconds, unix milliseconds, or an ISO date.
- * 3. Event names: listed in ACTIVATING / DEACTIVATING below. Anything else is
- *    acknowledged and ignored.
+ * The webhook endpoint in Bachs needs these events: `checkout.completed`,
+ * `invoice.paid`, and `customer.subscription.created`, `.updated`, and
+ * `.deleted`. Anything else is acknowledged and ignored.
  */
 
+import { PAY_PER_DAY, PREMIUM_MONTHLY_USD, UPGRADED_PATH } from "@capann/contract";
 import { normalizeEmail } from "./email";
+import type { Env } from "./env";
+import { HttpError } from "./http";
+import type { DayPass, SubscriptionEvent, SubscriptionState } from "./subscriptions";
+import { nowSeconds } from "./tokens";
 
-const SIGNATURE_HEADER = "x-bachs-signature";
+// ── Webhook signature ─────────────────────────────────────────────────────
 
-const ACTIVATING = new Set([
-  "subscription.created",
-  "subscription.activated",
-  "subscription.renewed",
-  "subscription.resumed",
-]);
-
-const DEACTIVATING = new Set([
-  "subscription.cancelled",
-  "subscription.canceled",
-  "subscription.expired",
-  "subscription.paused",
-]);
-
-export interface SubscriptionEvent {
-  email: string;
-  status: "active" | "inactive";
-  /** End of the paid period, unix seconds, when Bachs provides it. */
-  periodEnd?: number;
-}
+/** `t=<unix seconds>,v1=<hex>[,v1=<hex>]`: one `v1` per secret while one is being rotated. */
+const SIGNATURE_HEADER = "x-bachs-signature-v2";
+/** A delivery signed longer ago than this is refused as a replay. */
+const TOLERANCE_SECONDS = 300;
 
 const encoder = new TextEncoder();
 
-function decodeSignature(header: string): Uint8Array | null {
-  const hex = header.trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(hex)) return null;
+function decodeHex(hex: string): Uint8Array | null {
+  if (!/^[0-9a-f]{64}$/i.test(hex)) return null;
   const bytes = new Uint8Array(32);
   for (let i = 0; i < 32; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return bytes;
-}
-
-function signedPayload(rawBody: string): string {
-  return rawBody;
 }
 
 export async function verifyBachsSignature(
@@ -60,8 +40,13 @@ export async function verifyBachsSignature(
   secret: string,
 ): Promise<boolean> {
   if (!secret) return false;
-  const signature = decodeSignature(request.headers.get(SIGNATURE_HEADER) ?? "");
-  if (!signature) return false;
+  const fields = (request.headers.get(SIGNATURE_HEADER) ?? "")
+    .split(",")
+    .map((field) => field.trim().split("=", 2));
+  const timestamp = fields.find(([name]) => name === "t")?.[1] ?? "";
+  if (!/^\d+$/.test(timestamp)) return false;
+  if (Math.abs(nowSeconds() - Number(timestamp)) > TOLERANCE_SECONDS) return false;
+
   const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),
@@ -69,33 +54,217 @@ export async function verifyBachsSignature(
     false,
     ["verify"],
   );
-  // Constant-time comparison.
-  return crypto.subtle.verify("HMAC", key, signature, encoder.encode(signedPayload(rawBody)));
-}
-
-function toUnixSeconds(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value))
-    return value > 1e12 ? Math.floor(value / 1000) : Math.floor(value);
-  if (typeof value === "string") {
-    const parsed = Date.parse(value);
-    if (!Number.isNaN(parsed)) return Math.floor(parsed / 1000);
+  const signed = encoder.encode(`${timestamp}.${rawBody}`);
+  for (const [name, value] of fields) {
+    const signature = name === "v1" ? decodeHex(value ?? "") : null;
+    // Constant-time comparison.
+    if (signature && (await crypto.subtle.verify("HMAC", key, signature, signed))) return true;
   }
-  return undefined;
+  return false;
 }
 
-/** Null for events that don't change subscription state. */
-export function parseBachsEvent(body: unknown): SubscriptionEvent | null {
-  if (typeof body !== "object" || body === null) return null;
-  const { type, data } = body as { type?: unknown; data?: unknown };
-  if (typeof type !== "string" || typeof data !== "object" || data === null) return null;
+// ── Webhook events ────────────────────────────────────────────────────────
 
-  const status = ACTIVATING.has(type) ? "active" : DEACTIVATING.has(type) ? "inactive" : null;
-  if (!status) return null;
+/**
+ * What each subscription status means for access. `past_due` keeps it: Bachs
+ * retries a failed renewal for about nine days, then cancels. A status that
+ * isn't listed gives no access.
+ */
+const STATES: Record<string, SubscriptionState> = {
+  trialing: "active",
+  active: "active",
+  past_due: "active",
+  unpaid: "inactive",
+  paused: "inactive",
+  canceled: "ended",
+};
 
-  const record = data as { customer?: { email?: unknown }; current_period_end?: unknown };
-  const email = normalizeEmail(record.customer?.email);
-  if (!email) return null;
+interface BachsEvent {
+  type?: unknown;
+  created_at?: unknown;
+  data?: {
+    customer?: { email?: unknown } | null;
+    // customer.subscription.*
+    subscription_id?: unknown;
+    product_id?: unknown;
+    status?: unknown;
+    current_period_end?: unknown;
+    // invoice.paid
+    subscription?: { subscription_id?: unknown } | null;
+    period_end?: unknown;
+    // checkout.completed
+    checkout_id?: unknown;
+    payment_status?: unknown;
+    customer_details?: { email?: unknown } | null;
+    metadata?: Record<string, unknown> | null;
+  };
+}
 
-  const periodEnd = toUnixSeconds(record.current_period_end);
-  return periodEnd === undefined ? { email, status } : { email, status, periodEnd };
+/**
+ * The change an event makes to a subscription, or null when it makes none.
+ * Throws when an event that should change one can't be read: the delivery then
+ * fails, so Bachs retries it and shows it, instead of a payment being lost.
+ */
+export function parseBachsEvent(body: unknown, productId: string): SubscriptionEvent | null {
+  const { type, created_at: createdAt, data } = (body ?? {}) as BachsEvent;
+
+  let change: Pick<SubscriptionEvent, "state" | "starts">;
+  let id: unknown;
+  let periodEnd: unknown;
+  switch (type) {
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted": {
+      const status = type === "customer.subscription.deleted" ? "canceled" : data?.status;
+      change = {
+        state: STATES[String(status)] ?? "inactive",
+        // The Bachs account may sell other products: they don't start Premium.
+        starts: data?.product_id === productId,
+      };
+      id = data?.subscription_id;
+      periodEnd = data?.current_period_end;
+      break;
+    }
+    case "invoice.paid":
+      // A one-off invoice has no subscription.
+      if (!data?.subscription) return null;
+      // The invoice doesn't name a product, so it only renews a subscription
+      // already known to be Capann's.
+      change = { state: "active", starts: false };
+      id = data.subscription.subscription_id;
+      periodEnd = data.period_end;
+      break;
+    default:
+      return null;
+  }
+
+  const email = normalizeEmail(data?.customer?.email);
+  const at = Date.parse(String(createdAt));
+  const end = Date.parse(String(periodEnd));
+  if (!email || typeof id !== "string" || !id || Number.isNaN(at) || Number.isNaN(end))
+    throw new Error(`Unreadable Bachs event: ${type}`);
+  return { ...change, email, subscriptionId: id, periodEnd: Math.floor(end / 1000), at };
+}
+
+/** Checkout metadata that says how many days were bought. Only `createDayCheckout` sets it. */
+const DAYS_KEY = "capann_days";
+
+/**
+ * The days a completed checkout paid for, or null when it wasn't for days (a
+ * subscription's checkout completes too). Throws, like `parseBachsEvent`, when
+ * days were bought but the event can't be read.
+ */
+export function parseDayPass(body: unknown): DayPass | null {
+  const { type, created_at: createdAt, data } = (body ?? {}) as BachsEvent;
+  const bought = data?.metadata?.[DAYS_KEY];
+  if (type !== "checkout.completed" || bought === undefined || data?.payment_status !== "paid")
+    return null;
+
+  const days = Number(bought);
+  // A buyer who isn't a customer in Bachs yet is only in `customer_details`.
+  const email = normalizeEmail(data.customer?.email ?? data.customer_details?.email);
+  const { checkout_id: checkoutId } = data;
+  const at = Date.parse(String(createdAt));
+  if (!email || typeof checkoutId !== "string" || !checkoutId || !(days > 0) || Number.isNaN(at))
+    throw new Error(`Unreadable Bachs event: ${type}`);
+  return { email, checkoutId, days, at };
+}
+
+// ── Checkout ──────────────────────────────────────────────────────────────
+
+const CHECKOUT_TIMEOUT_MS = 10_000;
+
+function apiUrl(env: Env): string {
+  if (env.BACHS_API_URL) return env.BACHS_API_URL;
+  return env.BACHS_API_KEY.startsWith("sk_sandbox_")
+    ? "https://sandbox-api.bachs.io"
+    : "https://api.bachs.io";
+}
+
+/** Where checkout sends people back to. Bachs refuses localhost, so local sites get none. */
+function returnUrls(siteUrl: string): { success_url?: string; cancel_url?: string } {
+  const { hostname } = new URL(siteUrl);
+  if (hostname === "localhost" || hostname === "127.0.0.1") return {};
+  return {
+    success_url: new URL(UPGRADED_PATH, siteUrl).toString(),
+    cancel_url: new URL("/#pricing", siteUrl).toString(),
+  };
+}
+
+function checkoutFailed(): HttpError {
+  return new HttpError(502, "CHECKOUT_FAILED", "We couldn't open checkout. Try again shortly.");
+}
+
+/**
+ * A checkout for the monthly subscription. It starts when the checkout is paid,
+ * and the webhook reports it.
+ */
+export function createCheckout(env: Env, email: string): Promise<string> {
+  return openCheckout(env, env.BACHS_PRODUCT_ID, PREMIUM_MONTHLY_USD, { customer: { email } });
+}
+
+/**
+ * A checkout for a number of days, paid once. Bachs asks for the buyer's email.
+ * The days are one item at their total, because Bachs sells nothing under $1.
+ */
+export function createDayCheckout(env: Env, days: number): Promise<string> {
+  return openCheckout(env, env.BACHS_ONE_TIME_PRODUCT_ID, days * PAY_PER_DAY.usd, {
+    metadata: { [DAYS_KEY]: String(days) },
+  });
+}
+
+/** Creates a hosted checkout for one product at a fixed price and returns its URL. */
+async function openCheckout(
+  env: Env,
+  productId: string,
+  usd: number,
+  details: { customer?: { email: string }; metadata?: Record<string, string> },
+): Promise<string> {
+  if (!env.BACHS_API_KEY || !productId)
+    throw new HttpError(500, "CHECKOUT_NOT_CONFIGURED", "Checkout isn't configured yet.");
+
+  let response: Response;
+  let body: { checkout_url?: unknown; error_code?: unknown; detail?: unknown };
+  try {
+    response = await fetch(`${apiUrl(env)}/v1/checkout-sessions`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${env.BACHS_API_KEY}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        product_cart: [
+          {
+            product_id: productId,
+            quantity: 1,
+            // Replaces the product's own price. One set to "Pay any amount"
+            // would let the customer subscribe for a dollar.
+            pricing: { price_type: "fixed", amount: usd.toFixed(2) },
+          },
+        ],
+        ...details,
+        // Subscriptions are billed to USD cards only.
+        billing_currency: "USD",
+        // The customer pays the advertised price: Bachs' fee comes out of it,
+        // whatever the account's own setting says.
+        customer_bears_fee: false,
+        ...returnUrls(env.SITE_URL),
+      }),
+      signal: AbortSignal.timeout(CHECKOUT_TIMEOUT_MS),
+    });
+    body = await response.json();
+  } catch (error) {
+    console.error("[capann] checkout: no readable answer from Bachs", error);
+    throw checkoutFailed();
+  }
+
+  if (!response.ok || typeof body?.checkout_url !== "string") {
+    // The request id is what Bachs' support asks for.
+    console.error(
+      `[capann] checkout failed: ${response.status} ${body?.error_code} ${body?.detail} ` +
+        `request=${response.headers.get("x-request-id")}`,
+    );
+    throw checkoutFailed();
+  }
+  return body.checkout_url;
 }

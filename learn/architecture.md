@@ -18,7 +18,7 @@ Capann is a Manifest V3 Chrome extension. The service worker handles extension l
 ## Main code areas
 
 - `src/shared/types.ts`: annotation data, tool ids, recording status/stages/error codes, and every message contract between the overlay, service worker, and offscreen recorder.
-- `src/shared/features.ts`: edition gate. The edition is injected at build time from `capann.config.json` (or `npm run build:free` / `build:premium`) and exposed as `PREMIUM_ENABLED`, reserved for Premium features (browser AI, shareable links). Annotation and recording are free in both editions.
+- `src/shared/features.ts`: edition gate. The edition is injected at build time from `capann.config.json` (or `npm run build:free` / `build:premium`) and exposed as `PREMIUM_ENABLED`, reserved for Premium features (browser AI, shareable links). `premiumActive(account)` gates a feature on a paid account; `npm run build:dev` sets `PREMIUM_UNLOCKED`, which makes it always true for testing. Annotation and recording are free in both editions.
 - `src/content/overlay.tsx`: Shadow DOM host and React root bootstrap.
 - `src/content/geometry.ts`: bounds, hit tests, and spatial transformations.
 - `src/content/render.ts`: drawing annotation data to a canvas.
@@ -32,7 +32,9 @@ Capann is a Manifest V3 Chrome extension. The service worker handles extension l
 - `src/content/screenshot.tsx`: the Screenshot workflow's area selector, framed stage, and export (see [Screenshots](screenshot.md)).
 - `src/content/page-space.ts`: page-coordinate helpers and canvas transforms that make annotations scroll with the page (see [Canvas and memory](canvas.md)), plus the image space used while a screenshot is edited.
 - `src/shared/screenshot-style.ts`: the screenshot frame (presets, storage, layout, `drawFrame`), shared by the page and the side panel.
-- `src/sidepanel/`: Chrome's side panel, premium build only. Its Screenshot tab edits the frame style (or offers sign-in and upgrade without Premium); its Links tab lists links and plays them back (`player-dialog.tsx`). `src/background/side-panel.ts` opens it on the requested tab.
+- `src/sidepanel/`: Chrome's side panel, in every build. Its Settings tab (`settings-panel.tsx`) holds preferences: the recording countdown, and with Premium whether links also keep a local copy; the premium build adds a Screenshot tab that edits the frame style (or offers sign-in and upgrade without Premium) and a Links tab that lists links and plays them back (`player-dialog.tsx`). `src/background/side-panel.ts` opens it on the requested tab.
+- `src/shared/settings.ts`: the settings (`chrome.storage.local`, `capann_settings`) and `useCapannSettings`, shared by the page and the side panel.
+- `src/content/remembered.ts`: what the panel's controls were last set to (tool, color, size, tool options, record toggles, camera bubble size), in `chrome.storage.local` (`capann_remembered`). `useRememberedChoices` applies them on load and whenever the panel opens with no recording running, and writes changes a moment after they settle. Not settings: nothing edits them but the controls.
 - `src/background/service-worker.ts`: action handling, shortcuts, capture stream IDs, downloads, and status routing.
 - `src/offscreen/recorder.ts`: tab/camera/microphone capture, composition, audio routing, and WebM lifecycle.
 - `src/permissions/permissions.ts`: one-time camera/microphone grant page, because offscreen documents cannot prompt.

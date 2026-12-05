@@ -33,6 +33,21 @@ export const MAX_SINGLE_UPLOAD_BYTES = 95 * MiB;
 /** The API's default cap on a whole recording (`MAX_RECORDING_BYTES`). */
 export const MAX_RECORDING_BYTES = 2 * 1024 * MiB;
 
+// ── Price ─────────────────────────────────────────────────────────────────
+
+/**
+ * Premium's monthly price in US dollars: what the extension and the website
+ * show, and what the API has Bachs charge. Subscriptions keep the price they
+ * started with. The website's `index.html` and `public/llms.txt` spell it out.
+ */
+export const PREMIUM_MONTHLY_USD = 10;
+
+/**
+ * Pay-per-day: Premium for a number of days, paid once, without a subscription.
+ * `minDays` costs $1, the smallest one-time payment Bachs accepts.
+ */
+export const PAY_PER_DAY = { usd: 0.5, minDays: 2, maxDays: 30 } as const;
+
 // ── Routes ────────────────────────────────────────────────────────────────
 
 /** JSON routes. Errors from any of them are an `ApiErrorBody`. */
@@ -41,6 +56,7 @@ export const API_ROUTES = {
   verify: "/api/auth/verify",
   session: "/api/auth/session",
   checkout: "/api/checkout",
+  dayCheckout: "/api/checkout/days",
   bachsWebhook: "/api/webhooks/bachs",
   upload: "/api/upload",
   multipart: "/api/upload/multipart",
@@ -71,6 +87,9 @@ export const WEBSITE_PATHS: Record<MagicLinkPurpose, string> = {
   links: "/view-my-links",
 };
 
+/** Website page checkout returns to after a payment. The API sends it to Bachs. */
+export const UPGRADED_PATH = "/upgraded";
+
 /** `POST /api/auth/magic-link` */
 export interface MagicLinkRequest {
   email: string;
@@ -95,9 +114,22 @@ export interface SessionResponse {
   expiresAt: string;
 }
 
-/** `POST /api/checkout` */
+/**
+ * `POST /api/checkout`. `ALREADY_PAID` (409) when the address already has
+ * Premium: refresh the session instead of paying twice.
+ */
 export interface CheckoutResponse {
+  /** Bachs' hosted checkout, for this customer only. It expires after an hour. */
   url: string;
+}
+
+/**
+ * `POST /api/checkout/days`, answered with a `CheckoutResponse`. Needs no
+ * session: Bachs asks for the buyer's email, and Premium goes to that address.
+ */
+export interface DayCheckoutRequest {
+  /** A whole number within `PAY_PER_DAY`'s limits. */
+  days: number;
 }
 
 // ── Links and uploads ─────────────────────────────────────────────────────
@@ -154,6 +186,7 @@ export interface MultipartCompleteRequest {
 export type ApiErrorCode =
   // 400
   | "EMPTY_BODY"
+  | "INVALID_DAYS"
   | "INVALID_EMAIL"
   | "INVALID_JSON"
   | "INVALID_PART"
@@ -170,6 +203,7 @@ export type ApiErrorCode =
   // 402
   | "PAYMENT_REQUIRED"
   // 404, 405, 409, 410, 411
+  | "ALREADY_PAID"
   | "NOT_FOUND"
   | "METHOD_NOT_ALLOWED"
   | "UPLOAD_NOT_FOUND"
@@ -184,6 +218,7 @@ export type ApiErrorCode =
   | "UNSUPPORTED_TYPE"
   | "RATE_LIMITED"
   // 5xx
+  | "CHECKOUT_FAILED"
   | "CHECKOUT_NOT_CONFIGURED"
   | "INTERNAL"
   | "UPLOAD_FAILED"

@@ -31,13 +31,16 @@ code that crosses between them lives in `packages/`.
 | `apps/api/` | `@capann/api` | The Premium Cloudflare Worker ([Premium Backend](#premium-backend)) |
 | `apps/website/` | `@capann/website` | The website at capann.duowork.tech: landing, playground, privacy, and the Premium pages `/verify`, `/view-my-links`, `/upgraded` (its own `AGENTS.md`) |
 | `packages/contract/` | `@capann/contract` | What crosses a boundary: API request/response types, error codes, route paths, limits, website → extension messages and replies |
-| `packages/api-client/` | `@capann/api-client` | fetch client for the API's JSON routes, plus `ApiError`; used by the extension, usable by the website |
+| `packages/api-client/` | `@capann/api-client` | Client for the API's JSON routes, built on Fetchfully (`fetchfully` on npm), plus `ApiError`; used by the extension, usable by the website |
+| `packages/design/` | `@capann/design` | The design system (`capann.css`): tokens for dark and light, foundation, and components; the website imports it, the extension mirrors it ([Design System](#design-system)) |
 
 - **One install, one lockfile** at the root. `tsconfig.base.json` holds the
   shared compiler options; each workspace extends it and adds only its runtime
   (DOM + `chrome`, Workers, or nothing).
 - **No package build step.** Packages export their TypeScript source
   (`"exports": "./src/index.ts"`); esbuild and Wrangler compile them inline.
+  `@capann/design` exports plain CSS (`capann.css`), which the website's
+  Tailwind imports.
 - **`@capann/contract` imports nothing** and its tsconfig loads no DOM, chrome,
   or Workers types, so every runtime can import it. The API checks its
   responses with `satisfies <ContractType>`, and `HttpError` only accepts an
@@ -57,11 +60,13 @@ code that crosses between them lives in `packages/`.
   React versions, one gets a nested copy and its bundle ends up with two
   Reacts ("Invalid hook call"). Upgrade React in every app together.
 - **Root scripts:** `npm run typecheck` (every workspace); `build`, `build:free`,
-  `build:premium`, `build:backend`, `watch*` (extension); `test:wiring`,
+  `build:premium`, `build:dev`, `build:backend`, `watch*` (extension); `test:wiring`,
   `test:premium`; `api:dev`, `api:test`, `api:deploy`; `website:dev`,
   `website:build`, `website:preview`, `website:lint`, `website:capture` (the
   website's product shots, from the real extension).
-- **Deploys:** the API with `npm run api:deploy` (Wrangler). The website is
+- **Deploys:** the API with `npm run api:deploy` (Wrangler), to
+  `https://capann-api.usecapann.workers.dev` (no custom domain yet; the address
+  is in `capann.config.json` and the website's `src/premium/config.js`). The website is
   deployed by GitHub Actions (`.github/workflows/website.yml`) to this
   repository's GitHub Pages: every push to `main` that touches
   `apps/website/`, `packages/`, or the lockfile lints, typechecks, builds, and
@@ -88,6 +93,15 @@ code and differ only in `capann.config.json`:
   `__CAPANN_EDITION__` (esbuild `define`). `--edition=free|premium` overrides it,
   which is what `npm run build:free` / `build:premium` and
   `watch:free` / `watch:premium` do. Use those on `dev` to test either edition.
+- **The dev build** (`npm run build:dev` / `watch:dev`, flag
+  `--unlock-premium`) is the premium edition with every Premium gate open, for
+  testing every feature on this machine without an account:
+  `PREMIUM_UNLOCKED` (`__CAPANN_UNLOCKED__`) makes `premiumActive()` true, the
+  Record view shows no sign-in, and the panel's footer says "Dev build" at the
+  bottom right. Links still need a signed-in, paid account (the server checks
+  it), so Stop saves locally and the Links tab says why. It is a build flag,
+  not an edition: it is never in `capann.config.json`, so no branch builds or
+  ships it by default, and the build refuses it with `--edition=free`.
 - Annotation, screenshots, and instant tab recording are free in every
   edition. Premium is a **paid account in the premium build** and adds the
   features in [Premium Features](#premium-features). Links are built across the
@@ -98,9 +112,9 @@ code and differ only in `capann.config.json`:
   the UI and on `PREMIUM_ENABLED` in the service worker. The free build shows
   one teaser link to the pricing page and nothing else.
 - `build.mjs` writes `dist/manifest.json` per edition from `manifest.json`:
-  premium adds `externally_connectable` for `siteUrl`; free drops the side
-  panel and the `sidePanel` permission (both of its tabs are Premium) and skips
-  the side panel bundle. `capann.config.json` also holds `apiUrl` and `siteUrl`
+  premium adds `externally_connectable` for `siteUrl`. Both builds have the
+  side panel: the free build's shows only Settings (screenshot styling and
+  links are Premium). `capann.config.json` also holds `apiUrl` and `siteUrl`
   (`--api-url=` / `--site-url=` override them), and only the edition differs
   between branches.
 - Land shared behavior on `dev` first, then merge `dev` into both edition
@@ -144,6 +158,9 @@ code and differ only in `capann.config.json`:
 ### Recording
 - **Tab capture** of the tab Capann was invoked on, written to a local `.webm`
 - **Camera bubble**: Optional circular webcam preview at the bottom right, rendered by the recording chip; hovering reveals an S/M/L size control (M default), and it is part of the tab capture
+- **Countdown**: Start dims the page and counts down on the toolbar's glass (`countdown.tsx`) before anything is captured: 5 seconds by default, or 3 or 10 from Settings. Cancel or `Esc` stops it. The capture sequence only begins at zero, so the countdown is never in the video and the stream ID is minted after it. The countdown is also when Capann gets ready (`record-arm`): the camera, microphone, and encoder start then, so recording begins about 0.2 s after zero instead of seconds after it
+- **Settings**: "Settings" at the bottom of every panel view opens the side panel's Settings tab (every build). It holds the countdown, a three-step slider (3s / 5s / 10s), and with Premium **Keep a copy** (Ask / Always / Never: whether a recording that becomes a link is also saved to Downloads); annotation settings will join them. The countdown is saved in `chrome.storage.local` (`capann_settings`, `src/shared/settings.ts`) and Keep a copy in Premium's prefs (`capann_prefs`, written by the worker); the page follows changes live. Settings are choices made once: what a control was last set to is remembered instead (below)
+- **Remembered choices**: the panel opens the way it was left, on any page and after a restart: Mark screen's tool (never Screenshot), color, size, arrow head, fill, font, and zoom lens; the Record view's camera, microphone, and tab audio toggles; and the camera bubble's size. `src/content/remembered.ts` (`useRememberedChoices`, one `chrome.storage.local` key, `capann_remembered`) applies them when the page loads and again whenever the panel opens with no recording running, so a choice made in another tab carries over; nothing is written before the first load, so a page's defaults never overwrite them. Mark screen (Annotate screen) during a recording, the timer, and the mask are not remembered
 - **Recording chip**: A separate in-page chip that stays visible for the whole recording (elapsed time, pause/resume, stop & save, discard, camera preview); intentionally recorded
 - **Audio**: Optional microphone mixed with captured tab audio, with tab audio routed back to speakers so the presenter still hears it
 - **Overlay hiding**: `#capann-host` (annotations + panel) is hidden for the duration of a capture; `#capann-recording-host` stays visible
@@ -167,15 +184,19 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 | **Screenshot styling**: background, padding, corners, shadow, border | Plain screenshot, no frame | `screenshot-style.ts`, `style-panel.tsx` |
 | **Browser AI** (future): page description, annotated page description, playback transcripts, playback summary with a call to action | — | not built |
 
-**Pricing.** Premium is $7/month (`PREMIUM_PRICE_LABEL`, the Bachs
-subscription). The website also shows **Pay-per-day** ($0.50 a day for 1–30
-days, so monthly stays the discount; at 30 days it offers the subscription
-instead). Pay-per-day is website only: nothing in the API or the extension can
-sell or grant it yet.
+**Pricing.** Premium is $10/month (`PREMIUM_MONTHLY_USD` in `@capann/contract`, the Bachs
+subscription). **Pay-per-day** (`PAY_PER_DAY`) is the same Premium for 2–30 days
+at $0.50 a day, paid once: monthly stays the discount, and at 30 days the website
+offers the subscription instead. Only the website sells it, without a sign-in
+(`POST /api/checkout/days`): Premium goes to the email typed at Bachs' checkout,
+and the extension gets it by signing in with that address. The website's button
+is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs
+keys and a Premium listing in the Web Store.
 
 Both players work around MediaRecorder's WebM having no duration (Chrome
 reports Infinity and can't seek): on metadata they seek far past the end once,
-then rewind and play.
+then rewind and play. Recordings made since `webm-fix.ts` have a duration and
+seek index, so the workaround only matters for older links.
 
 ## Keyboard Shortcuts
 
@@ -189,7 +210,7 @@ Each shortcut changes meaning while a recording is active:
 | `Enter` / `Shift+Enter` | Send a comment or text / insert a newline | — |
 | Click away from a comment or text | Send it | — |
 | `Enter` / `Esc` while selecting a screenshot | Take the whole visible area / cancel | — |
-| `Esc` | Exit annotation mode (keeps annotations); while editing, cancel (restore an existing note or discard a new draft) | — |
+| `Esc` | Exit annotation mode (keeps annotations); while editing, cancel (restore an existing note or discard a new draft); during the countdown before a recording, cancel it | — |
 | `Ctrl/Cmd+D` | Duplicate the selected annotation (handled in-page, not a manifest command, because Chrome reserves it for bookmarks) | — |
 | `Delete` / `Backspace` | Delete the selected annotation (only while draw mode is on) | — |
 
@@ -308,7 +329,7 @@ src/background/
                            lifecycle, downloads, badge, permission routing, stage logging
   premium.ts               Premium account (sign-in, upgrade, refresh), website hand-off
                            (onMessageExternal), share-status relay, link history
-  side-panel.ts            Opens the side panel on a tab (Screenshot / Links)
+  side-panel.ts            Opens the side panel on a tab (Screenshot / Links / Settings)
 src/content/               Content script injected into tabs (React, Shadow DOM)
   overlay.tsx              Shadow DOM setup and React root bootstrap; mounts OverlayApp
                            hidden until recording state is checked, plus the separate
@@ -320,6 +341,8 @@ src/content/               Content script injected into tabs (React, Shadow DOM)
   premium-panel.tsx        Premium pieces: account row (sign-in, upgrade; also in the
                            side panel), share card, "Save a copy?" dialog, Mark
                            screen's scroll nudge, free-build teaser
+  remembered.ts            The panel's last choices (tool, color, size, options,
+                           record toggles, camera bubble size) across pages and restarts
   shell.tsx                Shared draggable panel shell: header, Back/Close, positioning
   annotate-controls.tsx    Annotation controls rendered inside the shell (former Toolbar
                            body: tools, colors, size, head/fill/font/zoom options, timer,
@@ -336,16 +359,21 @@ src/content/               Content script injected into tabs (React, Shadow DOM)
 src/offscreen/
   offscreen.html           Offscreen document entry (loads the IIFE recorder bundle)
   index.html               Unused near-duplicate of offscreen.html; not copied by the build
-  recorder.ts              Tab composition, camera preview frame streaming, audio mixing,
-                           WebM chunks, download request or share hand-off
+  recorder.ts              Tab track (capped size) straight into MediaRecorder, audio
+                           mixing, camera preview frames, countdown arming, WebM chunks,
+                           then the fix-up and the download request or share hand-off
+  webm-fix.ts              Completes MediaRecorder's WebM: sizes, Duration, SeekHead, Cues
   share.ts                 Premium share jobs: upload + local-copy choice, never lose a file
   uploader.ts              Single or multipart upload with progress (XHR), retries
 src/permissions/
   permissions.html         Visible one-time camera/microphone grant page (offscreen
                            documents cannot show permission prompts)
   permissions.ts           Requests each enabled device, then reports back
-src/sidepanel/             Side panel, premium build only: Screenshot style tab
-                           (style-panel.tsx; sign-in/upgrade without Premium), Links tab
+src/sidepanel/             Side panel, every build: Recordings tab (recordings-panel.tsx:
+                           this session's saved recordings, Show in folder), Settings tab
+                           (settings-panel.tsx, with the step slider; Keep a copy with
+                           Premium); the premium build adds Screenshot style
+                           (style-panel.tsx; sign-in/upgrade without Premium) and Links
                            (links-panel.tsx) with playback (player-dialog.tsx)
 src/shared/
   types.ts                 Annotation types, tool ids, recording status/stages/error
@@ -374,7 +402,7 @@ under [Repository Layout](#repository-layout).
 3. `overlay.tsx` creates `#capann-host`, attaches a Shadow DOM, and mounts `OverlayApp` (host starts `visibility: hidden` until recording state is known, so persisted annotations never flash into a capture). It also creates `#capann-recording-host`, a separate always-visible host for the recording chip.
 4. `OverlayApp` owns two sibling views inside `CapannShell`: **Annotate** and **Record**.
 5. Annotate uses two stacked canvases — bottom for committed objects, top for pointer input, previews, and selection handles.
-6. Record pre-warms the offscreen recorder, then mints a `tabCapture` stream ID, hands it to the offscreen document, and that document composes/encodes. The recorder streams camera preview frames to the chip, which draws the bottom-right circular bubble as part of the captured tab.
+6. Record pre-warms the offscreen recorder; Start counts down on screen (3/5/10 s), then mints a `tabCapture` stream ID, hands it to the offscreen document, and that document composes/encodes. The recorder streams camera preview frames to the chip, which draws the bottom-right circular bubble as part of the captured tab.
 7. On save, the recorder creates a Blob URL and asks the service worker to `chrome.downloads.download` it. For a paid Premium session the stop command carries a share request instead, and the recorder hands the Blob to a share job (see [Premium Share Links](#premium-share-links)).
 
 ### Key Technical Details
@@ -404,7 +432,7 @@ under [Repository Layout](#repository-layout).
 
 **PNG Export**: `savePng` captures through `captureTab` (hide the shadow host synchronously, wait two animation frames, capture, restore to `overlayVisible`), then draws annotations **exactly once** onto the screenshot, offset by the scroll via `setPageTransform`. The screenshot is annotation-free by construction; if the hide step is ever missing, the capture already contains the annotations and they get drawn a second time.
 
-**Storage**: `chrome.storage.session`, keyed by tab ID (`capann_tab_<id>`): `{ objects, space }`. Cleared on browser close and immediately on Clear. Preserve the "survives reload, not restart" behavior unless explicitly asked otherwise.
+**Storage**: `chrome.storage.session`, keyed by tab ID (`capann_tab_<id>`): `{ objects, space }`. Cleared on browser close and immediately on Clear. Preserve the "survives reload, not restart" behavior unless explicitly asked otherwise. Settings (`capann_settings`), the screenshot style, and the panel's remembered choices (`capann_remembered`) are in `chrome.storage.local`, so they survive a restart.
 
 **Message Passing**: typed boundaries, all discriminated unions in `src/shared/types.ts`:
 - `BackgroundToContentMessage` / `ContentToBackgroundMessage`
@@ -414,38 +442,60 @@ under [Repository Layout](#repository-layout).
 Any change to a message shape must update every participant. The website
 messages are a contract with the separate website codebase.
 
-**Permissions**: `<all_urls>`, `storage`, `activeTab`, `downloads`, `tabCapture`, `tabs`, `offscreen`, `sidePanel` (every edition; it shows no install warning). No `<all_urls>` alternative works — annotations and PNG capture must function on whatever the presenter is sharing. It also covers the API origin, which is what exempts the worker, offscreen document, and side panel from CORS.
+**Permissions**: `<all_urls>`, `storage`, `downloads`, `tabCapture`, `offscreen`, `sidePanel` (every edition; it shows no install warning). There is no `tabs` permission: Capann never reads a tab's address, title, or icon (tab ids and `chrome.tabs` messaging, querying, capture, and events don't need it), and the Chrome Web Store rejected a build that asked for it unused. There is no `activeTab` either: `<all_urls>` already covers every page, and the right to record a tab comes from `tabCapture` itself when the presenter clicks the icon or presses a shortcut (tested with a real toolbar click). Add a permission only with the code that uses it. No `<all_urls>` alternative works — annotations and PNG capture must function on whatever the presenter is sharing. It also covers the API origin, which is what exempts the worker, offscreen document, and side panel from CORS.
 
 ### Recording Internals
 
 **Order is load-bearing.** A `tabCapture` stream ID can be redeemed once and expires within seconds, so the sequence is fixed:
 
 ```
-offscreen ready -> hide overlay -> mint stream ID -> send ID -> getUserMedia
+offscreen ready -> countdown (arm) -> hide overlay -> mint stream ID -> send ID -> getUserMedia (tab)
 ```
+
+The countdown (3/5/10 s) runs before the hide, inside `#capann-host`, so the
+same hide removes it; the stream ID is never minted until it ends, because an
+ID minted before it would expire during it.
+
+**The countdown is the warm-up.** `record-arm` (page → worker →
+`offscreen-arm`) has the recorder start everything that doesn't need the tab:
+the camera and microphone (a webcam can take a second or more), the camera
+preview, and once per document an encoder warm-up (a short throwaway
+recording; the first MediaRecorder in a document is otherwise slow to start).
+At zero `start()` adopts them and only redeems the tab stream and starts the
+recorder: about 0.2 s, measured, against 1.6 s cold without a camera. A
+countdown that ends without a start sends `record-disarm`; a start that asks
+for other devices, a failed start, and a 20 s TTL also release the armed
+media, so the camera never stays on.
 
 Minting before the recorder is ready is the main source of intermittent failures.
 
 - `record-prewarm` creates the offscreen document and waits for its `offscreen-ready` signal before enabling Start.
 - The worker refuses concurrent starts (`startInFlight`), ignores status from stale sessions, and closes the offscreen document on any startup failure so a timed-out start cannot leave the tab muted or a recorder running.
 - The recorder checks `navigator.permissions.query()` **before** calling `getUserMedia()`. Offscreen documents cannot prompt, so an unpermitted device would otherwise hang forever; the device is skipped instead.
-- The compositor redraws on a **33ms timer**, not `requestAnimationFrame`: offscreen documents are never rendered, so rAF does not run and `requestVideoFrameCallback` is unreliable. Without the timer, `MediaRecorder` never fires `onstart` and startup times out.
+- **No canvas, no timer in the video path.** MediaRecorder records the tab's own video track, capped at 1920×1200 and 30 fps (`TAB_VIDEO_LIMITS`; the 320×180 minimum makes Chrome scale the tab down keeping its shape instead of letterboxing it). The old canvas, redrawn from a 33ms timer, cost a full-size copy per frame, and Chrome may throttle timers in the never-shown offscreen document (down to once a minute): recordings had video that thinned out and stopped while the audio carried on. The camera preview for the chip is driven by the camera's own frames (`MediaStreamTrackProcessor`), with a timer only as a fallback.
+- **Startup doesn't wait for MediaRecorder's start event.** The file covers everything from `start()`, but with audio Chrome can hold the event about a second on a still tab, so the chip would appear late. `start()` returning "recording" confirms startup; a 5s watchdog fails a recorder whose start event never comes.
 - Every startup await is bounded (tab stream 8s, camera/mic 6s in parallel, video 6s, audio 3s, recorder start 5s).
 - Chrome allows one offscreen document per extension; the worker pings any existing one, closes it if stale, and retries once on "Only a single offscreen document may be created".
 - Tab audio is muted by Chrome during capture, so the recorder pipes it back to local playback.
 - Chunks stay in memory in the offscreen document; discard drops them without downloading.
-- **The offscreen document closes only when idle**: no recording *and* no share
-  job. `closeOffscreenIfIdle` and the permission-grant reset ask the document
-  (`offscreen-ping` → `busy`) first; closing it mid-upload would lose the file.
+- **Every recording is fixed up before it is saved or shared.** MediaRecorder writes WebM as a live stream (no Duration, no Cues, unknown sizes), so players show no length and VLC can't seek. After Stop the recorder sends a `saving` status ("Saving video…" in the Record view) and `webm-fix.ts` rewrites the container: real Segment and Cluster sizes, Duration, a SeekHead, and a cue at every video keyframe. The frames are untouched and the new Blob is assembled from slices of the old one, so nothing is copied in memory; any surprise keeps the file as recorded.
+- **`saved` means the file is in Downloads**: the worker sends it when the download completes (`downloads.onChanged`), not when it starts.
+- **Keep Chrome's download bubble.** Chrome can hold a download that already has every byte until the presenter answers its bubble (whether to keep the file, a scan). Hiding the bubble (`downloads.setUiOptions`) was tried and removed: the question had nowhere to show, so the save never finished.
+- **A stalled save stops blocking Start.** The worker checks a recording's download every 2 s (`watchRecordingDownload`); after 5 checks in a row without progress (about 10 s) it sends `FILE_SAVE_STALLED`. That is a heads-up, not a failure. The Record view says Chrome may be waiting and enables Start, the Recordings tab shows "Waiting for Chrome" (`waiting` on the entry), and the download carries on. When it ends, `reportSaveResult` sends `saved` or `FILE_SAVE_FAILED`, but only if no newer recording has started since. A status meant for an old recording would end the current one on the page and bring the overlay back into the capture. While such a download reads its Blob, the offscreen document stays open (`offscreenDownloadsPending`), including when a permission grant would otherwise replace it.
+- Saves are listed in the side panel's Recordings tab (`capann_recordings` in `chrome.storage.session`, `src/shared/recordings.ts`), so a recording can be followed and found after Capann's panel was closed.
+- **The offscreen document closes only when idle**: no recording, no share
+  job, no fix-up in progress (`offscreen-ping` → `busy`), and no download still
+  reading one of its Blobs (`offscreenDownloadsPending`). Closing it earlier
+  would lose or cut off the file.
 
 **Session logging**: each session gets an id and every stage transition logs
 `[Capann] session=<id> stage=<stage> {...}`. Failures log the stage, browser error name, and message. The UI only ever shows friendly mapped messages — see the failure table in `learn/recording.md`.
 
 **Recording stages**: `preparing-recorder`, `acquiring-tab-stream`, `preparing-video`, `starting-recorder`, `recording`, `paused`, `stopping`, `finalizing`, `idle`.
 
-**Terminal statuses**: `saved`, `sharing` (Premium: the file went to a share job), `discarded`, `error`.
+**Terminal statuses**: `saved` (the download completed), `sharing` (Premium: the file went to a share job), `discarded`, `error`. Before them, `saving` (not terminal): the capture is over and the file is being finished; Start waits.
 
-**Recording error codes**: `TAB_CAPTURE_UNAVAILABLE`, `TAB_STREAM_ACQUISITION_FAILED`, `NO_VIDEO_TRACK`, `RECORDER_STARTUP_FAILED`, `OFFSCREEN_SETUP_FAILED`, `PERMISSION_DENIED_CAMERA`, `PERMISSION_DENIED_MICROPHONE`, `PERMISSION_DENIED_TAB_AUDIO`, `PROTECTED_PAGE`, `RECORDING_STOPPED_UNEXPECTEDLY`, `FILE_SAVE_FAILED`.
+**Recording error codes**: `TAB_CAPTURE_UNAVAILABLE`, `TAB_STREAM_ACQUISITION_FAILED`, `NO_VIDEO_TRACK`, `RECORDER_STARTUP_FAILED`, `OFFSCREEN_SETUP_FAILED`, `PERMISSION_DENIED_CAMERA`, `PERMISSION_DENIED_MICROPHONE`, `PERMISSION_DENIED_TAB_AUDIO`, `PROTECTED_PAGE`, `RECORDING_STOPPED_UNEXPECTEDLY`, `FILE_SAVE_FAILED`, `FILE_SAVE_STALLED` (a heads-up: the download is waiting on Chrome).
 
 **Protected pages**: `chrome://`, `edge://`, extension pages, and the Web Store cannot be annotated or captured.
 
@@ -455,13 +505,31 @@ Capann uses a dark, translucent, frosted-glass design system optimized for scree
 
 ### Design Tokens
 
-`design-tokens.md` is the canonical reference; keep code and that file aligned.
+`packages/design/capann.css` (`@capann/design`) is the canonical reference:
+the tokens for both themes (dark default, light), the foundation (type,
+layout, radius, elevation, glass, motion, toolbar geometry), and the
+components (website: `cp-button`, `cp-link`, `cp-icon-button`, `cp-glass`,
+`cp-title`, `cp-lead`, `cp-notice`, `cp-list`, `cp-plan`, `cp-keycap`,
+`cp-dialog`; toolbar: `cp-panel`, `cp-tool`, `cp-swatch`, `cp-slider`,
+`cp-chip`, `cp-action`, `cp-float-chip`). It replaced `design-tokens.md`.
+The website imports it; the extension's inline styles mirror it (its Shadow
+DOM doesn't load the file yet), so change both together. Don't add colours,
+radii, or fonts outside it without flagging them there.
+
+**Colour roles:** violet is the one accent (primary action, active tool,
+focus); mint is recording, success, and Save; red (`#FCA5A5` on dark) is an
+error or time running out (the timer's last two minutes, a link's last day).
+Nothing else is coloured: a heads-up (paused, starting, a device unavailable)
+is plain text. Cream was retired.
+
+The toolbar's core values:
 
 ```css
 /* Surfaces */
---surface-base: #1C1C20;       /* toolbar panel fill */
+--surface-base: #1C1C20;       /* panels, dialogs */
 --surface-elevated: #26262B;   /* hover / pressed state on icon buttons */
---surface-translucent: rgba(28,28,32,0.72); /* actual panel bg with backdrop blur */
+--surface-translucent: rgba(28,28,32,0.72); /* glass chips */
+--surface-panel: rgba(28,28,32,0.88);       /* the toolbar panel's glass */
 
 /* Borders */
 --border-hairline: rgba(255,255,255,0.08);
@@ -470,14 +538,15 @@ Capann uses a dark, translucent, frosted-glass design system optimized for scree
 /* Accent colors */
 --accent-violet: #A78BFA;   /* primary — active tool, focus ring, drag handle */
 --accent-mint: #86EFAC;     /* save / success actions */
---accent-cream: #F5E8A6;    /* default highlighter color, warm highlight */
+--text-error: #FCA5A5;      /* errors, time running out */
 
 /* Text */
 --text-primary: #F5F5F7;
 --text-muted: #8B8B93;
 
 /* Radius */
---radius-panel: 28px;   /* outer toolbar container */
+--radius-panel: 28px;   /* the website's floating nav, dialogs */
+--toolbar-radius: 24px; /* the toolbar panel (280px wide) */
 --radius-icon: 12px;    /* icon buttons */
 --radius-pill: 999px;   /* action buttons, color swatches */
 
@@ -518,7 +587,11 @@ The drag position is owned by `OverlayApp`, not the shell. Each view mounts a di
 7. **Actions**: "Clear" (ghost, hairline border) and "Save PNG" (`--accent-mint` fill, dark text `#0A2E1B`). On a screenshot: "Style" and "Copy" (ghost) and "Save" (mint); the timer/mask add-ons are hidden there. Style is absent in the free build and shows a lock without Premium.
 8. **Scroll nudge** (premium build, no Premium): after the page scrolls with marks on screen, a one-time note under the controls offers Premium (Upgrade when signed in, otherwise the Record view's sign-in); "Not now" hides it for the page. Never shown during an annotated recording.
 
-**Side panel** (`src/sidepanel/`, premium build only): an extension page with the same tokens. A tab bar separates **Screenshot** (frame style; sign-in and upgrade without Premium) from **Links** (links with playback). Whoever opens it names the tab: `open-side-panel` / `premium-open-links` → `openSidePanel` (background/side-panel.ts) writes the section to `chrome.storage.session`, which the panel follows.
+**Side panel** (`src/sidepanel/`, every build): an extension page with the same tokens. In the premium build a tab bar separates **Screenshot** (frame style; sign-in and upgrade without Premium), **Links** (links with playback), **Recordings** (this session's saved recordings: "Saving video…", then Show in folder, or "Moved or deleted"), and **Settings** (the countdown; Keep a copy with Premium); the free build shows Recordings and Settings. Whoever opens it names the tab: `open-side-panel` / `premium-open-links` → `openSidePanel` (background/side-panel.ts) writes the section to `chrome.storage.session`, which the panel follows. **Settings** uses a step slider: a track with a dot per step, a thumb that snaps, and the steps labelled underneath (drag, click, arrows, Home/End).
+
+**Panel footer**: every panel view ends with "Settings" (muted text with a gear) on a hairline, which opens the side panel's Settings tab. It is left out of the Annotate view during an annotated recording, where the panel is in the video.
+
+**Countdown overlay** (`src/content/countdown.tsx`): the page dims (`rgba(10,10,12,0.45)`) and the seconds left sit on a card with the toolbar's glass, with Cancel (`Esc`). The number fades in each second (none under reduced motion).
 
 **Annotate header title**: hovering (or keyboard-focusing) a tool previews its name (`TOOL_LABELS`) and what it does (`TOOL_CAPTIONS`, both in `shared/types.ts`) without picking it; otherwise the header shows the active tool the same way, or "Mark screen" and "Pick a tool to start drawing" when none is active. Tool buttons use `aria-label` and `aria-pressed`, with no `title` tooltip repeating the header. The screenshot editor does the same, falling back to "Screenshot". The caption has its own full-width line, so it isn't squeezed by the header actions. The panel's accessible name stays fixed (`CapannShell`'s `label`); the title and caption are polite live regions.
 
@@ -561,7 +634,8 @@ npm install          # One install for every workspace
 npm run build        # Type check + bundle to apps/extension/dist/ (edition from capann.config.json)
 npm run build:free   # ...as the free edition
 npm run build:premium # ...as the premium edition
-npm run watch        # Auto-rebuild on file changes (also watch:free / watch:premium)
+npm run build:dev    # ...as premium with every Premium gate open ("Dev build"; never ship it)
+npm run watch        # Auto-rebuild on file changes (also watch:free / watch:premium / watch:dev)
 npm run typecheck    # Type check every workspace (extension, api, packages)
 npm run test:wiring  # Recorder/worker wiring against the built extension
 ```
@@ -574,7 +648,7 @@ To exercise Premium locally, run the API (`npm run api:dev -- --port 8799`, with
 
 - **Fusion discipline**: in `OverlayApp.tsx` and `service-worker.ts`, never replace a behavior belonging to one feature just because a new feature needs something similar. Rewire both paths — see [Fusion Code](#fusion-code-the-change-rule).
 - **Tool System**: Drawing logic lives in `OverlayApp.tsx`; toolbar/controls only emit prop callbacks
-- **State ownership**: `OverlayApp` owns annotations, tool, color, size, history, timer, mask, recording status, and the panel's drag position. `CapannShell` is controlled — it renders the position it is given so the panel survives chooser/Annotate/Record switches; closing the panel clears the position.
+- **State ownership**: `OverlayApp` owns annotations, tool, color, size, history, timer, mask, recording status, and the panel's drag position. Tool, color, size, the tool options, and the record toggles are remembered through `useRememberedChoices` (`remembered.ts`); a new control whose last value should carry over joins that object, not a new storage key. `CapannShell` is controlled — it renders the position it is given so the panel survives chooser/Annotate/Record switches; closing the panel clears the position.
 - **History-aware mutations**: route every edit to saved annotations through the shared commit path so undo/redo and persistence stay consistent. One completed gesture equals one history entry.
 - **Transient state stays transient**: previews, selection frames, and drag state belong in React state or refs, never in the saved schema
 - **Event handling**: pointer events captured on the top canvas, converted to annotation objects
@@ -600,9 +674,10 @@ Manual checks worth running for any non-trivial change:
 2. Annotate: draw each tool, undo/redo, reload the tab and confirm persistence, then Save PNG. In the saved image every object appears exactly once and the Capann panel is not visible.
 3. Text and zoom: write a text, change its font, color, and size, edit it in place; select Zoom and confirm the lens magnifies, follows scrolling, and lets clicks through.
 4. Screenshot: select an area, annotate it, change the style in the side panel (the frame updates live, with Premium), Copy and Save; then Back and confirm the page's own annotations are unchanged. Without Premium the export has no frame.
-5. Premium gates: without Premium, marks stay fixed while the page scrolls (and the nudge appears in the premium build); with Premium they scroll with the page, and upgrading mid-document doesn't move them. Play a link from the side panel's Links tab: the video seeks and Esc closes it.
-6. Record: start with all inputs; confirm the annotation overlay/panel is absent from the video, the chip is visible with a live timer, pause/resume/stop/discard work from the chip, and the camera preview sits at the bottom right.
-7. Record with camera/mic denied: confirm recording still starts and the unavailable notice appears
+5. Countdown and Settings: Start shows the countdown (5 s by default) and recording begins at zero; Esc and Cancel stop it with nothing captured. Change it in the side panel's Settings tab (open it from "Settings" at the bottom of the panel) and the next Start follows. In the free build the side panel shows only Settings.
+6. Premium gates: without Premium, marks stay fixed while the page scrolls (and the nudge appears in the premium build); with Premium they scroll with the page, and upgrading mid-document doesn't move them. Play a link from the side panel's Links tab: the video seeks and Esc closes it.
+7. Record: start with all inputs; confirm the annotation overlay/panel is absent from the video, the chip is visible with a live timer, pause/resume/stop/discard work from the chip, and the camera preview sits at the bottom right.
+8. Record with camera/mic denied: confirm recording still starts and the unavailable notice appears
 
 ## Implemented Features
 
@@ -614,6 +689,7 @@ Manual checks worth running for any non-trivial change:
 - Countdown timer (5/10/15) and Screen/Blackout/Whiteout mask
 - In-page Record / Annotate chooser in a shared draggable shell
 - Tab recording to local WebM with a bottom-right camera bubble, mic, tab audio, and an in-page recording chip
+- A countdown before recording (3/5/10 s) and a Settings tab in the side panel (every build)
 - Premium: email sign-in, upgrade, upload-to-link with auto-copy, "Save a copy?" choice, and a links side panel
 - One-time camera/microphone grant page
 - PNG export composited with annotations
@@ -632,7 +708,8 @@ response shape, error code, route path, and limit the two agree on.
 
 - **Identity**: no accounts. A user is an email address proven by short-lived HS256 tokens
   with a purpose claim (`login`, `links`, `session`, `upload`); each route accepts only its purposes.
-- **State**: KV `sub:<email>` (written only by the Bachs webhook), R2 `recordings/<uuid>.<ext>`
+- **State**: KV `sub:<email>` (the address's subscriptions by id, written only by the
+  Bachs webhook), R2 `recordings/<uuid>.<ext>`
   plus an `owners/<sha256(email)>/` index, and a `RateLimiter` Durable Object for
   rate limits (3 emails per address, 10 per IP, per 15 min) and single-use login links.
 - **Retention**: R2 lifecycle deletes both prefixes after 7 days (`apps/api/r2-lifecycle.json`);
@@ -640,8 +717,16 @@ response shape, error code, route path, and limit the two agree on.
 - **Uploads re-check KV**, not the session's `paid` claim, which can be 30 days stale.
 - **Clients**: the extension (see below) and the website's `/verify`,
   `/view-my-links`, and `/upgraded` (`apps/website/src/pages/`).
-- **Bachs' webhook format is unverified.** It is isolated in `apps/api/src/bachs.ts`; confirm
-  it against Bachs' documentation before launch.
+- **Bachs** (docs.bachs.io; append `.md` to a page) is isolated in `apps/api/src/bachs.ts`:
+  checkout sessions, webhook signature, and the five events it needs
+  (`customer.subscription.created/updated/deleted`, `invoice.paid`, and `checkout.completed`
+  for Pay-per-day). Access follows the subscription's status, or lasts the days bought.
+  Webhooks can repeat or arrive out of order: keep the rules in `applySubscriptionEvent`
+  (older events ignored, ended is final, only `BACHS_PRODUCT_ID` starts Premium) and
+  `applyDayPass` (each checkout counts once, days add up, no grace period). Checkout always
+  sends the price from the contract and `customer_bears_fee: false`; never rely on the
+  product's price in Bachs. The API key's prefix picks sandbox or live. Only sandbox
+  payments have gone through it so far.
 - Run `npm run typecheck` (every workspace) and `npm run api:test` after backend changes.
   Change a route's request or response shape in `@capann/contract` first: the
   extension and the website then fail to typecheck until they are updated too.
