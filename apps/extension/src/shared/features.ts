@@ -13,6 +13,7 @@
  * `PREMIUM_ENABLED` and a feature on `premiumActive(account)`, so the UI and
  * the service worker cannot drift apart.
  */
+import { PREMIUM_MONTHLY_USD } from "@capann/contract";
 import type { Edition } from "@capann/contract";
 export type { Edition };
 
@@ -43,5 +44,5 @@ export const API_URL: string = __CAPANN_API_URL__;
 export const SITE_URL: string = __CAPANN_SITE_URL__;
 /** Where the free build's one Premium teaser points. Opening it is a plain link. */
 export const PRICING_URL = `${SITE_URL}/#pricing`;
-/** Shown on the Upgrade button. Keep in step with the Bachs product price. */
-export const PREMIUM_PRICE_LABEL = "$7/month";
+/** Shown on the Upgrade button. */
+export const PREMIUM_PRICE_LABEL = `$${PREMIUM_MONTHLY_USD}/month`;

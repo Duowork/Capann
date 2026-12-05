@@ -1,30 +1,74 @@
+import { PAY_PER_DAY } from "@capann/contract";
 import type { CheckoutResponse } from "@capann/contract";
-import { parseBachsEvent, verifyBachsSignature } from "../bachs";
+import {
+  createCheckout,
+  createDayCheckout,
+  parseBachsEvent,
+  parseDayPass,
+  verifyBachsSignature,
+} from "../bachs";
 import type { Env } from "../env";
-import { HttpError, json } from "../http";
-import { setActive, setInactive } from "../subscriptions";
+import { HttpError, json, readJson } from "../http";
+import { hit } from "../rate-limiter";
+import { applyDayPass, applySubscriptionEvent, isPaid } from "../subscriptions";
 import { requireBearer } from "../tokens";
+
+/** Each checkout is a request to Bachs, so one account or visitor can't make them endlessly. */
+const CHECKOUT_LIMIT = 10;
+const CHECKOUT_WINDOW_MS = 15 * 60 * 1000;
+
+async function limitCheckouts(env: Env, who: string): Promise<void> {
+  const { allowed, retryAfterSeconds } = await hit(
+    env,
+    `checkout:${who}`,
+    CHECKOUT_LIMIT,
+    CHECKOUT_WINDOW_MS,
+  );
+  if (!allowed)
+    throw new HttpError(429, "RATE_LIMITED", "Too many tries. Try again in a few minutes.", {
+      "retry-after": String(retryAfterSeconds),
+    });
+}
 
 /**
  * POST /api/checkout  (Bearer session)
- * Returns the Bachs checkout URL for the signed-in email; the extension opens
- * it in a tab. Requiring a session ties the payment to an address the user has
- * proven they own, which is the address the webhook will mark as paid.
+ * Creates a Bachs checkout for the signed-in email; the extension opens it in a
+ * tab. Requiring a session ties the payment to an address the user has proven
+ * they own, which is the address the webhook will mark as paid.
  */
 export async function checkout(request: Request, env: Env): Promise<Response> {
-  const claims = await requireBearer(request, env, ["session"] as const);
-  if (!env.BACHS_CHECKOUT_URL?.includes("{email}"))
-    throw new HttpError(500, "CHECKOUT_NOT_CONFIGURED", "Checkout isn't configured yet.");
-  const url = env.BACHS_CHECKOUT_URL.replace("{email}", encodeURIComponent(claims.sub));
-  return json({ url } satisfies CheckoutResponse);
+  const { sub: email } = await requireBearer(request, env, ["session"] as const);
+  // A second subscription would bill the same person twice.
+  if (await isPaid(env, email))
+    throw new HttpError(409, "ALREADY_PAID", "Premium is already active for this email.");
+
+  await limitCheckouts(env, email);
+  return json({ url: await createCheckout(env, email) } satisfies CheckoutResponse);
+}
+
+/**
+ * POST /api/checkout/days  { days }
+ * Creates a Bachs checkout for Pay-per-day. The website has no sign-in, so there
+ * is no session: Premium goes to the email typed at checkout, and using it still
+ * means signing in with that address.
+ */
+export async function dayCheckout(request: Request, env: Env): Promise<Response> {
+  const { days } = await readJson(request);
+  const { minDays, maxDays } = PAY_PER_DAY;
+  if (typeof days !== "number" || !Number.isInteger(days) || days < minDays || days > maxDays)
+    throw new HttpError(400, "INVALID_DAYS", `Choose from ${minDays} to ${maxDays} days.`);
+
+  await limitCheckouts(env, `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
+  return json({ url: await createDayCheckout(env, days) } satisfies CheckoutResponse);
 }
 
 const MAX_WEBHOOK_BYTES = 256 * 1024;
 
 /**
  * POST /api/webhooks/bachs
- * Verifies the signature over the raw body, then writes `sub:<email>` in KV.
- * Writes are idempotent, so Bachs retrying a delivery is harmless.
+ * Verifies the signature over the raw body, then updates `sub:<email>` in KV.
+ * Bachs doesn't retry a 4xx, so only a delivery that should be refused gets
+ * one; anything that goes wrong here is a 500, and the delivery comes again.
  */
 export async function bachsWebhook(request: Request, env: Env): Promise<Response> {
   const declared = Number(request.headers.get("content-length") ?? "0");
@@ -44,10 +88,12 @@ export async function bachsWebhook(request: Request, env: Env): Promise<Response
     throw new HttpError(400, "INVALID_JSON", "Webhook body must be JSON.");
   }
 
-  const event = parseBachsEvent(body);
-  if (!event) return json({ received: true, applied: false });
+  // Without it no subscription can be recognized, and payments would be lost.
+  if (!env.BACHS_PRODUCT_ID) throw new Error("BACHS_PRODUCT_ID is not set");
 
-  if (event.status === "active") await setActive(env, event.email, event.periodEnd);
-  else await setInactive(env, event.email, event.periodEnd);
-  return json({ received: true, applied: true });
+  const pass = parseDayPass(body);
+  if (pass) return json({ received: true, applied: await applyDayPass(env, pass) });
+  const event = parseBachsEvent(body, env.BACHS_PRODUCT_ID);
+  const applied = event ? await applySubscriptionEvent(env, event) : false;
+  return json({ received: true, applied });
 }

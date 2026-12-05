@@ -2,6 +2,12 @@
 JWT_SECRET="local-dev-only-replace-with-32-plus-random-bytes"
 RESEND_API_KEY=""
 BACHS_WEBHOOK_SECRET="local-dev-webhook-secret"
+# The end-to-end tests' stand-in for Bachs (scripts/fake-bachs.mjs). To try the real
+# sandbox instead: your sk_sandbox_ key, its products' ids, and no BACHS_API_URL.
+BACHS_API_KEY="sk_sandbox_local"
+BACHS_PRODUCT_ID="prod_local_premium"
+BACHS_ONE_TIME_PRODUCT_ID="prod_local_days"
+BACHS_API_URL="http://127.0.0.1:8798"
 # Log magic links to the terminal instead of emailing them.
 EMAIL_TRANSPORT="console"
 SITE_URL="http://localhost:5173"

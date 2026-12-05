@@ -31,7 +31,7 @@ code that crosses between them lives in `packages/`.
 | `apps/api/` | `@capann/api` | The Premium Cloudflare Worker ([Premium Backend](#premium-backend)) |
 | `apps/website/` | `@capann/website` | The website at capann.duowork.tech: landing, playground, privacy, and the Premium pages `/verify`, `/view-my-links`, `/upgraded` (its own `AGENTS.md`) |
 | `packages/contract/` | `@capann/contract` | What crosses a boundary: API request/response types, error codes, route paths, limits, website → extension messages and replies |
-| `packages/api-client/` | `@capann/api-client` | fetch client for the API's JSON routes, plus `ApiError`; used by the extension, usable by the website |
+| `packages/api-client/` | `@capann/api-client` | Client for the API's JSON routes, built on Fetchfully (`fetchfully` on npm), plus `ApiError`; used by the extension, usable by the website |
 | `packages/design/` | `@capann/design` | The design system (`capann.css`): tokens for dark and light, foundation, and components; the website imports it, the extension mirrors it ([Design System](#design-system)) |
 
 - **One install, one lockfile** at the root. `tsconfig.base.json` holds the
@@ -64,7 +64,9 @@ code that crosses between them lives in `packages/`.
   `test:premium`; `api:dev`, `api:test`, `api:deploy`; `website:dev`,
   `website:build`, `website:preview`, `website:lint`, `website:capture` (the
   website's product shots, from the real extension).
-- **Deploys:** the API with `npm run api:deploy` (Wrangler). The website is
+- **Deploys:** the API with `npm run api:deploy` (Wrangler), to
+  `https://capann-api.usecapann.workers.dev` (no custom domain yet; the address
+  is in `capann.config.json` and the website's `src/premium/config.js`). The website is
   deployed by GitHub Actions (`.github/workflows/website.yml`) to this
   repository's GitHub Pages: every push to `main` that touches
   `apps/website/`, `packages/`, or the lockfile lints, typechecks, builds, and
@@ -182,11 +184,14 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 | **Screenshot styling**: background, padding, corners, shadow, border | Plain screenshot, no frame | `screenshot-style.ts`, `style-panel.tsx` |
 | **Browser AI** (future): page description, annotated page description, playback transcripts, playback summary with a call to action | — | not built |
 
-**Pricing.** Premium is $7/month (`PREMIUM_PRICE_LABEL`, the Bachs
-subscription). The website also shows **Pay-per-day** ($0.50 a day for 1–30
-days, so monthly stays the discount; at 30 days it offers the subscription
-instead). Pay-per-day is website only: nothing in the API or the extension can
-sell or grant it yet.
+**Pricing.** Premium is $10/month (`PREMIUM_MONTHLY_USD` in `@capann/contract`, the Bachs
+subscription). **Pay-per-day** (`PAY_PER_DAY`) is the same Premium for 2–30 days
+at $0.50 a day, paid once: monthly stays the discount, and at 30 days the website
+offers the subscription instead. Only the website sells it, without a sign-in
+(`POST /api/checkout/days`): Premium goes to the email typed at Bachs' checkout,
+and the extension gets it by signing in with that address. The website's button
+is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs
+keys and a Premium listing in the Web Store.
 
 Both players work around MediaRecorder's WebM having no duration (Chrome
 reports Infinity and can't seek): on metadata they seek far past the end once,
@@ -703,7 +708,8 @@ response shape, error code, route path, and limit the two agree on.
 
 - **Identity**: no accounts. A user is an email address proven by short-lived HS256 tokens
   with a purpose claim (`login`, `links`, `session`, `upload`); each route accepts only its purposes.
-- **State**: KV `sub:<email>` (written only by the Bachs webhook), R2 `recordings/<uuid>.<ext>`
+- **State**: KV `sub:<email>` (the address's subscriptions by id, written only by the
+  Bachs webhook), R2 `recordings/<uuid>.<ext>`
   plus an `owners/<sha256(email)>/` index, and a `RateLimiter` Durable Object for
   rate limits (3 emails per address, 10 per IP, per 15 min) and single-use login links.
 - **Retention**: R2 lifecycle deletes both prefixes after 7 days (`apps/api/r2-lifecycle.json`);
@@ -711,8 +717,16 @@ response shape, error code, route path, and limit the two agree on.
 - **Uploads re-check KV**, not the session's `paid` claim, which can be 30 days stale.
 - **Clients**: the extension (see below) and the website's `/verify`,
   `/view-my-links`, and `/upgraded` (`apps/website/src/pages/`).
-- **Bachs' webhook format is unverified.** It is isolated in `apps/api/src/bachs.ts`; confirm
-  it against Bachs' documentation before launch.
+- **Bachs** (docs.bachs.io; append `.md` to a page) is isolated in `apps/api/src/bachs.ts`:
+  checkout sessions, webhook signature, and the five events it needs
+  (`customer.subscription.created/updated/deleted`, `invoice.paid`, and `checkout.completed`
+  for Pay-per-day). Access follows the subscription's status, or lasts the days bought.
+  Webhooks can repeat or arrive out of order: keep the rules in `applySubscriptionEvent`
+  (older events ignored, ended is final, only `BACHS_PRODUCT_ID` starts Premium) and
+  `applyDayPass` (each checkout counts once, days add up, no grace period). Checkout always
+  sends the price from the contract and `customer_bears_fee: false`; never rely on the
+  product's price in Bachs. The API key's prefix picks sandbox or live. Only sandbox
+  payments have gone through it so far.
 - Run `npm run typecheck` (every workspace) and `npm run api:test` after backend changes.
   Change a route's request or response shape in `@capann/contract` first: the
   extension and the website then fail to typecheck until they are updated too.

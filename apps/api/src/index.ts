@@ -12,7 +12,7 @@ import { API_ROUTES as R, RECORDING_ROUTE_PREFIX } from "@capann/contract";
 import type { Env } from "./env";
 import { corsHeaders, errorResponse, HttpError } from "./http";
 import { magicLink, refreshSession, verify } from "./routes/auth";
-import { bachsWebhook, checkout } from "./routes/billing";
+import { bachsWebhook, checkout, dayCheckout } from "./routes/billing";
 import { listLinks } from "./routes/links";
 import { serveRecording } from "./routes/media";
 import {
@@ -55,6 +55,8 @@ async function route(request: Request, env: Env): Promise<Response> {
       return refreshSession(request, env);
     case `POST ${R.checkout}`:
       return checkout(request, env);
+    case `POST ${R.dayCheckout}`:
+      return dayCheckout(request, env);
     case `POST ${R.bachsWebhook}`:
       return bachsWebhook(request, env);
     case `POST ${R.upload}`:

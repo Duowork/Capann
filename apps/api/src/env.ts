@@ -6,7 +6,7 @@ import type { RateLimiter } from "./rate-limiter";
  * locally) and must never be committed.
  */
 export interface Env {
-  /** `sub:<email>` = "active" while a Premium subscription is paid. */
+  /** `sub:<email>`: the address's Premium subscriptions (see subscriptions.ts). */
   SUBSCRIPTIONS: KVNamespace;
   /** Recordings (`recordings/`) and the per-owner index (`owners/`). */
   RECORDINGS: R2Bucket;
@@ -21,8 +21,12 @@ export interface Env {
   EMAIL_FROM: string;
   /** "resend" in production; "console" logs links instead of sending (local dev only). */
   EMAIL_TRANSPORT: string;
-  /** Bachs hosted checkout URL with an `{email}` placeholder. */
-  BACHS_CHECKOUT_URL: string;
+  /** The Premium product in Bachs (`prod_…`). Sandbox and live have different ones. */
+  BACHS_PRODUCT_ID: string;
+  /** The Pay-per-day product in Bachs, without a billing cycle. */
+  BACHS_ONE_TIME_PRODUCT_ID: string;
+  /** Tests only: a stand-in for Bachs' API. Otherwise the key decides sandbox or live. */
+  BACHS_API_URL?: string;
   /** Largest single-request upload. Workers cap request bodies at 100 MB on Free/Pro. */
   MAX_UPLOAD_BYTES: string;
   /** Largest recording accepted through multipart upload. */
@@ -32,6 +36,8 @@ export interface Env {
   JWT_SECRET: string;
   /** secret: Resend API key. */
   RESEND_API_KEY: string;
-  /** secret: shared secret Bachs signs webhooks with. */
+  /** secret: Bachs API key (`sk_sandbox_…` or `sk_live_…`) with `payments:write`. */
+  BACHS_API_KEY: string;
+  /** secret: the webhook endpoint's signing secret (`whsec_…`). */
   BACHS_WEBHOOK_SECRET: string;
 }

@@ -124,7 +124,7 @@ export default function UpgradedPage() {
 
       {status === 'no-extension' && (
         <Notice title="Couldn’t reach Capann Premium from this page" actions={checkAgainButton}>
-          Go back to the tab where you started checkout. Capann checks your upgrade when you return to it.
+          If you paid on the website, open Capann and sign in from its Record view with the email you used at checkout. If you started in Capann, go back to that tab and it checks again.
         </Notice>
       )}
 

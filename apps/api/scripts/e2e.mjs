@@ -6,11 +6,11 @@
 //
 // Magic links are read from the dev server's log (EMAIL_TRANSPORT=console).
 import { readFileSync } from "node:fs";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { CHECKOUT_URL, ONE_TIME_PRODUCT_ID, PRODUCT_ID, WEBHOOK_SECRET, checkoutCompleted, deliver, invoicePaid, startFakeBachs, subscriptionEvent } from "./fake-bachs.mjs";
 
 const BASE = "http://127.0.0.1:8799";
 const LOG = process.env.CAPANN_DEV_LOG ?? new URL("../.wrangler-dev.log", import.meta.url).pathname;
-const SECRET = "local-dev-webhook-secret";
 const email = `Tester+${randomUUID().slice(0, 8)}@Example.com`;
 const normalized = email.toLowerCase();
 let failures = 0;
@@ -36,11 +36,11 @@ async function linkFromLog(kind) {
   }
   throw new Error(`no ${kind} link in log`);
 }
-const webhook = (payload, secret = SECRET) => {
-  const raw = JSON.stringify(payload);
-  const sig = createHmac("sha256", secret).update(raw).digest("hex");
-  return call("POST", "/api/webhooks/bachs", { body: raw, headers: { "content-type": "application/json", "x-bachs-signature": sig } });
+const webhook = async (event, options) => {
+  const res = await deliver(BASE, event, options);
+  return { status: res.status, data: await res.json() };
 };
+const bachs = await startFakeBachs();
 
 // --- Auth
 let r = await call("POST", "/api/auth/magic-link", { json: { email: "not-an-email" } });
@@ -80,15 +80,79 @@ r = await call("POST", "/api/upload", { token: session, body: tinyWebm, headers:
 ok(r.status === 402 && r.data.error.code === "PAYMENT_REQUIRED", "unpaid upload -> 402");
 
 r = await call("POST", "/api/checkout", { token: session });
-ok(r.status === 200 && r.data.url.includes(encodeURIComponent(normalized)), "checkout URL carries the email", r.data.url);
+ok(r.status === 200 && r.data.url === CHECKOUT_URL, "checkout returns Bachs' URL", r.data.url);
+const sent = bachs.requests.at(-1);
+ok(sent.path === "POST /v1/checkout-sessions" && sent.body.customer.email === normalized
+  && sent.body.product_cart[0].product_id === PRODUCT_ID, "checkout is for this email and the Premium product");
+const { pricing } = sent.body.product_cart[0];
+ok(pricing?.price_type === "fixed" && pricing.amount === "10.00"
+  && sent.body.billing_currency === "USD", "the customer can't change the price");
+ok(sent.body.customer_bears_fee === false, "Bachs' fee isn't added to the price");
+ok(!("success_url" in sent.body), "no localhost return address (Bachs refuses it)");
+bachs.failNext = true;
+r = await call("POST", "/api/checkout", { token: session });
+ok(r.status === 502 && r.data.error.code === "CHECKOUT_FAILED" && !/key/i.test(r.data.error.message), "Bachs error -> 502 without its details");
 
-r = await webhook({ type: "subscription.activated", data: { customer: { email } } }, "wrong-secret");
+// --- Webhook signature
+const created = subscriptionEvent("created", { email });
+r = await webhook(created, { secrets: ["wrong-secret"] });
 ok(r.status === 401 && r.data.error.code === "INVALID_SIGNATURE", "webhook with bad signature rejected");
-r = await webhook({ type: "invoice.created", data: { customer: { email } } });
+r = await webhook(created, { tamper: true });
+ok(r.status === 401, "webhook with a changed body rejected");
+r = await webhook(created, { age: 301 });
+ok(r.status === 401, "webhook signed over 5 minutes ago rejected");
+r = await call("POST", "/api/webhooks/bachs", { json: created });
+ok(r.status === 401, "unsigned webhook rejected");
+
+// --- Subscription events. `paid` re-reads the session, as the extension does.
+const paid = async () => (await call("GET", "/api/auth/session", { token: session })).data.paid;
+const T = Date.now();
+r = await webhook({ ...created, type: "invoice.created" });
 ok(r.status === 200 && r.data.applied === false, "unrelated event acknowledged, ignored");
-const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86400;
-r = await webhook({ type: "subscription.activated", data: { customer: { email }, current_period_end: periodEnd } });
-ok(r.status === 200 && r.data.applied === true, "activation webhook applied");
+r = await webhook(subscriptionEvent("created", { email, id: "sub_other", product: "prod_other" }));
+ok(r.data.applied === false && !(await paid()), "another product doesn't start Premium");
+r = await webhook(invoicePaid({ email, id: "sub_other" }));
+ok(r.data.applied === false && !(await paid()), "another product's invoice doesn't either");
+r = await webhook(invoicePaid({ email, id: null }));
+ok(r.status === 200 && r.data.applied === false, "one-off invoice ignored");
+r = await webhook({ ...created, data: { ...created.data, customer: {} } });
+ok(r.status === 500, "unreadable subscription event fails, so Bachs retries it");
+
+// What a checkout sends, at once and to one KV key.
+const burst = await Promise.all([
+  webhook(subscriptionEvent("created", { email, at: T })),
+  webhook(invoicePaid({ email, at: T + 1 })),
+  // Signed with two secrets, as while one is being rotated; ours is the second.
+  webhook(subscriptionEvent("updated", { email, at: T + 2 }), { secrets: ["new-secret", WEBHOOK_SECRET] }),
+]);
+ok(burst.every((b) => b.status === 200) && (await paid()), "checkout's events together -> paid");
+r = await call("POST", "/api/checkout", { token: session });
+ok(r.status === 409 && r.data.error.code === "ALREADY_PAID", "checkout refused when already paid");
+
+r = await webhook(subscriptionEvent("updated", { email, at: T + 10, status: "past_due" }));
+ok(r.data.applied && (await paid()), "past_due keeps access while Bachs retries");
+r = await webhook(subscriptionEvent("updated", { email, at: T + 20, status: "unpaid" }));
+ok(r.data.applied && !(await paid()), "unpaid removes access");
+r = await webhook(subscriptionEvent("updated", { email, at: T + 15 }));
+ok(r.data.applied === false && !(await paid()), "late, older event ignored");
+r = await webhook(invoicePaid({ email, at: T + 30 }));
+ok(r.data.applied && (await paid()), "a later payment brings access back");
+
+// Renewals: only invoice.paid is promised for them.
+const renewing = { email, id: "sub_renew" };
+await webhook(subscriptionEvent("updated", { email, at: T + 40, status: "paused" }));
+await webhook(subscriptionEvent("created", { ...renewing, at: T + 40, days: -9 }));
+ok(await paid(), "9 days past the period: still in the grace period");
+await webhook(subscriptionEvent("created", { email, id: "sub_lapsed", at: T + 40, days: -11 }));
+await webhook(subscriptionEvent("deleted", { ...renewing, at: T + 50 }));
+ok(!(await paid()), "11 days past the period without a renewal: access is over");
+r = await webhook(invoicePaid({ email, id: "sub_lapsed", at: T + 60 }));
+ok(r.data.applied && (await paid()), "renewal invoice extends access");
+await webhook(subscriptionEvent("deleted", { email, id: "sub_lapsed", at: T + 70 }));
+ok(!(await paid()), "deleted removes access at once, with paid days left");
+
+r = await webhook(subscriptionEvent("updated", { email, at: T + 80 }));
+ok(r.data.applied && (await paid()), "first subscription active again");
 
 r = await call("GET", "/api/auth/session", { token: session });
 ok(r.status === 200 && r.data.paid === true && r.data.expiresAt === firstExpiry, "refresh: paid=true, same expiry", r.data.expiresAt);
@@ -175,10 +239,56 @@ r = await call("POST", "/api/auth/magic-link", { json: { email: email.toUpperCas
 ok(r.status === 429 && Number(r.headers.get("retry-after")) > 800, "4th email -> 429 (case-insensitive)", r.headers.get("retry-after"));
 
 // --- Cancellation
-r = await webhook({ type: "subscription.cancelled", data: { customer: { email } } });
+r = await webhook(subscriptionEvent("deleted", { email, at: T + 90 }));
 ok(r.status === 200 && r.data.applied, "cancel webhook applied");
 r = await call("POST", "/api/upload", { token: session, body: tinyWebm, headers: { "content-type": "video/webm" } });
 ok(r.status === 402, "upload refused after cancel even with paid=true token", r.status);
+
+r = await webhook(invoicePaid({ email, at: T + 100 }));
+ok(r.data.applied === false && !(await paid()), "a canceled subscription can't come back");
+await webhook(subscriptionEvent("created", { email, id: "sub_again", at: T + 110 }));
+ok(await paid(), "subscribing again starts a new one");
+r = await webhook(subscriptionEvent("deleted", { email, at: T + 120 }));
+ok(r.data.applied === false && (await paid()), "the old subscription's events can't end the new one");
+
+// --- Pay-per-day: bought without a session, for the email typed at checkout
+await webhook(subscriptionEvent("deleted", { email, id: "sub_again", at: T + 130 }));
+ok(!(await paid()), "no subscription left before buying days");
+for (const bad of [1, 31, 5.5, "7", undefined]) {
+  r = await call("POST", "/api/checkout/days", { json: { days: bad } });
+  ok(r.status === 400 && r.data.error.code === "INVALID_DAYS", `${JSON.stringify(bad)} days refused`, r.data.error?.message);
+}
+for (const [count, amount] of [[2, "1.00"], [7, "3.50"], [30, "15.00"]]) {
+  r = await call("POST", "/api/checkout/days", { json: { days: count } });
+  const order = bachs.requests.at(-1).body;
+  ok(r.status === 200 && r.data.url === CHECKOUT_URL && order.product_cart[0].product_id === ONE_TIME_PRODUCT_ID
+    && order.product_cart[0].pricing.price_type === "fixed" && order.product_cart[0].pricing.amount === amount
+    && order.billing_currency === "USD" && order.customer_bears_fee === false && !("customer" in order), `${count} days cost $${amount}`);
+}
+// The days Bachs is told are the days its webhook brings back.
+const { metadata } = bachs.requests.at(-1).body;
+const DAY = 86400000;
+const five = Object.fromEntries(Object.keys(metadata).map((key) => [key, "5"]));
+const pass = (id, daysAgo, extra) => checkoutCompleted({ email, id, metadata: five, at: Date.now() - daysAgo * DAY, ...extra });
+r = await webhook(pass("chk_free", 0, { status: "no_payment_required" }));
+ok(r.data.applied === false && !(await paid()), "a checkout that took no payment gives no days");
+r = await webhook(pass("chk_other", 0, { metadata: {} }));
+ok(r.data.applied === false && !(await paid()), "a checkout for something else gives no days");
+r = await webhook(pass("chk_unreadable", 0, { email: "" }));
+ok(r.status === 500, "days without a readable buyer fail, so Bachs retries them");
+r = await webhook(pass("chk_first", 5.1));
+ok(r.data.applied && !(await paid()), "5 days bought 5.1 days ago are over, with no grace period");
+// Counted from the purchase these would be over too; they start when the first ones end.
+const second = pass("chk_second", 5.05, { email: email.toUpperCase() });
+r = await webhook(second);
+ok(r.data.applied && (await paid()), "days bought early are added after the first ones");
+r = await webhook(second);
+ok(r.status === 200 && r.data.applied === false, "the same payment twice adds days once");
+r = await call("POST", "/api/upload", { token: session, body: tinyWebm, headers: { "content-type": "video/webm" } });
+ok(r.status === 201, "days bought once include links", r.status);
+let limited;
+for (let i = 0; i < 10 && limited?.status !== 429; i++) limited = await call("POST", "/api/checkout/days", { json: { days: 5 } });
+ok(limited.status === 429 && Number(limited.headers.get("retry-after")) > 0, "day checkouts are limited per visitor");
 
 // --- CORS
 res = await fetch(`${BASE}/api/links/list`, { method: "OPTIONS", headers: { origin: "http://localhost:5173", "access-control-request-method": "GET" } });
@@ -186,5 +296,6 @@ ok(res.status === 204 && res.headers.get("access-control-allow-origin") === "htt
 res = await fetch(`${BASE}/api/links/list`, { method: "OPTIONS", headers: { origin: "https://evil.example" } });
 ok(!res.headers.get("access-control-allow-origin"), "no CORS for unknown origin");
 
+bachs.close();
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");
 process.exit(failures ? 1 : 0);

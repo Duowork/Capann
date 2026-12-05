@@ -5,21 +5,28 @@
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
 
-  // Plain-text settings. Secrets (JWT_SECRET, RESEND_API_KEY,
+  // Plain-text settings. Secrets (JWT_SECRET, RESEND_API_KEY, BACHS_API_KEY,
   // BACHS_WEBHOOK_SECRET) are set with `wrangler secret put`, never here.
   "vars": {
-    "SITE_URL": "https://REPLACE-WITH-YOUR-SITE.example",
+    "SITE_URL": "https://capann.duowork.tech",
     "ALLOWED_ORIGINS": "",
-    "EMAIL_FROM": "Capann <login@REPLACE-WITH-YOUR-DOMAIN.example>",
+    // Resend's test sender: it only delivers to the Resend account's own address.
+    // Replace it with an address on a domain verified in Resend before launch.
+    "EMAIL_FROM": "Capann <onboarding@resend.dev>",
     "EMAIL_TRANSPORT": "resend",
-    "BACHS_CHECKOUT_URL": "https://REPLACE-WITH-BACHS-CHECKOUT.example/?email={email}",
+    // The products in Bachs (`prod_…`): Premium monthly, and Pay-per-day (one-time).
+    // Sandbox and live have different ones; these are the sandbox's. Empty: that
+    // checkout answers "Checkout isn't configured yet.", and without the monthly
+    // one webhooks fail.
+    "BACHS_PRODUCT_ID": "prod_e953fa5f90024716a887",
+    "BACHS_ONE_TIME_PRODUCT_ID": "prod_1011f4a109834e9dbe16",
     "MAX_UPLOAD_BYTES": "99614720",
     "MAX_RECORDING_BYTES": "2147483648"
   },
 
   "kv_namespaces": [
-    // `npx wrangler kv namespace create SUBSCRIPTIONS`, then paste the id.
-    { "binding": "SUBSCRIPTIONS", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+    // Created with `npx wrangler kv namespace create SUBSCRIPTIONS`.
+    { "binding": "SUBSCRIPTIONS", "id": "5a59ab18ecb4414a9d4c4a5633ab17f4" }
   ],
 
   "r2_buckets": [

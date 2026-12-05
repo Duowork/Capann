@@ -5,7 +5,7 @@ uploads to R2, link recovery, and public playback. There are no accounts,
 profiles, or databases. A user is an email address, proven by short-lived
 signed tokens. The only server state is:
 
-- **KV** `sub:<email>` = `"active"` while a subscription is paid
+- **KV** `sub:<email>`: the address's Premium subscriptions, their state, and the end of the paid period
 - **R2** the recordings, plus a tiny per-owner index for link recovery
 - **Durable Objects** strongly consistent counters for rate limits and single-use links
 
@@ -18,8 +18,9 @@ Extension ── POST /api/auth/magic-link ──► Worker ──► Resend ─
 inbox link ─► website /verify ── POST /api/auth/verify ──► 30-day session token
 website ── chrome.runtime.sendMessage(extensionId, { kind: "capann-session", token }) ──► extension
 
-Extension ── POST /api/checkout (session) ──► { url } ──► Bachs checkout tab
-Bachs ── POST /api/webhooks/bachs (signed) ──► KV sub:<email> = active
+Extension ── POST /api/checkout (session) ──► Worker ── POST /v1/checkout-sessions ──► Bachs
+          ◄── { url } ──► Bachs checkout tab ── paid ──► website /upgraded
+Bachs ── POST /api/webhooks/bachs (signed) ──► KV sub:<email>
 Extension ── GET /api/auth/session ──► token with paid: true
 
 Extension ── POST /api/upload or /api/upload/multipart (session) ──► R2
@@ -40,7 +41,8 @@ All bodies are JSON unless noted. Errors are
 | `POST /api/auth/magic-link` | — | `{ email, purpose?: "login" \| "links" }` → `202 { sent: true }`. Emails `/verify?token=` (login) or `/view-my-links?token=` (links). Rate limited: 3 per email and 10 per IP per 15 min → `429` + `Retry-After` |
 | `POST /api/auth/verify` | — | `{ token }` (login link token, single use) → `{ token, email, paid, expiresAt }` (30-day session) |
 | `GET /api/auth/session` | session | → same shape, `paid` re-read from KV, **same expiry**. Call after checkout |
-| `POST /api/checkout` | session | → `{ url }` Bachs checkout for the signed-in email |
+| `POST /api/checkout` | session | → `{ url }` a new Bachs checkout for the signed-in email. `409 ALREADY_PAID` when Premium is active; 10 per 15 min |
+| `POST /api/checkout/days` | — | `{ days }` (2–30, whole) → `{ url }` a new Bachs checkout for Pay-per-day, paid once. Bachs asks for the buyer's email, which gets Premium. `400 INVALID_DAYS`; 10 per IP per 15 min |
 | `POST /api/webhooks/bachs` | Bachs signature | Bachs event → `{ received, applied }` |
 | `POST /api/upload` | session + paid | raw video body, `Content-Type: video/webm` or `video/mp4`, `Content-Length` required, ≤ `MAX_UPLOAD_BYTES` → `201 { id, url, size, uploadedAt, expiresAt }` |
 | `POST /api/upload/multipart` | session + paid | `{ contentType }` → `201 { uploadToken, partSize, maxParts, expiresAt }` |
@@ -94,16 +96,57 @@ npm run lifecycle:apply                             # 7-day expiry, see below
 # 2. Secrets (prompted, never committed)
 npx wrangler secret put JWT_SECRET                  # e.g. `openssl rand -base64 48`
 npx wrangler secret put RESEND_API_KEY
-npx wrangler secret put BACHS_WEBHOOK_SECRET
+npx wrangler secret put BACHS_API_KEY               # sk_sandbox_… or sk_live_…, with payments:write
+npx wrangler secret put BACHS_WEBHOOK_SECRET        # whsec_…, see "Bachs" below
 
-# 3. Fill in wrangler.jsonc vars: SITE_URL, EMAIL_FROM, BACHS_CHECKOUT_URL,
-#    ALLOWED_ORIGINS (add chrome-extension://<your extension id>)
+# 3. Fill in wrangler.jsonc vars: SITE_URL, EMAIL_FROM, BACHS_PRODUCT_ID,
+#    BACHS_ONE_TIME_PRODUCT_ID, ALLOWED_ORIGINS (add chrome-extension://<your extension id>)
 
 npm run deploy
 ```
 
-Then point Bachs' webhook at `https://<worker>/api/webhooks/bachs`, and verify
-your sending domain in Resend so `EMAIL_FROM` is accepted.
+Then set up Bachs (below), and verify your sending domain in Resend so
+`EMAIL_FROM` is accepted.
+
+### Bachs
+
+1. Create two products. Customers see their names at checkout.
+   - Premium: $10.00 USD, fixed price, a monthly billing cycle, no trial
+     (`BACHS_PRODUCT_ID`).
+   - Pay-per-day: no billing cycle (`BACHS_ONE_TIME_PRODUCT_ID`).
+
+   Bachs' docs don't show the dashboard form; `POST /v1/products` works with a
+   key that has `products:write`.
+
+   Checkout always charges `PREMIUM_MONTHLY_USD` or `PAY_PER_DAY` (`@capann/contract`),
+   whatever the product's own price says: a "Pay any amount" product would otherwise
+   let a customer subscribe for $1. The billing cycle does come from the product.
+   Subscriptions bill USD cards only, so a naira price on it has no effect.
+   Checkout also sends `customer_bears_fee: false`, so Bachs' fee (5% + $0.40 on a
+   US card, 1.5% more on others) comes out of the price instead of being added to it.
+2. Create an API key with the `payments:write` permission: `BACHS_API_KEY`. Its
+   prefix decides whether the Worker talks to the sandbox or to live.
+3. Add a webhook endpoint for `https://<worker>/api/webhooks/bachs` with these
+   events. Its signing secret is `BACHS_WEBHOOK_SECRET`.
+
+| Event | What it does here |
+|---|---|
+| `customer.subscription.created` | Starts Premium, if the product is `BACHS_PRODUCT_ID` |
+| `customer.subscription.updated` | Follows `status`: `trialing`, `active`, and `past_due` give access; `unpaid` and `paused` don't |
+| `customer.subscription.deleted` | Ends Premium at once, for good |
+| `invoice.paid` | Extends a known subscription. Bachs promises no other event for a renewal |
+| `checkout.completed` | Adds the days bought with Pay-per-day, after any access already paid for. They end on time, without a grace period |
+
+A refund doesn't end access: cancel the subscription as well. Days bought once run out on their own.
+
+The sandbox and live share nothing: going live means new products, a new key, and
+a new endpoint, so all four values change together. Subscriptions made in the sandbox
+stay in KV until they end, so delete them (`npx wrangler kv key list --binding
+SUBSCRIPTIONS --remote`, then `key delete`).
+
+Bachs retries a delivery after a `5xx` or a timeout, but not after a `4xx`, and
+turns an endpoint off when every delivery fails for three days. Missed events can
+be sent again from its dashboard.
 
 Rotating `JWT_SECRET` signs everyone out. That's the only way to revoke
 sessions, since tokens are stateless.
@@ -129,21 +172,23 @@ same JSON). Check with `npx wrangler r2 bucket lifecycle list capann-recordings`
 ```bash
 cp .dev.vars.example .dev.vars        # console email, localhost site
 npx wrangler dev --port 8799 > .wrangler-dev.log 2>&1 &
-npm run test:e2e                      # 47 checks against local KV/R2/Durable Objects
+npm run test:e2e                      # against local KV/R2/Durable Objects
 npm run typecheck
 ```
 
 With `EMAIL_TRANSPORT=console`, magic links are printed to the dev server's
 output instead of emailed. Production uses `"resend"` from `wrangler.jsonc`.
 
+`scripts/fake-bachs.mjs` stands in for Bachs in both suites: it answers the
+checkout request and sends webhooks signed the documented way. Running a suite
+more than twice in 15 minutes hits the per-IP email limit; add
+`--persist-to <empty folder>` to `wrangler dev` to start fresh.
+
 ## Confirm before launch
 
-**Bachs.** I don't know Bachs' webhook format. Everything Bachs-specific is in
-`src/bachs.ts`, with its assumptions listed at the top: the signature header
-and encoding, the payload shape, and the event names. Check them against
-Bachs' documentation, and check the `{email}` placeholder in
-`BACHS_CHECKOUT_URL` against how Bachs pre-fills a customer's email. Until
-then, treat the webhook as untested against the real processor.
+**Bachs.** `src/bachs.ts` follows Bachs' documentation and its sample payloads,
+and a monthly purchase in the sandbox turned Premium on (December 2026). Still
+to see with real events: a cancellation, a renewal, and a Pay-per-day purchase.
 
 **Email provider.** Resend is used because it's a single `fetch` call. Swapping
 providers only touches `sendMagicLink` in `src/email.ts`.
@@ -207,12 +252,13 @@ src/tokens.ts          token purposes, lifetimes, issue/verify
 src/jwt.ts             HS256 on Web Crypto
 src/rate-limiter.ts    Durable Object: sliding-window limits, single-use claims
 src/email.ts           email normalization, magic-link email (Resend)
-src/subscriptions.ts   KV subscription state
-src/bachs.ts           Bachs signature + event parsing (assumptions inside)
+src/subscriptions.ts   KV subscription state: applying events, who has access
+src/bachs.ts           everything Bachs: signature, events, checkout
 src/storage.ts         R2 key layout, retention, index
 src/routes/            auth, billing, upload, links, media handlers
 r2-lifecycle.json      7-day expiry rules
 scripts/e2e.mjs        end-to-end test against wrangler dev
+scripts/fake-bachs.mjs Bachs' stand-in for the end-to-end tests
 
 ../../packages/contract   shared shapes, codes, routes, limits (imported as @capann/contract)
 ```

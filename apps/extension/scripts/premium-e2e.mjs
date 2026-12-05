@@ -9,15 +9,20 @@
 // Needs apps/api/.dev.vars from .dev.vars.example (console email transport).
 import { build } from "esbuild";
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  CHECKOUT_URL,
+  deliver,
+  startFakeBachs,
+  subscriptionEvent,
+} from "../../api/scripts/fake-bachs.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const API = process.env.CAPANN_API ?? "http://127.0.0.1:8799";
 const LOG = process.env.CAPANN_DEV_LOG ?? path.join(root, "../api/.wrangler-dev.log");
-const WEBHOOK_SECRET = "local-dev-webhook-secret";
 
 // Bundle the client modules for Node.
 const dir = mkdtempSync(path.join(tmpdir(), "capann-premium-e2e-"));
@@ -93,22 +98,7 @@ async function linkFromLog(kind) {
   }
   throw new Error(`no ${kind} link in ${LOG}`);
 }
-// A cancellation without a period end revokes access at once (a period end in
-// the future would keep it until then; see apps/api/src/subscriptions.ts).
-const webhook = (type, periodEnd) => {
-  const raw = JSON.stringify({
-    type,
-    data: { customer: { email }, ...(periodEnd ? { current_period_end: periodEnd } : {}) },
-  });
-  return fetch(`${API}/api/webhooks/bachs`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-bachs-signature": createHmac("sha256", WEBHOOK_SECRET).update(raw).digest("hex"),
-    },
-    body: raw,
-  });
-};
+const bachs = await startFakeBachs();
 const video = (size, seed) => {
   const bytes = new Uint8Array(size);
   for (let i = 0; i < size; i += 997) bytes[i] = (i / 997 + seed) & 0xff;
@@ -155,15 +145,18 @@ try {
   ok(shareErrorCode(error) === "PAYMENT_REQUIRED", "unpaid upload -> PAYMENT_REQUIRED");
 }
 const checkout = await startCheckout(API, session.token);
-ok(checkout.url.includes(encodeURIComponent(email)), "startCheckout returns the Bachs URL");
+ok(checkout.url === CHECKOUT_URL, "startCheckout returns the Bachs URL");
 
 // ── Pay, refresh ──
-ok(
-  (await webhook("subscription.activated", Math.floor(Date.now() / 1000) + 30 * 86400)).ok,
-  "activation webhook",
-);
+ok((await deliver(API, subscriptionEvent("created", { email }))).ok, "activation webhook");
 session = await getSession(API, session.token);
 ok(session.paid === true, "getSession after payment: paid");
+try {
+  await startCheckout(API, session.token);
+  ok(false, "second checkout refused");
+} catch (error) {
+  ok(error instanceof ApiError && error.code === "ALREADY_PAID", "second checkout -> ALREADY_PAID", error.code);
+}
 
 // ── Single upload ──
 const small = video(300_000, 2);
@@ -253,7 +246,7 @@ try {
 } catch (error) {
   ok(shareErrorCode(error) === "SIGNED_OUT", "bad token -> SIGNED_OUT");
 }
-ok((await webhook("subscription.cancelled")).ok, "cancel webhook");
+ok((await deliver(API, subscriptionEvent("deleted", { email }))).ok, "cancel webhook");
 try {
   await uploadRecording({ apiUrl: API, token: session.token, blob: small, onProgress: () => {}, transport: fetchTransport });
   ok(false, "upload after cancel refused");
@@ -261,5 +254,6 @@ try {
   ok(shareErrorCode(error) === "PAYMENT_REQUIRED", "upload after cancel -> PAYMENT_REQUIRED (paid=true token)");
 }
 
+bachs.close();
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");
 process.exit(failures ? 1 : 0);
