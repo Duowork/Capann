@@ -2,10 +2,42 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+// The two font files nearly every page uses first (Sora 300 for copy, 500 for
+// headings and buttons, Latin), preloaded so text doesn't wait on the CSS.
+const PRELOADED_FONTS = ['sora-latin-300-normal', 'sora-latin-500-normal']
+
+/** Adds a <link rel="preload"> for each of `names` to the built index.html. */
+function preloadFonts(names) {
+  let base = '/'
+  return {
+    name: 'capann-preload-fonts',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, { bundle }) {
+        const files = Object.keys(bundle ?? {})
+        return names.map((name) => {
+          const file = files.find((path) => path.endsWith('.woff2') && path.split('/').pop().startsWith(`${name}-`))
+          // Fail loudly: a renamed font file would otherwise drop the preload silently.
+          if (!file) throw new Error(`preloadFonts: no built file for ${name}`)
+          return {
+            tag: 'link',
+            attrs: { rel: 'preload', href: `${base}${file}`, as: 'font', type: 'font/woff2', crossorigin: '' },
+            injectTo: 'head',
+          }
+        })
+      },
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: '/',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), preloadFonts(PRELOADED_FONTS)],
   // The local Worker's CORS and the extension's externally_connectable origin
   // check both expect http://localhost:5173, so fail rather than drift to 5174.
   server: { port: 5173, strictPort: true },
