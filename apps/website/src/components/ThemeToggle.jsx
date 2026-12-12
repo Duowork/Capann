@@ -1,26 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Moon, Sun } from '@phosphor-icons/react'
 import { currentTheme, onThemeChange, toggleTheme } from '../theme.js'
+import IconButton from './ui/IconButton.jsx'
 
-/** The sun/moon button in the nav: a sun while dark (switch to light), a moon while light. */
+/**
+ * The theme switch in the nav: a sun while dark, a moon while light. The label
+ * names the action ("Switch to light mode"), not the state.
+ */
 export default function ThemeToggle({ className = '' }) {
   const [theme, setTheme] = useState(currentTheme)
 
   // Another tab changed it: follow along.
   useEffect(() => onThemeChange(setTheme), [])
 
-  const next = theme === 'dark' ? 'light' : 'dark'
-  const Icon = theme === 'dark' ? Sun : Moon
-
   return (
-    <button
-      type="button"
+    <IconButton
+      label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      icon={theme === 'dark' ? Sun : Moon}
       onClick={() => setTheme(toggleTheme())}
-      aria-label={`Switch to ${next} mode`}
-      title={`Switch to ${next} mode`}
-      className={`cp-icon-button ${className}`}
-    >
-      <Icon size={20} aria-hidden="true" />
-    </button>
+      className={className}
+    />
   )
 }

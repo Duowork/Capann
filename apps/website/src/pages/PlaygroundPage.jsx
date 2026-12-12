@@ -9,8 +9,6 @@ import {
   ChatCircleText,
   Monitor,
 } from '@phosphor-icons/react'
-import SiteFooter from '../components/SiteFooter.jsx'
-import SiteHeader from '../components/SiteHeader.jsx'
 import { CHALLENGES, EXPERIENCES } from '../playground/experiences.js'
 import FeedbackSample from '../playground/samples/FeedbackSample.jsx'
 import TeachSample from '../playground/samples/TeachSample.jsx'
@@ -63,6 +61,7 @@ export default function PlaygroundPage() {
   const tabRefs = useRef([])
   const maximizeButtonRef = useRef(null)
   const openButtonRef = useRef(null)
+  const mobileNoticeRef = useRef(null)
   const mobileNoticeButtonRef = useRef(null)
   const panelRef = useRef(null)
   const flipRef = useRef(null)
@@ -176,30 +175,26 @@ export default function PlaygroundPage() {
     }
   }, [])
 
+  // A modal <dialog>: everything behind it, the site's nav and footer
+  // included, is inert while it shows. Escape is its cancel event.
   useEffect(() => {
-    if (!showMobileNotice) return undefined
+    const dialog = mobileNoticeRef.current
+    if (!showMobileNotice || !dialog) return undefined
     const previousOverflow = document.body.style.overflow
     const previousFocus = document.activeElement
     document.body.style.overflow = 'hidden'
+    dialog.showModal()
     mobileNoticeButtonRef.current?.focus()
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') dismissMobileNotice()
-    }
-    window.addEventListener('keydown', onKeyDown)
     return () => {
       document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', onKeyDown)
+      if (dialog.open) dialog.close()
       if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true })
     }
-  }, [showMobileNotice, dismissMobileNotice])
+  }, [showMobileNotice])
 
   return (
-    <div className="min-h-screen bg-canvas text-fg font-sans">
-      <div inert={showMobileNotice}>
-        <SiteHeader />
-      </div>
-
-      <main inert={showMobileNotice} className="pt-[96px]">
+    <div className="bg-canvas text-fg font-sans">
+      <main className="pt-[96px]">
         <div className={CONTAINER}>
           <section className="pt-[clamp(40px,6vw,80px)]">
             <h1 className="cp-title">
@@ -310,21 +305,22 @@ export default function PlaygroundPage() {
               Reset puts the sample back as it was. It doesn’t clear your marks or recordings. All sample content is made up, and nothing is sent anywhere.
             </p>
           </section>
-
-          <SiteFooter />
         </div>
       </main>
 
       {showMobileNotice && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 motion-safe:animate-pg-fade-in">
+        <dialog
+          ref={mobileNoticeRef}
+          aria-labelledby="pg-mobile-notice-title"
+          aria-describedby="pg-mobile-notice-desc"
+          onCancel={(event) => {
+            event.preventDefault()
+            dismissMobileNotice()
+          }}
+          className="fixed inset-0 m-0 open:flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-transparent p-4 text-fg backdrop:bg-transparent motion-safe:animate-pg-fade-in"
+        >
           <div className="absolute inset-0 bg-canvas/80 backdrop-blur-sm" aria-hidden="true" onClick={dismissMobileNotice} />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pg-mobile-notice-title"
-            aria-describedby="pg-mobile-notice-desc"
-            className="relative max-h-[calc(100dvh-2rem)] w-full max-w-[430px] overflow-y-auto rounded-[24px] bg-panel p-6 text-fg"
-          >
+          <div className="relative max-h-[calc(100dvh-2rem)] w-full max-w-[430px] overflow-y-auto rounded-[24px] bg-panel p-6 text-fg">
             <Monitor size={28} weight="fill" aria-hidden="true" className="text-accent" />
             <h2 id="pg-mobile-notice-title" className="mt-4 mb-0 text-[26px] font-medium tracking-[-0.02em] leading-[1.15]">
               Best on a desktop
@@ -346,7 +342,7 @@ export default function PlaygroundPage() {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   )

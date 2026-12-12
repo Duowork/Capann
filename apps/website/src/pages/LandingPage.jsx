@@ -19,8 +19,6 @@ import {
 } from '@phosphor-icons/react'
 import { ApiError, startDayCheckout } from '@capann/api-client'
 import { PAY_PER_DAY, PREMIUM_MONTHLY_USD } from '@capann/contract'
-import SiteFooter from '../components/SiteFooter.jsx'
-import SiteHeader from '../components/SiteHeader.jsx'
 import { API_URL, PAY_PER_DAY_OPEN } from '../premium/config.js'
 import heroShot from '../assets/product/hero.webp'
 import useFoundersShot from '../assets/product/use-founders.webp'
@@ -263,7 +261,7 @@ function UseCases() {
   }
 
   return (
-    <section id="uses" aria-labelledby="uses-title" className={`${CONTAINER} ${SECTION_SPACE} ${ANCHOR}`}>
+    <section id="use-cases" aria-labelledby="uses-title" className={`${CONTAINER} ${SECTION_SPACE} ${ANCHOR}`}>
       <h2 id="uses-title" className={`${H2} max-w-[20ch]`}>
         For anyone who explains things on a screen
       </h2>
@@ -810,7 +808,8 @@ function ShortcutsSection() {
 
 function FaqSection() {
   return (
-    <section id="faq" aria-labelledby="faq-title" className={`${CONTAINER} ${SECTION_SPACE} ${ANCHOR}`}>
+    // The last section: the footer's own gap (cp-footer-gap) is the space under it.
+    <section id="faq" aria-labelledby="faq-title" className={`${CONTAINER} ${ANCHOR}`}>
       <div className="grid gap-x-[clamp(24px,5vw,80px)] gap-y-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <div className="self-start lg:sticky lg:top-32">
           <h2 id="faq-title" className={H2}>
@@ -855,9 +854,7 @@ export default function LandingPage() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-canvas text-fg font-sans">
-      <SiteHeader />
-
+    <div className="bg-canvas text-fg font-sans">
       <main id="top" className="pt-[96px]">
         <section className={`${CONTAINER} pt-[clamp(56px,9vw,128px)]`}>
           <h1 className="cp-display">
@@ -905,10 +902,6 @@ export default function LandingPage() {
         <PricingSection />
         <ShortcutsSection />
         <FaqSection />
-
-        <div className={CONTAINER}>
-          <SiteFooter />
-        </div>
       </main>
     </div>
   )

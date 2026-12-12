@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
 import { UPGRADED_PATH, WEBSITE_PATHS } from '@capann/contract'
+import SiteFrame from './components/frame/SiteFrame.jsx'
 import LandingPage from './pages/LandingPage.jsx'
 import PlaygroundPage from './pages/PlaygroundPage.jsx'
 import PrivacyPage from './pages/PrivacyPage.jsx'
@@ -8,9 +9,10 @@ import UpgradedPage from './pages/UpgradedPage.jsx'
 import VerifyPage from './pages/VerifyPage.jsx'
 import ViewMyLinksPage from './pages/ViewMyLinksPage.jsx'
 
-// The redesign's reference sheet of the design tokens, in dev only: the
-// production build leaves it out.
+// The redesign's reference sheets (the tokens, the components), in dev only:
+// the production build leaves them out.
 const FoundationsPage = import.meta.env.DEV ? lazy(() => import('./pages/FoundationsPage.jsx')) : null
+const ComponentsPage = import.meta.env.DEV ? lazy(() => import('./pages/ComponentsPage.jsx')) : null
 
 // The site is served from the configured Vite base (custom domain → "/").
 const basename = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
@@ -31,9 +33,23 @@ export default function App() {
     <BrowserRouter basename={basename}>
       <ScrollToTop />
       <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/playground" element={<PlaygroundPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
+        {/* Every page sits in the frame (nav, phone menu, footer). */}
+        <Route element={<SiteFrame />}>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/playground" element={<PlaygroundPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="*" element={<LandingPage />} />
+        </Route>
+
+        {/* Capann Premium: emailed sign-in and link-recovery pages and the post-checkout
+            page, with the minimal nav. The API sends people to all three, so the paths
+            are shared. */}
+        <Route element={<SiteFrame minimal />}>
+          <Route path={WEBSITE_PATHS.login} element={<VerifyPage />} />
+          <Route path={WEBSITE_PATHS.links} element={<ViewMyLinksPage />} />
+          <Route path={UPGRADED_PATH} element={<UpgradedPage />} />
+        </Route>
+
         {FoundationsPage && (
           <Route
             path="/foundations"
@@ -44,13 +60,16 @@ export default function App() {
             }
           />
         )}
-
-        {/* Capann Premium: emailed sign-in and link-recovery pages and the post-checkout
-            page. The API sends people to all three, so the paths are shared. */}
-        <Route path={WEBSITE_PATHS.login} element={<VerifyPage />} />
-        <Route path={WEBSITE_PATHS.links} element={<ViewMyLinksPage />} />
-        <Route path={UPGRADED_PATH} element={<UpgradedPage />} />
-        <Route path="*" element={<LandingPage />} />
+        {ComponentsPage && (
+          <Route
+            path="/foundations/components"
+            element={
+              <Suspense fallback={null}>
+                <ComponentsPage />
+              </Suspense>
+            }
+          />
+        )}
       </Routes>
     </BrowserRouter>
   )

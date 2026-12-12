@@ -38,6 +38,8 @@ function preloadFonts(names) {
 export default defineConfig({
   base: '/',
   plugins: [react(), tailwindcss(), preloadFonts(PRELOADED_FONTS)],
+  // The footer's copyright year: the year the site was built.
+  define: { 'import.meta.env.BUILD_YEAR': JSON.stringify(String(new Date().getFullYear())) },
   // The local Worker's CORS and the extension's externally_connectable origin
   // check both expect http://localhost:5173, so fail rather than drift to 5174.
   server: { port: 5173, strictPort: true },

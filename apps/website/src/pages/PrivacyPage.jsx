@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react'
-import SiteFooter from '../components/SiteFooter.jsx'
-import SiteHeader from '../components/SiteHeader.jsx'
 
 // /privacy: the policy text is the owner's and stays word for word. Layout
 // follows the site's design approach (apps/website/AGENTS.md).
@@ -90,9 +88,7 @@ export default function PrivacyPage() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-canvas text-fg font-sans">
-      <SiteHeader />
-
+    <div className="bg-canvas text-fg font-sans">
       <main className="max-w-[1280px] mx-auto px-[clamp(20px,5vw,56px)] pt-[96px]">
         <div className="max-w-[72ch] pt-[clamp(40px,6vw,80px)] pb-[clamp(48px,7vw,88px)]">
           <h1 className="cp-title">Privacy policy</h1>
@@ -335,8 +331,6 @@ export default function PrivacyPage() {
             </div>
           </div>
         </div>
-
-        <SiteFooter />
       </main>
     </div>
   )

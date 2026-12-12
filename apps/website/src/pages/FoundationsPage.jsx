@@ -1,17 +1,16 @@
 import { useEffect } from 'react'
 import tokens from '@capann/design/tokens.json'
 import Logo from '../components/Logo.jsx'
+import Button from '../components/ui/Button.jsx'
 
 // /foundations, in dev only (App.jsx leaves it out of the production build): the
 // redesign's reference sheet, both themes side by side, to compare with the
 // design's preview. Built from tokens.json, so it lists whatever the tokens hold.
-// The three buttons are styled here until Phase 2 brings the Button component.
+// The components are at /foundations/components.
 
 const COLOURS = tokens.color.tokens.map((token) => token.name)
 const RADII = tokens.radius.tokens.map((token) => token.name)
 const TYPE_STYLES = tokens.type.groups.flatMap((group) => group.styles).filter((style) => !style.name.endsWith('-phone'))
-
-const BUTTON = 'min-h-11 px-5 rounded-full type-button cursor-pointer transition-[background-color] duration-(--duration-fast)'
 
 function Pane({ theme }) {
   return (
@@ -28,15 +27,9 @@ function Pane({ theme }) {
       </p>
 
       <div className="flex flex-wrap gap-3 my-7">
-        <button type="button" className={`${BUTTON} bg-violet text-on-violet hover:bg-violet-hover`}>
-          Get Capann free
-        </button>
-        <button type="button" className={`${BUTTON} bg-fill-soft text-primary hover:bg-fill-soft-hover`}>
-          See it on a sample page
-        </button>
-        <button type="button" className={`${BUTTON} bg-mint text-on-mint hover:bg-mint-hover`}>
-          Save
-        </button>
+        <Button>Get Capann free</Button>
+        <Button variant="secondary">See it on a sample page</Button>
+        <Button variant="save">Save</Button>
       </div>
 
       <ul className="grid grid-cols-3 gap-x-4 gap-y-2.5 my-6 p-0 list-none">
