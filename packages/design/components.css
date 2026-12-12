@@ -9,6 +9,7 @@
  *   - The `--phone` modifiers of ProductShot and HairlineList are media queries (under 640px).
  *   - Phones: the nav's end group sits at the right edge (the reference's `.cp-nav__links + .cp-nav__end`
  *     kept it next to the logo), and small controls get a 44px hit area.
+ *   - ShotPlaceholder (`lp-ph`) and the tall shot (`lp-shot--tall`) came with Phase 3's reference/landing-top.css.
  *
  * Needs tokens.css. The `is-hover` / `is-focus` / `is-disabled` classes show those states in the dev-only
  * component sheet (/foundations/components). */
@@ -170,6 +171,17 @@
   .cp-shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hairline); pointer-events: none; }
   .cp-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
   @media (max-width: 639px) { .cp-shot { border-radius: var(--radius-sm); } }
+  /* 1520 × 1040 shots (the player) */
+  .lp-shot--tall { aspect-ratio: 1520 / 1040; }
+
+  /* ---------- Shot placeholder: a screenshot not taken yet, inside the ProductShot frame (Phase 3) ---------- */
+  .lp-ph { position: absolute; inset: 0; display: grid; place-items: center; padding: clamp(16px, 4%, 48px); background: var(--surface); }
+  .lp-ph .cp-frame { inset: clamp(12px, 2.4%, 28px); }
+  .lp-ph .cp-frame i { border-color: var(--hairline-strong); }
+  .lp-ph__text { display: grid; gap: 10px; justify-items: center; text-align: center; max-width: 54ch; }
+  .lp-ph__size { font: 500 12px/1.4 var(--font-sans); letter-spacing: 0.01em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  .lp-ph__desc { margin: 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); text-wrap: balance; }
+  @media (max-width: 599px) { .lp-ph__desc { font-size: 12px; } .lp-ph__text { gap: 6px; } }
 
   /* ---------- Hairline list ---------- */
   .cp-hlist { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hairline); max-width: 880px; }

@@ -25,10 +25,33 @@ export function Keys({ keys, size, className = '' }) {
 /**
  * A product shot's frame (`cp-shot`): 1600 × 885, rounded, with an inner
  * hairline. Pass the <img> (with its width, height and alt) as children, and
- * a CornerFrame when the shot needs one (the hero only).
+ * a CornerFrame when the shot needs one (the hero only). `lp-shot--tall` in
+ * `className` makes it 1520 × 1040. Other attributes go on the <figure>.
  */
-export function ProductShot({ className = '', children }) {
-  return <figure className={`cp-shot ${className}`.trim()}>{children}</figure>
+export function ProductShot({ className = '', children, ...props }) {
+  return (
+    <figure className={`cp-shot ${className}`.trim()} {...props}>
+      {children}
+    </figure>
+  )
+}
+
+/**
+ * A labelled stand-in for a screenshot that hasn't been taken yet (`lp-ph`),
+ * inside a ProductShot. `size` is the label line ("Founders shot · 1600 × 885"),
+ * `description` the shot's description from the brief, word for word. Replace
+ * the whole placeholder with the real <img> once the shot exists.
+ */
+export function ShotPlaceholder({ size, description, children }) {
+  return (
+    <div className="lp-ph">
+      {children}
+      <div className="lp-ph__text">
+        <span className="lp-ph__size">{size}</span>
+        <p className="lp-ph__desc">{description}</p>
+      </div>
+    </div>
+  )
 }
 
 /** A plain list on hairlines (`cp-hlist`). Rows are <HairlineRow>s. */
