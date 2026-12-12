@@ -1,46 +1,26 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import {
-  Briefcase,
-  Buildings,
-  ChalkboardTeacher,
-  CheckCircle,
-  CursorClick,
-  Headset,
-  ImageSquare,
-  Kanban,
-  PencilSimple,
-  Play,
-  PlusCircle,
-  Rocket,
-  ShareNetwork,
-  Timer,
-  VideoCamera,
-} from '@phosphor-icons/react'
+import { CheckCircle, ImageSquare, Play, PlusCircle, Timer } from '@phosphor-icons/react'
 import { ApiError, startDayCheckout } from '@capann/api-client'
-import { PAY_PER_DAY, PREMIUM_MONTHLY_USD } from '@capann/contract'
+import { PAY_PER_DAY } from '@capann/contract'
 import { API_URL, PAY_PER_DAY_OPEN } from '../premium/config.js'
-import heroShot from '../assets/product/hero.webp'
-import useFoundersShot from '../assets/product/use-founders.webp'
-import useProductShot from '../assets/product/use-feedback.webp'
-import useConsultantsShot from '../assets/product/use-consultants.webp'
-import useEducatorsShot from '../assets/product/use-teach.webp'
-import useSupportShot from '../assets/product/use-support.webp'
-import useAgenciesShot from '../assets/product/use-agencies.webp'
-import deckAnnotateShot from '../assets/product/deck-annotate.webp'
-import deckAttentionShot from '../assets/product/deck-attention.webp'
-import deckScreenshotShot from '../assets/product/deck-screenshot.webp'
-import deckRecordShot from '../assets/product/deck-record.webp'
-import playerShot from '../assets/product/player.webp'
 import styledScreenshotShot from '../assets/product/styled-screenshot.webp'
+import HeroIntro from './landing/HeroIntro.jsx'
+import Statement from './landing/Statement.jsx'
+import AudiencePanel from './landing/AudiencePanel.jsx'
+import FeatureDeck from './landing/FeatureDeck.jsx'
+import { formatUsd, MONTHLY_LABEL, MONTHLY_PRICE } from './landing/prices.js'
+import './landing/landing.css'
 
-// Design rules for this page live in .agents/skills/ai-slop-design and the
-// "Landing page design approach" in apps/website/AGENTS.md: headings without
-// labels above them, one colour per heading, real product shots, one set of
-// cards (pricing), buttons only in the header, hero, and plans, Phosphor icons
-// in the fill weight, and animation only where it explains something. Agreed
-// exceptions: the mint halo on the deck's Premium card and the tilted
-// illustrations in "Why go Premium?".
+// The top half (hero, statement, audience tabs, feature deck) is the redesign's,
+// in ./landing/ (styles: ./landing/landing.css). The sections below it keep the
+// older design until the next phase. Design rules for this page live in
+// .agents/skills/ai-slop-design and the "Design approach" in
+// apps/website/AGENTS.md: headings without labels above them, one colour per
+// heading, one set of cards (pricing), buttons only in the header, hero, and
+// plans, Phosphor icons in the fill weight, and animation only where it
+// explains something. Agreed exception: the tilted illustrations in
+// "Why go Premium?".
 
 /** The page's column. The Premium panel is the one section that breaks out of it. */
 const CONTAINER = 'max-w-[1280px] mx-auto px-[clamp(20px,5vw,56px)]'
@@ -54,134 +34,11 @@ const BUTTON_PRIMARY = 'cp-button cp-button--primary'
 const BUTTON_SECONDARY = 'cp-button cp-button--secondary'
 const TEXT_LINK = 'cp-link'
 
-// Premium pricing: what the API charges (@capann/contract). Pay-per-day is
-// priced above the monthly rate (about $0.33 a day) so the subscription stays
-// the discount. It is sold on the website only.
-const MONTHLY_PRICE = PREMIUM_MONTHLY_USD
+// Pay-per-day is priced above the monthly rate (about $0.33 a day) so the
+// subscription stays the discount. It is sold on the website only. The monthly
+// price is in ./landing/prices.js.
 const { usd: DAY_PRICE, minDays: MIN_DAYS, maxDays: MAX_DAYS } = PAY_PER_DAY
 const DEFAULT_DAYS = 7
-
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-/** $3.50 / $15.00; with `{ cents: false }`, whole dollars drop the cents ($10). */
-function formatUsd(amount, { cents = true } = {}) {
-  return !cents && Number.isInteger(amount) ? `$${amount}` : usd.format(amount)
-}
-const MONTHLY_LABEL = formatUsd(MONTHLY_PRICE, { cents: false })
-
-// Every image is the real extension on the playground's sample pages.
-const USE_CASES = [
-  {
-    id: 'founders',
-    tab: 'Founders',
-    icon: Rocket,
-    image: useFoundersShot,
-    alt: 'Capann’s Record panel over a product dashboard, saying Link copied, with the recording’s link below it.',
-    what: 'Record a product walkthrough once, and send the link to investors, early customers, and new hires.',
-  },
-  {
-    id: 'product',
-    tab: 'Product teams',
-    icon: Kanban,
-    image: useProductShot,
-    alt: 'A checkout page in review: the payment preview boxed in red, a highlighted subtitle, and a comment asking whether the total can sit next to the Pay button.',
-    what: 'Review a build together. Box what needs work and leave the comment right where it applies.',
-  },
-  {
-    id: 'consultants',
-    tab: 'Consultants',
-    icon: Briefcase,
-    image: useConsultantsShot,
-    alt: 'A billing form under audit, with comments asking for clearer error copy and pointing out two buttons that both look primary.',
-    what: 'Audit a client’s product on the page itself, then hand over marked-up screenshots instead of a slide deck.',
-  },
-  {
-    id: 'educators',
-    tab: 'Educators and trainers',
-    icon: ChalkboardTeacher,
-    image: useEducatorsShot,
-    alt: 'A coffee lesson with the first step circled, a comment saying start with step 1, and the temperature highlighted.',
-    what: 'Point at the step that matters, keep the room’s eyes on it with the spotlight, and record the lesson as you give it.',
-  },
-  {
-    id: 'support',
-    tab: 'Customer support',
-    icon: Headset,
-    image: useSupportShot,
-    alt: 'A payment form with the Pay button circled in green and a comment telling the customer to enter the new card, then press Pay.',
-    what: 'Show a customer exactly where to click, or record the fix once and send it to everyone who asks.',
-  },
-  {
-    id: 'agencies',
-    tab: 'Agencies',
-    icon: Buildings,
-    image: useAgenciesShot,
-    alt: 'A client’s lesson page with client feedback: a comment on the long title, and the step buttons boxed with a request to make them clickable.',
-    what: 'Collect client feedback on the live page, and send back styled screenshots and short recordings.',
-  },
-]
-
-const FEATURE_GROUPS = [
-  {
-    tier: 'Free',
-    title: 'Annotation',
-    icon: PencilSimple,
-    image: deckAnnotateShot,
-    alt: 'Capann’s panel with the Text tool selected and its four fonts, next to a lesson title circled by hand with a note reading Key idea.',
-    items: [
-      ['Draw and write', 'Pencil, highlighter, arrows with four heads, boxes, circles, and text in four fonts.'],
-      ['Comment in place', 'Comment bubbles that point at exactly what you mean.'],
-      ['Tidy as you go', 'Select, move, resize, rotate, duplicate, erase, and undo.'],
-      ['Marks that stay', 'Your marks survive tab switches and reloads until you clear them.'],
-    ],
-  },
-  {
-    tier: 'Free',
-    title: 'Pointing',
-    icon: CursorClick,
-    image: deckAttentionShot,
-    alt: 'The Spotlight tool dimming a dashboard except a soft circle around the approval rate.',
-    items: [
-      ['Laser, spotlight, and zoom lens', 'Guide the eye without blocking the page. Clicks still go through.'],
-      ['Timer and screen mask', 'Keep to time, and black out the page when you want the room’s attention.'],
-    ],
-  },
-  {
-    tier: 'Free',
-    title: 'Screenshots',
-    icon: ImageSquare,
-    image: deckScreenshotShot,
-    alt: 'Capann’s screenshot editor showing a captured dashboard area with a circled metric, and Style, Copy, and Save buttons.',
-    items: [
-      ['The whole tab', 'Save what’s on screen as a PNG, with your marks on it.'],
-      ['Just the part that matters', 'Select an area, mark it up on a frozen copy, then copy or save it.'],
-    ],
-  },
-  {
-    tier: 'Free',
-    title: 'Recording',
-    icon: VideoCamera,
-    image: deckRecordShot,
-    alt: 'Capann’s Record panel with switches for the camera bubble, microphone, tab audio, and drawing during the recording.',
-    items: [
-      ['Record the tab', 'With a camera bubble, your microphone, and the tab’s own audio.'],
-      ['Draw while you record', 'Turn on Mark screen and your marks appear in the video. It saves to your device.'],
-    ],
-  },
-  {
-    tier: 'Premium',
-    title: 'Sharing',
-    icon: ShareNetwork,
-    image: playerShot,
-    width: 1520,
-    height: 1040,
-    alt: 'A shared recording playing in Capann’s player, opened from the Links tab.',
-    items: [
-      ['Links instead of files', 'Stop recording and the link is copied. Anyone can watch for seven days.'],
-      ['Play back in one click', 'Every link you shared plays right from your list.'],
-      ['Marks that scroll, styled screenshots', 'Marks follow the page, and screenshots get a background and frame.'],
-    ],
-  },
-]
 
 const FREE_FEATURES = [
   'Draw, highlight, write, and comment on any page',
@@ -239,201 +96,6 @@ const FAQS = [
   ['Which browsers does Capann work on?', 'Chromium browsers: Chrome, Edge, and Brave.'],
 ]
 
-/** "Who it's for": one tab per audience, each with Capann on a matching sample page. */
-function UseCases() {
-  const [active, setActive] = useState(0)
-  const tabsRef = useRef([])
-  const current = USE_CASES[active]
-  const Icon = current.icon
-
-  function onKeyDown(event) {
-    const keys = { ArrowRight: 1, ArrowLeft: -1 }
-    if (!(event.key in keys) && event.key !== 'Home' && event.key !== 'End') return
-    event.preventDefault()
-    const next =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? USE_CASES.length - 1
-          : (active + keys[event.key] + USE_CASES.length) % USE_CASES.length
-    setActive(next)
-    tabsRef.current[next]?.focus()
-  }
-
-  return (
-    <section id="use-cases" aria-labelledby="uses-title" className={`${CONTAINER} ${SECTION_SPACE} ${ANCHOR}`}>
-      <h2 id="uses-title" className={`${H2} max-w-[20ch]`}>
-        For anyone who explains things on a screen
-      </h2>
-      {/* One row that scrolls sideways on small screens, so six tabs never wrap. */}
-      <div className="mt-10 -mx-[clamp(20px,5vw,56px)] px-[clamp(20px,5vw,56px)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div role="tablist" aria-label="Who it’s for" onKeyDown={onKeyDown} className="flex min-w-max gap-x-7 border-b border-line">
-          {USE_CASES.map((useCase, index) => {
-            const TabIcon = useCase.icon
-            const selected = index === active
-            return (
-              <button
-                key={useCase.id}
-                ref={(el) => (tabsRef.current[index] = el)}
-                type="button"
-                role="tab"
-                id={`use-tab-${useCase.id}`}
-                aria-selected={selected}
-                aria-controls="use-panel"
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setActive(index)}
-                className={`-mb-px inline-flex items-center gap-2 whitespace-nowrap py-3.5 border-b-2 bg-transparent text-[15px] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  selected ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg'
-                }`}
-              >
-                <TabIcon size={18} weight="fill" aria-hidden="true" className={selected ? 'text-accent' : ''} />
-                {useCase.tab}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-      <div
-        role="tabpanel"
-        id="use-panel"
-        aria-labelledby={`use-tab-${current.id}`}
-        className="grid gap-10 mt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)] lg:items-center lg:gap-14"
-      >
-        {/* All of them load up front and cross-fade, so switching never flashes. */}
-        <div className="grid">
-          {USE_CASES.map((useCase, index) => (
-            <img
-              key={useCase.id}
-              src={useCase.image}
-              alt={index === active ? useCase.alt : ''}
-              aria-hidden={index !== active}
-              width={1600}
-              height={885}
-              loading="lazy"
-              decoding="async"
-              className={`col-start-1 row-start-1 w-full h-auto rounded-[18px] transition-opacity duration-200 motion-reduce:transition-none ${
-                index === active ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-          ))}
-        </div>
-        <div>
-          <p className="m-0 flex items-center gap-3 text-[26px] font-medium tracking-[-0.015em]">
-            <Icon size={26} weight="fill" aria-hidden="true" className="text-accent" />
-            {current.tab}
-          </p>
-          <p className="mt-4 mb-0 text-[16px] leading-[1.65] text-body">{current.what}</p>
-          <Link to="/playground" className={`${TEXT_LINK} inline-block mt-7 text-[15px]`}>
-            Try it in the playground
-          </Link>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-/**
- * "What you get" as a deck: each card sticks a little lower than the last, so
- * scrolling slides the next one over it (styles: `.feature-card` in
- * index.css). This sets `--cover` on each card from the scroll position, which
- * shrinks and dims it as the next card covers it. `--deck-height` (the tallest
- * card) makes every card as tall as the tallest, so a card on top hides the
- * one under it completely.
- */
-function FeatureStack({ groups }) {
-  const listRef = useRef(null)
-
-  useEffect(() => {
-    const list = listRef.current
-    if (!list) return undefined
-    const cards = [...list.querySelectorAll(':scope > .feature-card')]
-    let disposed = false
-    let frame = 0
-    const update = () => {
-      frame = 0
-      for (let i = 0; i < cards.length - 1; i += 1) {
-        // The card's own (untransformed) height: scaling it must not feed back.
-        const top = cards[i].getBoundingClientRect().top
-        const covered = (top + cards[i].offsetHeight - cards[i + 1].getBoundingClientRect().top) / cards[i].offsetHeight
-        cards[i].style.setProperty('--cover', Math.min(1, Math.max(0, covered)).toFixed(3))
-      }
-    }
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update)
-    }
-    let measureFrame = 0
-    const measure = () => {
-      measureFrame = 0
-      list.style.removeProperty('--deck-height')
-      const tallest = Math.max(...cards.map((card) => card.offsetHeight))
-      list.style.setProperty('--deck-height', `${tallest}px`)
-      update()
-    }
-    const remeasure = () => {
-      if (!disposed && !measureFrame) measureFrame = requestAnimationFrame(measure)
-    }
-    measure()
-    // Web fonts and lazy images change the heights once they load.
-    document.fonts?.ready.then(remeasure)
-    list.addEventListener('load', remeasure, true)
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', remeasure)
-    return () => {
-      disposed = true
-      cancelAnimationFrame(frame)
-      cancelAnimationFrame(measureFrame)
-      list.removeEventListener('load', remeasure, true)
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', remeasure)
-    }
-  }, [])
-
-  return (
-    <div ref={listRef} className="flex flex-col gap-4">
-      {groups.map((group, index) => {
-        const premium = group.tier === 'Premium'
-        const Icon = group.icon
-        return (
-        <article
-          key={group.title}
-          aria-labelledby={`feature-${index}`}
-          style={{ '--stack-index': index }}
-          className={`feature-card relative overflow-clip rounded-[28px] bg-panel p-[clamp(24px,3.4vw,48px)] ${premium ? 'premium-halo' : ''}`}
-        >
-          {premium && <div aria-hidden="true" className="premium-halo__ring" />}
-          <div className="relative grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-12">
-            <div>
-              <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="w-6 text-[24px] font-medium tabular-nums text-muted">
-                  {index + 1}
-                </span>
-                <h3 id={`feature-${index}`} className="m-0 text-[24px] font-medium tracking-[-0.015em]">
-                  {group.title}
-                </h3>
-                <Icon size={24} weight="fill" aria-hidden="true" className={premium ? 'text-rec-text' : 'text-accent'} />
-                <span className={`ml-auto text-[13px] ${premium ? 'text-rec-text' : 'text-muted'}`}>{group.tier}</span>
-              </div>
-              <dl className="grid gap-5 mt-7 mb-0">
-                {group.items.map(([term, detail]) => (
-                  <div key={term}>
-                    <dt className="text-[15px] font-medium">{term}</dt>
-                    <dd className="m-0 mt-1 text-[14.5px] leading-[1.6] text-muted">{detail}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-            <img src={group.image} alt={group.alt} width={group.width ?? 1600} height={group.height ?? 885} loading="lazy" decoding="async" className="w-full h-auto rounded-[16px]" />
-          </div>
-          <div aria-hidden="true" className="feature-card__shade absolute inset-0 rounded-[28px] bg-canvas pointer-events-none" />
-        </article>
-        )
-      })}
-      {/* Room for the last card to stick too, so the whole deck rests for a moment. */}
-      <div aria-hidden="true" className="feature-stack-end" />
-    </div>
-  )
-}
-
 /**
  * "Why go Premium?": a full-screen light panel (brand paper) with a plain
  * headline in the middle and Premium's benefits as tilted illustrations around
@@ -446,7 +108,8 @@ function PremiumPanel() {
     <section
       id="premium"
       aria-labelledby="premium-title"
-      className={`${PANEL} relative overflow-clip bg-inverse text-on-inverse ${ANCHOR} mb-[clamp(96px,13vw,176px)] xl:min-h-[max(100svh,880px)]`}
+      // The section space above it is the redesign's (`cp-section`), which pads the top of each section.
+      className={`${PANEL} relative overflow-clip bg-inverse text-on-inverse ${ANCHOR} mt-[clamp(96px,12vw,176px)] mb-[clamp(96px,13vw,176px)] xl:min-h-[max(100svh,880px)]`}
     >
       <div className="relative z-[1] flex flex-col items-center px-6 pt-[clamp(72px,10vw,112px)] pb-14 text-center xl:absolute xl:inset-0 xl:justify-center xl:p-0 xl:pointer-events-none">
         <div className="flex flex-col items-center max-w-[520px] xl:pointer-events-auto">
@@ -855,48 +518,11 @@ export default function LandingPage() {
 
   return (
     <div className="bg-canvas text-fg font-sans">
-      <main id="top" className="pt-[96px]">
-        <section className={`${CONTAINER} pt-[clamp(56px,9vw,128px)]`}>
-          <h1 className="cp-display">
-            Show, don’t tell.
-          </h1>
-          <div className="flex flex-col gap-8 mt-8 lg:flex-row lg:items-end lg:justify-between">
-            <p className="m-0 max-w-[46ch] text-[19px] leading-[1.55] text-body">
-              Capann is a browser extension for drawing, pointing, and recording on the web page you’re showing. Free to use. Premium is {MONTHLY_LABEL} a month.
-            </p>
-            <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
-              <a href="#pricing" className={BUTTON_PRIMARY}>
-                Get Capann free
-              </a>
-              <Link to="/playground" className={`${TEXT_LINK} text-[15px]`}>
-                Try it in the playground
-              </Link>
-            </div>
-          </div>
-          <img
-            src={heroShot}
-            alt="Capann on a checkout page under review: its panel open on the Comment tool, the approval rate circled, an arrow to the Pay button, and a comment reading Up from 74%, ship it?"
-            width={1600}
-            height={885}
-            fetchPriority="high"
-            className="block w-full h-auto mt-[clamp(48px,7vw,88px)] rounded-[24px]"
-          />
-        </section>
-
-        <section className={`${CONTAINER} py-[clamp(96px,13vw,176px)]`}>
-          <p className="m-0 max-w-[30ch] text-[clamp(26px,3.2vw,40px)] leading-[1.28] font-medium tracking-[-0.02em] text-balance">
-            A screenshot can’t point, and a paragraph can’t show. With Capann you circle the problem, point at the detail, and record the walkthrough on the page itself.
-          </p>
-        </section>
-
-        <UseCases />
-
-        <section id="features" aria-labelledby="features-title" className={`${CONTAINER} ${SECTION_SPACE} ${ANCHOR}`}>
-          <h2 id="features-title" className={`${H2} max-w-[20ch] mb-12`}>
-            Free to annotate and record. Premium to share.
-          </h2>
-          <FeatureStack groups={FEATURE_GROUPS} />
-        </section>
+      <main>
+        <HeroIntro />
+        <Statement />
+        <AudiencePanel />
+        <FeatureDeck />
 
         <PremiumPanel />
         <PricingSection />

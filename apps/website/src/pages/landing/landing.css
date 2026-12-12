@@ -1,0 +1,242 @@
+/* The landing page's top half: HeroIntro with the reel, Statement, AudiencePanel, FeatureDeck and the
+ * five feature scenes.
+ *
+ * Ported from Phase 3's reference/landing-top.css, with the same class names, values and breakpoints.
+ * It sits in the components layer like @capann/design/components.css, so Tailwind utilities still win.
+ * These changes from the reference are all deliberate:
+ *   - Headings use the type styles in tokens.css (`type-hero-display`, `type-section-heading`,
+ *     `type-statement`), not `cp-hero` / `cp-section-h`.
+ *   - Icons are Phosphor React SVGs sized by font-size, so `.ph-fill` selectors read `svg`.
+ *   - The Statement's corner brackets ("record") moved from inline styles to `.lp-mark--frame`.
+ *   - With reduced motion the Statement's marks are drawn from the start, in CSS too, and the deck is a
+ *     plain column (the reference kept the panels sticky; the brief says no stacking).
+ *   - A scene's SVG is injected into `.lp-fx__art` (`display: contents`), so `.lp-fx .fx` still fills the frame.
+ *   - ShotPlaceholder (`lp-ph`) and the tall shot (`lp-shot--tall`) are in components.css, with ProductShot.
+ *
+ * The scenes' colours are the drawn pages' own, fixed in both themes; everything around them uses tokens. */
+
+/* The same layer order as Tailwind's, in case this file loads before index.css. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  /* ---------- HeroIntro ---------- */
+  .lp-hero { padding-top: calc(var(--nav-height) + var(--nav-inset) + clamp(40px, 6vw, 96px)); }
+  .lp-hero__title { margin: 0; color: var(--text-primary); }
+  .lp-hero__row { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; margin-top: clamp(24px, 3vw, 40px); }
+  .lp-hero__lead { margin: 0; max-width: 46ch; font: 300 19px/1.55 var(--font-sans); color: var(--text-body); text-wrap: pretty; }
+  .lp-actions { display: flex; align-items: center; gap: 28px; flex: none; }
+  .lp-actions .cp-link { font: 400 15px/1.4 var(--font-sans); }
+  .lp-hero__shot { margin-top: clamp(48px, 6vw, 88px); }
+  @media (max-width: 767px) {
+    .lp-hero__row { flex-direction: column; align-items: flex-start; gap: 28px; }
+    .lp-actions { flex-direction: column; align-items: flex-start; gap: 18px; }
+  }
+
+  /* ---------- HeroReel: the launch-video slot, playing the rendered reel ---------- */
+  .lp-reel { position: relative; perspective: 1800px; perspective-origin: 50% 0%; }
+  .lp-reel__tilt { --tilt: 1; transform-origin: 50% 100%; transform: rotateX(calc(var(--tilt) * 18deg)) scale(calc(1 - var(--tilt) * 0.06)) translateY(calc(var(--tilt) * -12px)); transition: transform 120ms linear; will-change: transform; }
+  .lp-reel .cp-shot { overflow: hidden; }
+  .hr-video { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--surface); }
+  /* Story bar: pause, four stories, progress (fills set from the video's time) */
+  .hr-bar { display: flex; align-items: flex-end; gap: 20px; margin-top: 20px; }
+  .hr-play { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--hairline-strong); background: transparent; color: var(--text-primary); cursor: pointer; }
+  .hr-play svg { width: 16px; height: 16px; }
+  .hr-play:hover { background: var(--fill-soft-hover); }
+  .hr-segs { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .hr-seg-btn { display: grid; gap: 10px; min-height: 44px; align-content: end; padding: 0; border: 0; background: none; text-align: left; font: 500 14px/1.3 var(--font-sans); color: var(--text-muted); cursor: pointer; transition: color var(--duration-fast) var(--ease-out); }
+  .hr-seg-btn:hover, .hr-seg-btn.is-on { color: var(--text-primary); }
+  .hr-play:focus-visible, .hr-seg-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 8px; }
+  .hr-play:focus-visible { border-radius: 50%; }
+  .hr-track { display: block; height: 3px; border-radius: 2px; background: var(--hairline-strong); overflow: hidden; }
+  .hr-track i { display: block; height: 100%; background: var(--violet); transform-origin: left center; transform: scaleX(0); }
+  @media (max-width: 639px) {
+    .lp-reel .cp-shot { aspect-ratio: 4 / 5; }
+    .hr-segs { gap: 8px; } .hr-seg-btn { font-size: 12px; } .hr-bar { gap: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lp-reel__tilt { transform: none !important; transition: none; }
+  }
+
+  /* ---------- Statement ---------- */
+  .lp-statement { margin: 0; max-width: 30ch; color: var(--text-primary); text-wrap: balance; }
+  .lp-mark { position: relative; white-space: nowrap; }
+  .lp-mark svg { position: absolute; overflow: visible; pointer-events: none; }
+  .lp-mark--circle svg { left: -5%; top: 4%; width: 110%; height: 100%; }
+  .lp-mark--point svg { left: 0; bottom: -0.22em; width: 100%; height: 0.4em; }
+  .lp-mark--frame svg { left: -0.28em; top: -0.12em; width: calc(100% + 0.56em); height: calc(100% + 0.26em); }
+  .lp-ink { fill: none; stroke: var(--text-primary); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1200; stroke-dashoffset: 1200; transition: stroke-dashoffset var(--duration-scene) var(--ease-in-out); vector-effect: non-scaling-stroke; }
+  .lp-mark--frame .lp-ink { transition-delay: 900ms; }
+  .lp-laser { position: absolute; right: -0.42em; top: 0.08em; width: 0.3em; height: 0.3em; border-radius: 999px; background: var(--indicator); opacity: 0; transform: translate(0.6em, -0.6em); transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-scene) var(--ease-in-out); }
+  .lp-statement.is-drawn .lp-ink { stroke-dashoffset: 0; }
+  .lp-statement.is-drawn .lp-mark--point .lp-ink { transition-delay: 500ms; }
+  .lp-statement.is-drawn .lp-laser { opacity: 1; transform: none; transition-delay: 1000ms; }
+  /* On phones, break after the first sentence so the circled phrase never strands a short line */
+  .lp-br-sm { display: none; }
+  @media (max-width: 599px) { .lp-br-sm { display: inline; } }
+  /* Reduced motion: the marks are already drawn and never move. */
+  @media (prefers-reduced-motion: reduce) {
+    .lp-ink { transition: none; stroke-dashoffset: 0; }
+    .lp-laser { transition: none; opacity: 1; transform: none; }
+  }
+
+  /* ---------- AudiencePanel ---------- */
+  .lp-h2 { margin: 0; max-width: 20ch; color: var(--text-primary); text-wrap: balance; }
+  .lp-aud-tabs { margin-top: 40px; }
+  .lp-aud { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 56px; align-items: center; margin-top: 40px; }
+  .lp-aud:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 8px; }
+  .lp-aud__shots { position: relative; aspect-ratio: 1600 / 885; }
+  .lp-aud__shots .cp-shot { position: absolute; inset: 0; opacity: 0; z-index: 0; }
+  .lp-aud__shots .cp-shot.is-prev { opacity: 1; z-index: 1; }
+  .lp-aud__shots .cp-shot.is-on { opacity: 1; z-index: 2; transition: opacity 200ms var(--ease-out); }
+  .lp-aud__name { display: flex; align-items: center; gap: 12px; margin: 0; font: 500 24px/1.25 var(--font-sans); letter-spacing: -0.015em; color: var(--text-primary); }
+  .lp-aud__name svg { font-size: 26px; color: var(--indicator); }
+  .lp-aud__text { margin: 16px 0 20px; font: 300 17px/1.6 var(--font-sans); color: var(--text-body); }
+  @media (max-width: 899px) { .lp-aud { grid-template-columns: 1fr; gap: 28px; } }
+  @media (prefers-reduced-motion: reduce) { .lp-aud__shots .cp-shot.is-on { transition: none; } }
+
+  /* ---------- FeatureDeck and FeaturePanel ---------- */
+  .lp-deck { display: grid; gap: 16px; margin-top: 48px; }
+  .lp-panel { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; padding: 40px; border-radius: var(--radius-lg); background: var(--surface); transform-origin: 50% 0; --p: 0; }
+  .lp-panel::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--page); opacity: calc(var(--p) * 0.4); pointer-events: none; }
+  .lp-panel--premium { background: var(--surface-raised); }
+  .lp-panel .lp-ph { background: var(--page); }
+  .lp-panel__top { display: flex; align-items: center; gap: 14px; }
+  .lp-panel__num { font: 500 24px/1.25 var(--font-sans); color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 1.2em; }
+  .lp-panel__title { margin: 0; font: 500 24px/1.25 var(--font-sans); letter-spacing: -0.015em; color: var(--text-primary); }
+  .lp-panel__top svg { font-size: 24px; color: var(--text-primary); }
+  .lp-tier { margin-left: auto; font: 400 14px/1 var(--font-sans); color: var(--text-muted); }
+  .lp-tier--premium { padding: 6px 12px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-full); color: var(--text-primary); font-weight: 500; }
+  .lp-pairs { display: grid; gap: 18px; margin: 32px 0 0; }
+  .lp-pairs dt { font: 500 15px/1.45 var(--font-sans); color: var(--text-primary); }
+  .lp-pairs dd { margin: 3px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); }
+  @media (min-width: 1024px) and (min-height: 720px) {
+    .lp-deck { gap: 24px; padding-bottom: clamp(160px, 33vh, 320px); }
+    .lp-panel { position: sticky; height: 540px; transform: scale(calc(1 - 0.06 * var(--p))); }
+    .lp-panel:nth-child(1) { top: calc(var(--nav-inset) + var(--nav-height) + 16px); }
+    .lp-panel:nth-child(2) { top: calc(var(--nav-inset) + var(--nav-height) + 30px); }
+    .lp-panel:nth-child(3) { top: calc(var(--nav-inset) + var(--nav-height) + 44px); }
+    .lp-panel:nth-child(4) { top: calc(var(--nav-inset) + var(--nav-height) + 58px); }
+    .lp-panel:nth-child(5) { top: calc(var(--nav-inset) + var(--nav-height) + 72px); }
+  }
+  @media (max-width: 1023px), (max-height: 719px) {
+    .lp-panel { grid-template-columns: 1fr; gap: 28px; padding: 24px; }
+    .lp-panel::after { display: none; }
+    .lp-panel__top { flex-wrap: wrap; row-gap: 8px; }
+  }
+  @media (max-width: 599px) { .lp-panel__num, .lp-panel__title { font-size: 20px; } .lp-pairs { margin-top: 24px; } }
+  /* The laser briefly points at the first feature when the panel lands on top */
+  .lp-pairs > div:first-child { position: relative; }
+  .lp-pairs > div:first-child::before { content: ""; position: absolute; left: -22px; top: 0.45em; width: 10px; height: 10px; border-radius: 999px; background: var(--indicator); opacity: 0; transform: translateX(-14px); pointer-events: none; }
+  .lp-panel.is-landed .lp-pairs > div:first-child::before { animation: lp-point 1800ms var(--ease-in-out) both; }
+  @keyframes lp-point { 0% { opacity: 0; transform: translateX(-14px); } 25% { opacity: 1; transform: none; } 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    /* No stacking either: the brief asks for a plain column (the reference only stopped the scaling). */
+    .lp-panel { position: relative; top: auto; transform: none !important; } .lp-panel::after { opacity: 0 !important; }
+    .lp-deck { padding-bottom: 0; }
+    .lp-panel.is-landed .lp-pairs > div:first-child::before { animation: none; }
+  }
+
+  /* ---------- Feature scenes: rest on the finished frame, play on hover, focus or tap ---------- */
+  .lp-fx { position: absolute; inset: 0; outline: none; }
+  .lp-fx:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .lp-fx__art { display: contents; }
+  .lp-fx .fx { display: block; width: 100%; height: 100%; }
+  .lp-fx .fa { animation-duration: 7s; animation-iteration-count: infinite; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); animation-play-state: paused; transform-box: view-box; }
+  .lp-fx .fx-mk, .lp-fx .fx-lin { animation-timing-function: linear; }
+  .lp-fx .fx-step { animation-timing-function: steps(1, end); }
+  .lp-fx:hover .fa, .lp-fx:focus .fa, .lp-fx:focus-within .fa { animation-play-state: running; }
+  .fx-mk { stroke-dasharray: 1 2; stroke-dashoffset: 0; }
+  .lp-fx__hint { position: absolute; right: 16px; bottom: 16px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px 8px 10px; border-radius: var(--radius-full); background: rgba(20,20,23,0.86); color: #F5F5F7; font: 500 13px/1 var(--font-sans); pointer-events: none; transition: opacity 0.2s; }
+  .lp-fx__hint svg { font-size: 14px; color: #86EFAC; }
+  .lp-fx:hover .lp-fx__hint, .lp-fx:focus-within .lp-fx__hint, .lp-fx:focus .lp-fx__hint { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { .lp-fx .fa { animation: none !important; } .lp-fx__hint { display: none; } }
+
+  /* The scenes' keyframes, as in the reference. Each 7s loop starts on the finished picture. */
+  @keyframes fx1-ring { 0% { stroke-dashoffset: 0; opacity: 1 } 8.57% { stroke-dashoffset: 0; opacity: 1 } 14.29% { stroke-dashoffset: 0; opacity: 0 } 14.43% { stroke-dashoffset: 1; opacity: 1 } 17.14% { stroke-dashoffset: 1; opacity: 1 } 30.00% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 1 } }
+  .fx1-ring { animation-name: fx1-ring; }
+  @keyframes fx1-arrow { 0% { stroke-dashoffset: 0; opacity: 1 } 8.57% { stroke-dashoffset: 0; opacity: 1 } 14.29% { stroke-dashoffset: 0; opacity: 0 } 14.43% { stroke-dashoffset: 1; opacity: 1 } 31.43% { stroke-dashoffset: 1; opacity: 1 } 37.14% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 1 } }
+  .fx1-arrow { animation-name: fx1-arrow; }
+  @keyframes fx1-head { 0% { stroke-dashoffset: 0; opacity: 1 } 8.57% { stroke-dashoffset: 0; opacity: 1 } 14.29% { stroke-dashoffset: 0; opacity: 0 } 14.43% { stroke-dashoffset: 1; opacity: 1 } 37.14% { stroke-dashoffset: 1; opacity: 1 } 40.00% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 1 } }
+  .fx1-head { animation-name: fx1-head; }
+  @keyframes fx1-type { 0% { width: 230px } 8.57% { width: 230px } 14.29% { width: 0px } 41.43% { width: 0px } 51.43% { width: 230px } 100% { width: 230px } }
+  .fx1-type { animation-name: fx1-type; }
+  @keyframes fx1-hl { 0% { stroke-dashoffset: 0; opacity: 1 } 8.57% { stroke-dashoffset: 0; opacity: 1 } 14.29% { stroke-dashoffset: 0; opacity: 0 } 14.43% { stroke-dashoffset: 1; opacity: 1 } 55.71% { stroke-dashoffset: 1; opacity: 1 } 64.29% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 1 } }
+  .fx1-hl { animation-name: fx1-hl; }
+  @keyframes fx2-hole { 0% { transform: translate(270px, 323px) } 42.86% { transform: translate(570px, 323px) } 55.71% { transform: translate(270px, 323px) } 100% { transform: translate(270px, 323px) } }
+  .fx2-hole { animation-name: fx2-hole; }
+  @keyframes fx2-dim { 0% { opacity: 1 } 8.57% { opacity: 1 } 14.29% { opacity: 0 } 38.57% { opacity: 0 } 42.86% { opacity: 1 } 100% { opacity: 1 } }
+  .fx2-dim { animation-name: fx2-dim; }
+  @keyframes fx2-laser { 0% { opacity: 0; transform: translate(282px, 300px) } 15.71% { opacity: 0; transform: translate(170px, 760px) } 17.14% { opacity: 1; transform: translate(170px, 760px) } 19.57% { opacity: 1; transform: translate(280px, 742px) } 22.00% { opacity: 1; transform: translate(390px, 750px) } 24.43% { opacity: 1; transform: translate(500px, 716px) } 26.86% { opacity: 1; transform: translate(610px, 700px) } 29.29% { opacity: 1; transform: translate(720px, 664px) } 31.71% { opacity: 1; transform: translate(840px, 612px) } 34.14% { opacity: 1; transform: translate(960px, 560px) } 47.14% { opacity: 1; transform: translate(282px, 300px) } 65.71% { opacity: 1; transform: translate(282px, 300px) } 70.00% { opacity: 0; transform: translate(282px, 300px) } 100% { opacity: 0; transform: translate(282px, 300px) } }
+  .fx2-laser { animation-name: fx2-laser; }
+  @keyframes fx2-t0 { 0% { opacity: 1 } 8.57% { opacity: 1 } 8.71% { opacity: 0 } 98.57% { opacity: 0 } 100% { opacity: 1 } }
+  .fx2-t0 { animation-name: fx2-t0; }
+  @keyframes fx2-t1 { 0% { opacity: 0 } 23.57% { opacity: 0 } 23.71% { opacity: 1 } 38.57% { opacity: 1 } 38.71% { opacity: 0 } 100% { opacity: 0 } }
+  .fx2-t1 { animation-name: fx2-t1; }
+  @keyframes fx2-t2 { 0% { opacity: 0 } 38.57% { opacity: 0 } 38.71% { opacity: 1 } 53.57% { opacity: 1 } 53.71% { opacity: 0 } 100% { opacity: 0 } }
+  .fx2-t2 { animation-name: fx2-t2; }
+  @keyframes fx2-t3 { 0% { opacity: 0 } 53.57% { opacity: 0 } 53.71% { opacity: 1 } 68.57% { opacity: 1 } 68.71% { opacity: 0 } 100% { opacity: 0 } }
+  .fx2-t3 { animation-name: fx2-t3; }
+  @keyframes fx2-t4 { 0% { opacity: 0 } 68.57% { opacity: 0 } 68.71% { opacity: 1 } 83.57% { opacity: 1 } 83.71% { opacity: 0 } 100% { opacity: 0 } }
+  .fx2-t4 { animation-name: fx2-t4; }
+  @keyframes fx2-t5 { 0% { opacity: 0 } 83.57% { opacity: 0 } 83.71% { opacity: 1 } 98.57% { opacity: 1 } 100% { opacity: 0 } }
+  .fx2-t5 { animation-name: fx2-t5; }
+  @keyframes fx2-note { 0% { opacity: 1; transform: none } 8.57% { opacity: 1; transform: none } 14.29% { opacity: 0; transform: translateY(12px) } 57.14% { opacity: 0; transform: translateY(12px) } 62.86% { opacity: 1; transform: none } 100% { opacity: 1; transform: none } }
+  .fx2-note { animation-name: fx2-note; }
+  @keyframes fx3-dim { 0% { opacity: 1 } 8.57% { opacity: 1 } 14.29% { opacity: 0 } 17.14% { opacity: 0 } 21.43% { opacity: 1 } 100% { opacity: 1 } }
+  .fx3-dim { animation-name: fx3-dim; }
+  @keyframes fx3-sel { 0% { transform: scale(1) } 8.57% { transform: scale(1) } 14.29% { transform: scale(0.02) } 18.57% { transform: scale(0.02) } 31.43% { transform: scale(1) } 100% { transform: scale(1) } }
+  .fx3-sel { animation-name: fx3-sel; }
+  @keyframes fx3-ring { 0% { stroke-dashoffset: 0; opacity: 1 } 8.57% { stroke-dashoffset: 0; opacity: 1 } 14.29% { stroke-dashoffset: 0; opacity: 0 } 14.43% { stroke-dashoffset: 1; opacity: 1 } 34.29% { stroke-dashoffset: 1; opacity: 1 } 45.71% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 1 } }
+  .fx3-ring { animation-name: fx3-ring; }
+  @keyframes fx3-bar { 0% { opacity: 1; transform: none } 8.57% { opacity: 1; transform: none } 14.29% { opacity: 0; transform: translateY(12px) } 31.43% { opacity: 0; transform: translateY(12px) } 37.14% { opacity: 1; transform: none } 100% { opacity: 1; transform: none } }
+  .fx3-bar { animation-name: fx3-bar; }
+  @keyframes fx3-press { 0% { opacity: 0 } 51.43% { opacity: 0 } 52.86% { opacity: 1 } 61.43% { opacity: 1 } 64.29% { opacity: 0 } 100% { opacity: 0 } }
+  .fx3-press { animation-name: fx3-press; }
+  @keyframes fx3-toast { 0% { opacity: 1; transform: none } 8.57% { opacity: 1; transform: none } 14.29% { opacity: 0; transform: translateY(12px) } 57.14% { opacity: 0; transform: translateY(12px) } 62.86% { opacity: 1; transform: none } 100% { opacity: 1; transform: none } }
+  .fx3-toast { animation-name: fx3-toast; }
+  @keyframes fx4-on0 { 0% { opacity: 1 } 8.57% { opacity: 1 } 14.29% { opacity: 0 } 18.57% { opacity: 0 } 20.71% { opacity: 1 } 100% { opacity: 1 } }
+  .fx4-on0 { animation-name: fx4-on0; }
+  @keyframes fx4-k0 { 0% { transform: translateX(20px) } 8.57% { transform: translateX(20px) } 14.29% { transform: translateX(0px) } 18.57% { transform: translateX(0px) } 20.71% { transform: translateX(20px) } 100% { transform: translateX(20px) } }
+  .fx4-k0 { animation-name: fx4-k0; }
+  @keyframes fx4-on1 { 0% { opacity: 1 } 8.57% { opacity: 1 } 14.29% { opacity: 0 } 24.29% { opacity: 0 } 26.43% { opacity: 1 } 100% { opacity: 1 } }
+  .fx4-on1 { animation-name: fx4-on1; }
+  @keyframes fx4-k1 { 0% { transform: translateX(20px) } 8.57% { transform: translateX(20px) } 14.29% { transform: translateX(0px) } 24.29% { transform: translateX(0px) } 26.43% { transform: translateX(20px) } 100% { transform: translateX(20px) } }
+  .fx4-k1 { animation-name: fx4-k1; }
+  @keyframes fx4-on2 { 0% { opacity: 1 } 8.57% { opacity: 1 } 14.29% { opacity: 0 } 30.00% { opacity: 0 } 32.14% { opacity: 1 } 100% { opacity: 1 } }
+  .fx4-on2 { animation-name: fx4-on2; }
+  @keyframes fx4-k2 { 0% { transform: translateX(20px) } 8.57% { transform: translateX(20px) } 14.29% { transform: translateX(0px) } 30.00% { transform: translateX(0px) } 32.14% { transform: translateX(20px) } 100% { transform: translateX(20px) } }
+  .fx4-k2 { animation-name: fx4-k2; }
+  @keyframes fx4-on3 { 0% { opacity: 1 } 8.57% { opacity: 1 } 14.29% { opacity: 0 } 35.71% { opacity: 0 } 37.86% { opacity: 1 } 100% { opacity: 1 } }
+  .fx4-on3 { animation-name: fx4-on3; }
+  @keyframes fx4-k3 { 0% { transform: translateX(20px) } 8.57% { transform: translateX(20px) } 14.29% { transform: translateX(0px) } 35.71% { transform: translateX(0px) } 37.86% { transform: translateX(20px) } 100% { transform: translateX(20px) } }
+  .fx4-k3 { animation-name: fx4-k3; }
+  @keyframes fx4-panel { 0% { opacity: 0 } 12.86% { opacity: 0 } 15.71% { opacity: 1 } 48.57% { opacity: 1 } 52.86% { opacity: 0 } 100% { opacity: 0 } }
+  .fx4-panel { animation-name: fx4-panel; }
+  @keyframes fx4-press { 0% { opacity: 0 } 42.86% { opacity: 0 } 44.29% { opacity: 0.35 } 48.57% { opacity: 0 } 100% { opacity: 0 } }
+  .fx4-press { animation-name: fx4-press; }
+  @keyframes fx4-c0 { 0% { opacity: 0; transform: scale(1.3) } 52.86% { opacity: 0; transform: scale(1.3) } 53.57% { opacity: 1; transform: scale(1) } 57.57% { opacity: 0; transform: scale(0.9) } 100% { opacity: 0 } }
+  .fx4-c0 { animation-name: fx4-c0; }
+  @keyframes fx4-c1 { 0% { opacity: 0; transform: scale(1.3) } 57.86% { opacity: 0; transform: scale(1.3) } 58.57% { opacity: 1; transform: scale(1) } 62.57% { opacity: 0; transform: scale(0.9) } 100% { opacity: 0 } }
+  .fx4-c1 { animation-name: fx4-c1; }
+  @keyframes fx4-c2 { 0% { opacity: 0; transform: scale(1.3) } 62.86% { opacity: 0; transform: scale(1.3) } 63.57% { opacity: 1; transform: scale(1) } 67.57% { opacity: 0; transform: scale(0.9) } 100% { opacity: 0 } }
+  .fx4-c2 { animation-name: fx4-c2; }
+  @keyframes fx4-rec { 0% { opacity: 1; transform: none } 8.57% { opacity: 1; transform: none } 14.29% { opacity: 0; transform: translateX(-30px) } 68.57% { opacity: 0; transform: translateX(-30px) } 74.29% { opacity: 1; transform: none } 100% { opacity: 1; transform: none } }
+  .fx4-rec { animation-name: fx4-rec; }
+  @keyframes fx4-cam { 0% { opacity: 1; transform: none } 8.57% { opacity: 1; transform: none } 14.29% { opacity: 0; transform: scale(0.6) } 70.00% { opacity: 0; transform: scale(0.6) } 77.14% { opacity: 1; transform: none } 100% { opacity: 1; transform: none } }
+  .fx4-cam { animation-name: fx4-cam; }
+  @keyframes fx4-ring { 0% { stroke-dashoffset: 0; opacity: 1 } 8.57% { stroke-dashoffset: 0; opacity: 1 } 14.29% { stroke-dashoffset: 0; opacity: 0 } 14.43% { stroke-dashoffset: 1; opacity: 1 } 80.00% { stroke-dashoffset: 1; opacity: 1 } 91.43% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 1 } }
+  .fx4-ring { animation-name: fx4-ring; }
+  @keyframes fx5-ring { 0% { stroke-dashoffset: 0; opacity: 1 } 8.57% { stroke-dashoffset: 0; opacity: 1 } 14.29% { stroke-dashoffset: 0; opacity: 0 } 14.43% { stroke-dashoffset: 1; opacity: 1 } 42.86% { stroke-dashoffset: 1; opacity: 1 } 54.29% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 1 } }
+  .fx5-ring { animation-name: fx5-ring; }
+  @keyframes fx5-note { 0% { opacity: 1; transform: none } 8.57% { opacity: 1; transform: none } 14.29% { opacity: 0; transform: translateY(12px) } 55.71% { opacity: 0; transform: translateY(12px) } 61.43% { opacity: 1; transform: none } 100% { opacity: 1; transform: none } }
+  .fx5-note { animation-name: fx5-note; }
+  @keyframes fx5-prog { 0% { transform: scaleX(0.72) } 8.57% { transform: scaleX(0.72) } 14.29% { transform: scaleX(0.02) } 94.29% { transform: scaleX(0.72) } 100% { transform: scaleX(0.72) } }
+  .fx5-prog { animation-name: fx5-prog; }
+  @keyframes fx5-press { 0% { opacity: 0 } 71.43% { opacity: 0 } 72.86% { opacity: 0.3 } 78.57% { opacity: 0 } 100% { opacity: 0 } }
+  .fx5-press { animation-name: fx5-press; }
+  @keyframes fx5-toast { 0% { opacity: 1; transform: none } 8.57% { opacity: 1; transform: none } 14.29% { opacity: 0; transform: translateY(12px) } 75.71% { opacity: 0; transform: translateY(12px) } 81.43% { opacity: 1; transform: none } 100% { opacity: 1; transform: none } }
+  .fx5-toast { animation-name: fx5-toast; }
+  @keyframes fx5-rep { 0% { opacity: 1; transform: none } 8.57% { opacity: 1; transform: none } 14.29% { opacity: 0; transform: translateY(12px) } 82.86% { opacity: 0; transform: translateY(12px) } 88.57% { opacity: 1; transform: none } 100% { opacity: 1; transform: none } }
+  .fx5-rep { animation-name: fx5-rep; }
+
+}

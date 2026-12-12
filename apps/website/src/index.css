@@ -166,87 +166,6 @@
   transition-delay: var(--stagger-row);
 }
 
-/*
- * "What you get": stacked cards (LandingPage `FeatureStack`). Each card sticks
- * a little lower than the one before, so as the page scrolls the next card
- * slides up over it and the covered cards' top edges peek out like a deck.
- * `--cover` (0–1, how much of a card the next one covers) is set from scroll
- * by the component; covered cards shrink and dim a little.
- *
- * Only where a whole card fits on screen: a sticky card taller than the
- * viewport would hide its own bottom. Phones and short windows get a list.
- */
-.feature-card {
-  --cover: 0;
-  transform-origin: 50% 0;
-  transform: scale(calc(1 - var(--cover) * 0.06));
-}
-.feature-card__shade {
-  opacity: calc(var(--cover) * 0.55);
-}
-.feature-stack-end {
-  display: none;
-}
-@media (min-width: 1024px) and (min-height: 720px) {
-  .feature-card {
-    position: sticky;
-    /* Under the floating header. */
-    top: calc(104px + var(--stack-index, 0) * 14px);
-    /* As tall as the tallest card, so each one hides the card under it. */
-    min-height: var(--deck-height, auto);
-  }
-  /* A sticky card can't stick past the end of its container, so the last
-     card needs room after it, or it scrolls straight past its spot and takes
-     the deck with it. This is also how long the finished deck rests. */
-  .feature-stack-end {
-    display: block;
-    height: 32vh;
-  }
-}
-
-/* The deck's last (Premium) card: a low mint halo whose light travels round
-   the edge. The ring is a masked conic gradient turned by `--halo-angle`; the
-   halo itself is a soft shadow, which the card's clipping doesn't cut. */
-@property --halo-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-.premium-halo {
-  box-shadow:
-    0 0 0 1px rgba(134, 239, 172, 0.1),
-    0 0 56px -14px rgba(134, 239, 172, 0.32);
-}
-.premium-halo__ring {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  padding: 1.5px;
-  border-radius: inherit;
-  pointer-events: none;
-  background: conic-gradient(
-    from var(--halo-angle),
-    rgba(134, 239, 172, 0) 0deg,
-    rgba(134, 239, 172, 0.85) 50deg,
-    rgba(134, 239, 172, 0.2) 110deg,
-    rgba(134, 239, 172, 0) 180deg,
-    rgba(134, 239, 172, 0.5) 240deg,
-    rgba(134, 239, 172, 0.1) 300deg,
-    rgba(134, 239, 172, 0) 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: halo-spin 8s linear infinite;
-}
-@keyframes halo-spin {
-  to {
-    --halo-angle: 360deg;
-  }
-}
-
 /* "Why go Premium?" illustrations: tilted by `--tilt`, gentler where they sit
    in a grid. They don't move; only the scrolling vignette does, because it
    shows the feature. */
@@ -279,14 +198,7 @@
   html {
     scroll-behavior: auto;
   }
-  .premium-halo__ring,
   .scroll-demo {
     animation: none;
-  }
-  .feature-card {
-    transform: none;
-  }
-  .feature-card__shade {
-    opacity: 0;
   }
 }
