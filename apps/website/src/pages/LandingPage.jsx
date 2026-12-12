@@ -113,7 +113,7 @@ function PremiumPanel() {
     >
       <div className="relative z-[1] flex flex-col items-center px-6 pt-[clamp(72px,10vw,112px)] pb-14 text-center xl:absolute xl:inset-0 xl:justify-center xl:p-0 xl:pointer-events-none">
         <div className="flex flex-col items-center max-w-[520px] xl:pointer-events-auto">
-          <h2 id="premium-title" className="m-0 font-medium tracking-[-0.03em] leading-[1.02] text-balance text-[clamp(44px,5.6vw,80px)]">
+          <h2 id="premium-title" className="m-0 text-inherit font-medium tracking-[-0.03em] leading-[1.02] text-balance text-[clamp(44px,5.6vw,80px)]">
             Why go Premium?
           </h2>
           <p className="mt-6 mb-0 text-[18px] leading-[1.6] text-on-inverse/70 text-balance">
@@ -148,7 +148,7 @@ function PremiumPanel() {
             </span>
             <span>2:15</span>
           </div>
-          <h3 className="mt-4 mb-1 text-[15.5px] font-medium">Play it back in one click</h3>
+          <h3 className="mt-4 mb-1 text-[15.5px] text-inherit font-medium">Play it back in one click</h3>
           <p className="m-0 text-[13.5px] leading-[1.55] text-white/55">Watch any shared recording right from your list of links.</p>
         </li>
 
@@ -167,7 +167,7 @@ function PremiumPanel() {
             <Timer size={13} weight="fill" />
             6d 23h left
           </div>
-          <h3 className="mt-5 mb-1 text-[15.5px] font-medium">Share a link, not a file</h3>
+          <h3 className="mt-5 mb-1 text-[15.5px] text-inherit font-medium">Share a link, not a file</h3>
           <p className="m-0 text-[13.5px] leading-[1.55] text-ink/70">Stop recording and the link is copied. Anyone can watch, no Capann or account needed.</p>
         </li>
 
@@ -210,7 +210,7 @@ function PremiumPanel() {
               <span className="h-2.5 w-2/5 rounded-full bg-ink/10" />
             </div>
           </div>
-          <h3 className="mt-4 mb-1 text-[15.5px] font-medium">Marks that scroll with the page</h3>
+          <h3 className="mt-4 mb-1 text-[15.5px] text-inherit font-medium">Marks that scroll with the page</h3>
           <p className="m-0 text-[13.5px] leading-[1.55] text-ink/70">They stay on what they point at. On the free plan they stay put on screen.</p>
         </li>
       </ul>

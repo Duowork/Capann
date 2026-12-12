@@ -31,6 +31,14 @@
   margin: 0;
 }
 
+/* The site's base styles (@capann/design base.css) give headings the site's
+   colour and weight. A sample page has its own palette, so its headings inherit
+   from the sample, as before the redesign; a sample class can still set them. */
+:where(.pg-sample) :where(h2, h3, h4) {
+  color: inherit;
+  font-weight: inherit;
+}
+
 .pg-sample ul,
 .pg-sample ol {
   margin: 0;
