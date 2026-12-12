@@ -15,8 +15,9 @@ import '@fontsource/big-shoulders-display/800'
 import './index.css'
 import App from './App.jsx'
 
-// Phosphor icons are the fill weight everywhere.
-const ICONS = { weight: 'fill' }
+// Phosphor icons are the fill weight everywhere. Without a size they are 1em,
+// so the components' CSS sizes them with font-size, like an icon font.
+const ICONS = { weight: 'fill', size: '1em' }
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
