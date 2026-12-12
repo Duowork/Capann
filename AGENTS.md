@@ -32,7 +32,7 @@ code that crosses between them lives in `packages/`.
 | `apps/website/` | `@capann/website` | The website at capann.duowork.tech: landing, playground, privacy, and the Premium pages `/verify`, `/view-my-links`, `/upgraded` (its own `AGENTS.md`) |
 | `packages/contract/` | `@capann/contract` | What crosses a boundary: API request/response types, error codes, route paths, limits, website → extension messages and replies |
 | `packages/api-client/` | `@capann/api-client` | Client for the API's JSON routes, built on Fetchfully (`fetchfully` on npm), plus `ApiError`; used by the extension, usable by the website |
-| `packages/design/` | `@capann/design` | The design system. The website redesign's tokens (`tokens.json`, generated into `tokens.css` by `npm run design:tokens`) and base styles (`base.css`); and `capann.css`, the older tokens and components that pages not yet redesigned still use and the extension mirrors ([Design System](#design-system)) |
+| `packages/design/` | `@capann/design` | The design system. The website redesign's tokens (`tokens.json`, generated into `tokens.css` by `npm run design:tokens`), base styles (`base.css`) and components (`components.css`: the frame and the core components); and `capann.css`, the older tokens and components that pages not yet redesigned still use and the extension mirrors ([Design System](#design-system)) |
 
 - **One install, one lockfile** at the root. `tsconfig.base.json` holds the
   shared compiler options; each workspace extends it and adds only its runtime
@@ -509,9 +509,8 @@ Capann uses a dark, translucent, frosted-glass design system optimized for scree
 `packages/design/capann.css` (`@capann/design`) is the canonical reference:
 the tokens for both themes (dark default, light), the foundation (type,
 layout, radius, elevation, glass, motion, toolbar geometry), and the
-components (website: `cp-button`, `cp-link`, `cp-icon-button`, `cp-glass`,
-`cp-title`, `cp-lead`, `cp-notice`, `cp-list`, `cp-plan`, `cp-keycap`,
-`cp-dialog`; toolbar: `cp-panel`, `cp-tool`, `cp-swatch`, `cp-slider`,
+components (website: `cp-button`, `cp-icon-button`, `cp-glass`, `cp-title`,
+`cp-lead`, `cp-list`, `cp-plan`, `cp-keycap`; toolbar: `cp-panel`, `cp-tool`, `cp-swatch`, `cp-slider`,
 `cp-chip`, `cp-action`, `cp-float-chip`). It replaced `design-tokens.md`.
 The website imports it; the extension's inline styles mirror it (its Shadow
 DOM doesn't load the file yet), so change both together. Don't add colours,
@@ -519,7 +518,9 @@ radii, or fonts outside it without flagging them there.
 
 **The website redesign** (branch `website-redesign`, one phase at a time) has its
 own tokens: `packages/design/tokens.json`, generated into `tokens.css`, with
-`base.css` for the page basics and the logo. Edit `tokens.json` only, then run
+`base.css` for the page basics and the logo, and `components.css` for the frame
+(nav, phone menu, footer) and the core components (it took over `cp-link`,
+`cp-notice` and `cp-dialog` from `capann.css`). Edit `tokens.json` only, then run
 `npm run design:tokens`. The website loads them after `capann.css`, so pages move
 over one by one; the extension's toolbar values in `capann.css` are not part of
 the redesign. Details are in `apps/website/AGENTS.md`.
