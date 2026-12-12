@@ -1,17 +1,34 @@
 @import "tailwindcss";
 @import "@capann/design";
+@import "@capann/design/tokens.css";
+@import "@capann/design/base.css";
 
 /*
  * The website's Tailwind setup on top of Capann's design system.
  *
- * Every colour, radius, font, and motion value lives in @capann/design
- * (packages/design/capann.css), with its dark and light themes. The theme
- * below only maps Tailwind's utility names to those variables, so the light
- * theme switches by itself and nothing here holds a value of its own.
- * Components (`cp-button`, `cp-link`, `cp-notice`, `cp-keycap`, `cp-glass`,
- * …) come from the same file.
+ * The redesign's tokens are packages/design/tokens.css, generated from
+ * tokens.json (`npm run design:tokens`), with base.css for the page basics and
+ * the logo. They load after capann.css, the older system, which the pages not
+ * yet redesigned still use; it goes page by page, and the extension's toolbar
+ * keeps its own section of it. Nothing here holds a value of its own: the
+ * themes below only map Tailwind's utility names to the variables.
  *
- * Utility names (kept so existing classes keep working):
+ * Redesign utility names (`@theme inline`, so a `data-theme` on any element
+ * re-themes what's inside it, not only on <html>):
+ *   fills and lines: bg-page, bg-surface, bg-surface-raised, bg-fill-soft(-hover),
+ *     bg-glass, border-hairline(-strong), bg-violet(-hover), bg-mint(-hover),
+ *     text-on-violet, text-on-mint, bg-indicator, outline-focus-ring,
+ *     bg-tint-success, bg-tint-error, bg-inverse-surface, bg-scrim(-page),
+ *     bg-keycap-edge, bg-material-{paper,vellum,blueprint,chalkboard,ink}
+ *   text: text-primary, text-body, text-muted, text-violet, text-mint,
+ *     text-red, text-inverse, text-inverse-muted. These come from Tailwind's
+ *     text-colour names, so `text-violet` is the readable violet (darker on
+ *     paper) while `bg-violet` is the button fill.
+ *   radius: rounded-xs/sm/md/lg/xl read the tokens (8, 12, 20, 28, 48px),
+ *     because tokens.css redefines Tailwind's own --radius-* variables.
+ *   spacing and the rest: use the variable, e.g. `gap-(--space-4)`.
+ *
+ * Older utility names (kept until each page is redesigned):
  *   page:   canvas, fg (text), body, muted, line, accent (violet text),
  *           rec-text (mint text), error, track, panel, elevated,
  *           inverse / on-inverse (the "Why go Premium?" panel)
@@ -57,6 +74,46 @@
       opacity: 1;
     }
   }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-fill-soft: var(--fill-soft);
+  --color-fill-soft-hover: var(--fill-soft-hover);
+  --color-glass: var(--glass);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-link-underline: var(--link-underline);
+  --color-violet: var(--violet);
+  --color-violet-hover: var(--violet-hover);
+  --color-mint: var(--mint);
+  --color-mint-hover: var(--mint-hover);
+  --color-on-violet: var(--on-violet);
+  --color-on-mint: var(--on-mint);
+  --color-indicator: var(--indicator);
+  --color-focus-ring: var(--focus-ring);
+  --color-tint-success: var(--tint-success);
+  --color-tint-error: var(--tint-error);
+  --color-inverse-surface: var(--inverse-surface);
+  --color-scrim: var(--scrim);
+  --color-scrim-page: var(--scrim-page);
+  --color-keycap-edge: var(--keycap-edge);
+  --color-material-paper: var(--material-paper);
+  --color-material-vellum: var(--material-vellum);
+  --color-material-blueprint: var(--material-blueprint);
+  --color-material-chalkboard: var(--material-chalkboard);
+  --color-material-ink: var(--material-ink);
+
+  --text-color-primary: var(--text-primary);
+  --text-color-body: var(--text-body);
+  --text-color-muted: var(--text-muted);
+  --text-color-violet: var(--text-violet);
+  --text-color-mint: var(--text-mint);
+  --text-color-red: var(--text-red);
+  --text-color-inverse: var(--inverse-text);
+  --text-color-inverse-muted: var(--inverse-muted);
 }
 
 /* `light:` targets the light theme, e.g. `light:shadow-none`. */

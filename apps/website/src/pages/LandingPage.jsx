@@ -475,7 +475,7 @@ function PremiumPanel() {
           <div aria-hidden="true" className="relative aspect-video overflow-hidden rounded-[18px] bg-white/[0.08]">
             <div className="absolute left-4 top-4 h-2 w-1/2 rounded-full bg-white/15" />
             <div className="absolute left-4 top-8 h-2 w-1/3 rounded-full bg-white/10" />
-            <div className="absolute right-4 bottom-4 h-10 w-16 rounded-xl border-2 border-hl" />
+            <div className="absolute right-4 bottom-4 h-10 w-16 rounded-sm border-2 border-hl" />
             <span className="absolute inset-0 m-auto grid h-14 w-14 place-items-center rounded-full bg-draw text-ink shadow-[0_10px_30px_rgba(167,139,250,0.5)]">
               <Play size={22} weight="fill" />
             </span>
@@ -499,7 +499,7 @@ function PremiumPanel() {
             <CheckCircle size={18} weight="fill" className="text-rec" />
             Link copied
           </div>
-          <div aria-hidden="true" className="mt-4 px-3.5 py-2.5 rounded-xl bg-white/50 text-[12.5px] font-medium truncate">
+          <div aria-hidden="true" className="mt-4 px-3.5 py-2.5 rounded-sm bg-white/50 text-[12.5px] font-medium truncate">
             api.capann.duowork.tech/r/8f3c2a…
           </div>
           <div aria-hidden="true" className="inline-flex items-center gap-1.5 mt-3 px-2.5 py-1 rounded-full bg-ink/10 text-[12px] tabular-nums">
@@ -539,7 +539,7 @@ function PremiumPanel() {
             <div className="scroll-demo absolute inset-x-0 top-0 flex flex-col gap-2.5 p-4">
               <span className="h-2.5 w-3/4 rounded-full bg-ink/15" />
               <span className="h-2.5 w-1/2 rounded-full bg-ink/10" />
-              <span className="relative mt-1 h-9 w-[70%] rounded-xl bg-ink/10">
+              <span className="relative mt-1 h-9 w-[70%] rounded-sm bg-ink/10">
                 <span className="absolute -inset-x-3 -inset-y-2 rounded-[50%] border-[2.5px] border-draw" />
               </span>
               <span className="h-2.5 w-2/3 rounded-full bg-ink/10" />

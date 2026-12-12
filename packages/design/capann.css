@@ -1,7 +1,10 @@
 /*
  * Capann design system: the visual foundation and components.
  *
- * This file is the canonical reference for how Capann looks. It replaces the
+ * This file is the canonical reference for how the extension looks, and for
+ * the website pages not yet redesigned. The website redesign has its own
+ * tokens (tokens.json, generated into tokens.css) and base.css in this
+ * package; pages move over to them phase by phase. This file replaced the
  * toolbar's original token doc (design-tokens.md) and follows the design
  * approach agreed for every page (apps/website/AGENTS.md, "Design approach")
  * and the ai-slop-design skill (.agents/skills/ai-slop-design).
