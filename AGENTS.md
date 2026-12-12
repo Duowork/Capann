@@ -32,7 +32,7 @@ code that crosses between them lives in `packages/`.
 | `apps/website/` | `@capann/website` | The website at capann.duowork.tech: landing, playground, privacy, and the Premium pages `/verify`, `/view-my-links`, `/upgraded` (its own `AGENTS.md`) |
 | `packages/contract/` | `@capann/contract` | What crosses a boundary: API request/response types, error codes, route paths, limits, website → extension messages and replies |
 | `packages/api-client/` | `@capann/api-client` | Client for the API's JSON routes, built on Fetchfully (`fetchfully` on npm), plus `ApiError`; used by the extension, usable by the website |
-| `packages/design/` | `@capann/design` | The design system (`capann.css`): tokens for dark and light, foundation, and components; the website imports it, the extension mirrors it ([Design System](#design-system)) |
+| `packages/design/` | `@capann/design` | The design system. The website redesign's tokens (`tokens.json`, generated into `tokens.css` by `npm run design:tokens`) and base styles (`base.css`); and `capann.css`, the older tokens and components that pages not yet redesigned still use and the extension mirrors ([Design System](#design-system)) |
 
 - **One install, one lockfile** at the root. `tsconfig.base.json` holds the
   shared compiler options; each workspace extends it and adds only its runtime
@@ -63,7 +63,8 @@ code that crosses between them lives in `packages/`.
   `build:premium`, `build:dev`, `build:backend`, `watch*` (extension); `test:wiring`,
   `test:premium`; `api:dev`, `api:test`, `api:deploy`; `website:dev`,
   `website:build`, `website:preview`, `website:lint`, `website:capture` (the
-  website's product shots, from the real extension).
+  website's product shots, from the real extension); `design:tokens` (regenerate
+  `packages/design/tokens.css` from `tokens.json`).
 - **Deploys:** the API with `npm run api:deploy` (Wrangler), to
   `https://capann-api.usecapann.workers.dev` (no custom domain yet; the address
   is in `capann.config.json` and the website's `src/premium/config.js`). The website is
@@ -515,6 +516,13 @@ components (website: `cp-button`, `cp-link`, `cp-icon-button`, `cp-glass`,
 The website imports it; the extension's inline styles mirror it (its Shadow
 DOM doesn't load the file yet), so change both together. Don't add colours,
 radii, or fonts outside it without flagging them there.
+
+**The website redesign** (branch `website-redesign`, one phase at a time) has its
+own tokens: `packages/design/tokens.json`, generated into `tokens.css`, with
+`base.css` for the page basics and the logo. Edit `tokens.json` only, then run
+`npm run design:tokens`. The website loads them after `capann.css`, so pages move
+over one by one; the extension's toolbar values in `capann.css` are not part of
+the redesign. Details are in `apps/website/AGENTS.md`.
 
 **Colour roles:** violet is the one accent (primary action, active tool,
 focus); mint is recording, success, and Save; red (`#FCA5A5` on dark) is an
