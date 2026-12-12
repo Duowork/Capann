@@ -2,12 +2,13 @@
   "name": "@capann/design",
   "version": "0.0.0",
   "private": true,
-  "description": "Capann's design system: the website's tokens (tokens.json, generated into tokens.css) and base styles, plus capann.css (the older tokens and components, and the extension toolbar's reference).",
+  "description": "Capann's design system: the website's tokens (tokens.json, generated into tokens.css), base styles and components, plus capann.css (the older tokens and components, and the extension toolbar's reference).",
   "exports": {
     ".": "./capann.css",
     "./capann.css": "./capann.css",
     "./tokens.css": "./tokens.css",
     "./base.css": "./base.css",
+    "./components.css": "./components.css",
     "./tokens.json": "./tokens.json"
   },
   "style": "./capann.css",

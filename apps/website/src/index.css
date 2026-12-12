@@ -2,6 +2,7 @@
 @import "@capann/design";
 @import "@capann/design/tokens.css";
 @import "@capann/design/base.css";
+@import "@capann/design/components.css";
 
 /*
  * The website's Tailwind setup on top of Capann's design system.
