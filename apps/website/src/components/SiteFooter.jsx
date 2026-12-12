@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import Logo from './Logo.jsx'
 
 const YEAR = new Date().getFullYear()
 const BASE = import.meta.env.BASE_URL
@@ -33,13 +34,7 @@ export default function SiteFooter() {
   return (
     <footer className="border-t border-line text-[14px]">
       <div className="grid gap-12 py-16 md:grid-cols-[1fr_auto]">
-        <Link to="/" aria-label="Capann home" className="flex items-center gap-2.5 self-start w-fit">
-          <img src={`${BASE}svg/capann-icon-light.svg`} alt="" className="on-dark w-[26px] h-[26px]" />
-          <img src={`${BASE}svg/capann-icon-dark.svg`} alt="" className="on-light w-[26px] h-[26px]" />
-          <span className="font-display font-bold text-[25px] leading-none tracking-[0.03em]">
-            CAPA<span className="text-accent">NN</span>
-          </span>
-        </Link>
+        <Logo className="self-start w-fit" />
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-16 gap-y-10 sm:grid-cols-3">
           {COLUMNS.map((column) => (
             <div key={column.title}>

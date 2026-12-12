@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { List, X } from '@phosphor-icons/react'
+import Logo from './Logo.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
-
-const BASE = import.meta.env.BASE_URL
 
 const SECTIONS = [
   ['Features', 'features'],
@@ -85,8 +84,8 @@ export default function SiteHeader({ minimal = false }) {
           scrolled || menuOpen ? 'cp-glass shadow-[var(--shadow-float)]' : 'bg-transparent border-transparent'
         }`}
       >
-        <Link
-          to="/"
+        <Logo
+          className="mr-auto"
           onClick={(event) => {
             close()
             if (onLanding) {
@@ -94,15 +93,7 @@ export default function SiteHeader({ minimal = false }) {
               window.scrollTo({ top: 0 })
             }
           }}
-          className="flex items-center gap-2 md:gap-3 mr-auto rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-        >
-          <img src={`${BASE}svg/capann-icon-light.svg`} alt="" className="on-dark w-[26px] h-[26px] md:w-[30px] md:h-[30px]" />
-          <img src={`${BASE}svg/capann-icon-dark.svg`} alt="" className="on-light w-[26px] h-[26px] md:w-[30px] md:h-[30px]" />
-          <span className="font-display font-bold text-[23px] md:text-[29px] leading-none tracking-[0.03em]">
-            CAPA<span className="text-accent">NN</span>
-          </span>
-          <span className="sr-only">Capann home</span>
-        </Link>
+        />
         {minimal ? (
           <>
             <Link to="/" className="text-[13.5px] text-muted hover:text-fg transition-colors">
