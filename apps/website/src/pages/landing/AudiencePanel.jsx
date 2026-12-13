@@ -1,15 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Briefcase, Buildings, ChalkboardTeacher, Headset, Kanban, Rocket } from '@phosphor-icons/react'
 import Tabs, { TabPanel } from '../../components/ui/Tabs.jsx'
 import TextLink from '../../components/ui/TextLink.jsx'
-import { ProductShot, ShotPlaceholder } from '../../components/ui/Content.jsx'
+import { ProductShot } from '../../components/ui/Content.jsx'
 import { toUseCase } from '../../components/frame/links.js'
 import { prefersReducedMotion } from './motion.js'
+import foundersPhoto from '../../assets/audiences/founders.webp'
+import productPhoto from '../../assets/audiences/product.webp'
+import consultantsPhoto from '../../assets/audiences/consultants.webp'
+import educatorsPhoto from '../../assets/audiences/educators.webp'
+import supportPhoto from '../../assets/audiences/support.webp'
+import agenciesPhoto from '../../assets/audiences/agencies.webp'
 
-// One tab per audience, each linking to its closest use case page. `shot` is
-// the picture's description from the brief: the placeholder shows it until the
-// real 1600 × 885 picture exists. To swap one in, import the file and set
-// `src` (the description becomes its alt).
+// One tab per audience, each linking to its closest use case page. `src` is the
+// audience's photo, cropped to 1600 × 885 (smaller originals keep their own
+// size; the frame scales them), and `alt` describes it.
 const AUDIENCES = [
   {
     id: 'founders',
@@ -18,8 +23,8 @@ const AUDIENCES = [
     line: 'Record a product walkthrough once, and send the link to investors, early customers, and new hires.',
     useCase: 'sales-demos',
     link: 'See Capann for sales demos',
-    shot: 'Capann’s Record panel over a product dashboard, saying Link copied, with the recording’s link below it.',
-    src: null,
+    src: foundersPhoto,
+    alt: 'Three colleagues sitting side by side in a bright office, smiling at the camera.',
   },
   {
     id: 'product',
@@ -28,8 +33,8 @@ const AUDIENCES = [
     line: 'Review a build together. Box what needs work and leave the comment right where it applies.',
     useCase: 'design-review',
     link: 'See Capann for design review',
-    shot: 'A checkout page in review: the payment preview boxed in red, a highlighted subtitle, and a comment asking whether the total can sit next to the Pay button.',
-    src: null,
+    src: productPhoto,
+    alt: 'A team talking around a round white table by a window, with phones and a tablet on it.',
   },
   {
     id: 'consultants',
@@ -38,8 +43,8 @@ const AUDIENCES = [
     line: 'Audit a client’s product on the page itself, then hand over marked-up screenshots instead of a slide deck.',
     useCase: 'business-communication',
     link: 'See Capann for business communication',
-    shot: 'A billing form under audit, with comments asking for clearer error copy and pointing out two buttons that both look primary.',
-    src: null,
+    src: consultantsPhoto,
+    alt: 'A consultant in a navy suit taking two clients through notes on a tablet.',
   },
   {
     id: 'educators',
@@ -48,8 +53,8 @@ const AUDIENCES = [
     line: 'Point at the step that matters, keep the room’s eyes on it with the spotlight, and record the lesson as you give it.',
     useCase: 'e-learning',
     link: 'See Capann for e-learning',
-    shot: 'A coffee lesson with the first step circled, a comment saying start with step 1, and the temperature highlighted.',
-    src: null,
+    src: educatorsPhoto,
+    alt: 'A teacher talking over a laptop, in front of a whiteboard of maths.',
   },
   {
     id: 'support',
@@ -58,8 +63,8 @@ const AUDIENCES = [
     line: 'Show a customer exactly where to click, or record the fix once and send it to everyone who asks.',
     useCase: 'customer-support',
     link: 'See Capann for customer support',
-    shot: 'A payment form with the Pay button circled in green and a comment telling the customer to enter the new card, then press Pay.',
-    src: null,
+    src: supportPhoto,
+    alt: 'Support agents in headsets working at their desks.',
   },
   {
     id: 'agencies',
@@ -68,8 +73,8 @@ const AUDIENCES = [
     line: 'Collect client feedback on the live page, and send back styled screenshots and short recordings.',
     useCase: 'client-feedback',
     link: 'See Capann for client feedback',
-    shot: 'A client’s lesson page with client feedback: a comment on the long title, and the step buttons boxed with a request to make them clickable.',
-    src: null,
+    src: agenciesPhoto,
+    alt: 'A team seen from above, around a table covered in marketing charts and laptops.',
   },
 ]
 
@@ -79,6 +84,9 @@ const AUDIENCES = [
  * beside it (stacked under 900px). Switching cross-fades the shots in 200ms:
  * the new one fades in over the old one, which stays fully visible under it
  * until then, so the surface never shows through.
+ *
+ * The photos load once the panel is within a screen of the window, so they
+ * don't take bandwidth from the hero reel; their frames keep the space.
  */
 export default function AudiencePanel() {
   const [selected, setSelected] = useState(AUDIENCES[0].id)
@@ -86,6 +94,21 @@ export default function AudiencePanel() {
   const [previous, setPrevious] = useState(null)
   const audience = AUDIENCES.find(({ id }) => id === selected)
   const Icon = audience.icon
+  const shotsRef = useRef(null)
+  const [near, setNear] = useState(false)
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return
+        setNear(true)
+        observer.disconnect()
+      },
+      { rootMargin: '100% 0px' },
+    )
+    observer.observe(shotsRef.current)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     if (!previous) return undefined
@@ -114,16 +137,12 @@ export default function AudiencePanel() {
           className="lp-aud-tabs"
         />
         <TabPanel idPrefix="aud" tabId={selected} className="lp-aud">
-          <div className="lp-aud__shots">
-            {AUDIENCES.map(({ id, label, shot, src }) => {
+          <div ref={shotsRef} className="lp-aud__shots">
+            {AUDIENCES.map(({ id, src, alt }) => {
               const state = id === selected ? 'is-on' : id === previous ? 'is-prev' : ''
               return (
                 <ProductShot key={id} className={state} aria-hidden={id !== selected}>
-                  {src ? (
-                    <img src={src} alt={shot} width={1600} height={885} loading="lazy" decoding="async" />
-                  ) : (
-                    <ShotPlaceholder size={`${label} shot · 1600 × 885`} description={shot} />
-                  )}
+                  {near && <img src={src} alt={alt} width={1600} height={885} decoding="async" />}
                 </ProductShot>
               )
             })}
