@@ -1,0 +1,104 @@
+{
+  "slug": "sales-demos",
+  "order": 9,
+  "pageTitle": "Capann for sales demos",
+  "name": "Sales demos",
+  "h1": "Show the value, not just the screen",
+  "lead": "Zoom in on the number that matters during the demo, then send the recording afterwards so the buyer can show their team.",
+  "heroCaption": "A product demo on a call. The seller zooms in on launch week and adds a note while the buyer asks about it.",
+  "steps": [
+    {
+      "title": "Open Capann on your product",
+      "text": "Share your product on the call and open Capann over it.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Zoom in on the value",
+      "text": "Magnify the figure that makes the case, so everyone on the call can read it.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Spotlight one thing at a time",
+      "text": "Dim the rest of the screen and point with the laser, so nobody gets lost.",
+      "premium": false
+    },
+    {
+      "title": "Send the demo afterwards",
+      "text": "Paste the recording into your follow-up as a link the buyer can forward.",
+      "premium": true
+    }
+  ],
+  "tools": [
+    {
+      "icon": "magnifying-glass-plus",
+      "label": "Zoom lens",
+      "premium": false
+    },
+    {
+      "icon": "cursor-click",
+      "label": "Laser and spotlight",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Circles and text",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Zoom, spotlight and point during any demo",
+    "Notes right next to the figure",
+    "Record the tab with your voice and camera, saved to your device"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file the buyer can forward",
+    "Marks that follow the page as you scroll",
+    "Styled screenshots, on a background of your choice for proposals"
+  ],
+  "faqs": [
+    {
+      "q": "Will the buyer see the zoom lens?",
+      "a": "Yes. It’s on the page you’re sharing, so it’s part of what they see."
+    },
+    {
+      "q": "Do buyers need Capann to watch the recording?",
+      "a": "No. They open the link or the video file."
+    }
+  ],
+  "related": [
+    "business-communication",
+    "presentations-and-webinars",
+    "customer-support"
+  ],
+  "ctaHeading": "Make your next demo easier to say yes to",
+  "heroFigure": {
+    "wide": "scenes/sales-demos/hero-wide.svg",
+    "narrow": "scenes/sales-demos/hero-narrow.svg"
+  }
+}

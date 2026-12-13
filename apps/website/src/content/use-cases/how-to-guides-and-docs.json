@@ -1,0 +1,91 @@
+{
+  "slug": "how-to-guides-and-docs",
+  "order": 13,
+  "pageTitle": "Capann for how-to guides and docs",
+  "name": "How-to guides and docs",
+  "h1": "Clean, numbered screenshots for your docs",
+  "lead": "Capture just the part that matters, number the steps, and drop it into your help pages in a few clicks.",
+  "heroCaption": "A help article being written. The settings screen is captured on a blue background with numbered steps, and dropped into the draft.",
+  "steps": [
+    {
+      "title": "Capture just that part",
+      "text": "Select the area you need. You mark it up on a frozen copy, so nothing moves while you work.",
+      "premium": false
+    },
+    {
+      "title": "Number the steps",
+      "text": "Add numbers and arrows in the order readers should follow.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Put it on a background",
+      "text": "Pick a background and the screenshot comes out ready for your docs.",
+      "premium": true
+    },
+    {
+      "title": "Copy it into your docs",
+      "text": "Copy it straight to the clipboard and paste it into the article.",
+      "premium": false
+    }
+  ],
+  "tools": [
+    {
+      "icon": "image-square",
+      "label": "Area screenshots",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Numbers, arrows and text",
+      "premium": false
+    },
+    {
+      "icon": "highlighter",
+      "label": "Highlighter",
+      "premium": false
+    },
+    {
+      "icon": "paint-brush",
+      "label": "Styled screenshots",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Area screenshots with numbers and arrows",
+    "Copy to the clipboard or save to your device",
+    "Record a short how-to video, saved to your device"
+  ],
+  "premiumAdds": [
+    "Styled screenshots, on a background of your choice",
+    "Send recordings as a link instead of a file",
+    "Marks that follow the page as you scroll"
+  ],
+  "faqs": [
+    {
+      "q": "Can I paste it straight into my docs tool?",
+      "a": "Yes. Copy it after you mark it up, then paste it into the article."
+    },
+    {
+      "q": "What sizes do screenshots come out at?",
+      "a": "The size of the area you select, so they stay sharp."
+    }
+  ],
+  "related": [
+    "customer-support",
+    "product-onboarding",
+    "design-review"
+  ],
+  "ctaHeading": "Write your next help article in half the time",
+  "heroFigure": {
+    "wide": "scenes/how-to-guides-and-docs/hero-wide.svg",
+    "narrow": "scenes/how-to-guides-and-docs/hero-narrow.svg"
+  }
+}

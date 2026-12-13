@@ -1,0 +1,93 @@
+[
+  {
+    "slug": "business-communication",
+    "num": "01",
+    "title": "Business communication",
+    "text": "Walk people through a report or a plan, and keep every eye on the number you’re talking about.",
+    "scene": "scenes/business-communication/card.svg"
+  },
+  {
+    "slug": "customer-support",
+    "num": "02",
+    "title": "Customer support",
+    "text": "Show a customer exactly where to click, or record the fix once and send it to everyone who asks.",
+    "scene": "scenes/customer-support/card.svg"
+  },
+  {
+    "slug": "design-review",
+    "num": "03",
+    "title": "Design review",
+    "text": "Mark up the live build against the design: spacing, copy and states, right where they’re off.",
+    "scene": "scenes/design-review/card.svg"
+  },
+  {
+    "slug": "product-onboarding",
+    "num": "04",
+    "title": "Product onboarding",
+    "text": "Guide new users through their first steps, with a spotlight on the one thing to do next.",
+    "scene": "scenes/product-onboarding/card.svg"
+  },
+  {
+    "slug": "remote-work",
+    "num": "05",
+    "title": "Remote work",
+    "text": "Swap a meeting for a two-minute recording, with your marks on the page and your face in the corner.",
+    "scene": "scenes/remote-work/card.svg"
+  },
+  {
+    "slug": "e-learning",
+    "num": "06",
+    "title": "E-learning",
+    "text": "Teach on the page itself. Point with the laser, highlight the key term, and record the lesson as you give it.",
+    "scene": "scenes/e-learning/card.svg"
+  },
+  {
+    "slug": "screen-recording",
+    "num": "07",
+    "title": "Screen recording",
+    "text": "Record the tab with your camera, your voice and your marks in one video. It saves to your device.",
+    "scene": "scenes/screen-recording/card.svg"
+  },
+  {
+    "slug": "project-management",
+    "num": "08",
+    "title": "Project management",
+    "text": "Review the board with your team and leave each comment on the card it’s about.",
+    "scene": "scenes/project-management/card.svg"
+  },
+  {
+    "slug": "sales-demos",
+    "num": "09",
+    "title": "Sales demos",
+    "text": "Zoom in on the value during the call, then send the recording as a link afterwards.",
+    "scene": "scenes/sales-demos/card.svg"
+  },
+  {
+    "slug": "bug-reporting-and-qa",
+    "num": "10",
+    "title": "Bug reporting and QA",
+    "text": "Box the bug, number the steps, and attach a screenshot nobody has to decode.",
+    "scene": "scenes/bug-reporting-and-qa/card.svg"
+  },
+  {
+    "slug": "client-feedback",
+    "num": "11",
+    "title": "Client feedback",
+    "text": "Collect feedback on the live page, numbered and in place, instead of a PDF of screenshots.",
+    "scene": "scenes/client-feedback/card.svg"
+  },
+  {
+    "slug": "presentations-and-webinars",
+    "num": "12",
+    "title": "Presentations and webinars",
+    "text": "Steer the room while you share: spotlight, laser, a timer, and a blank screen when you need it.",
+    "scene": "scenes/presentations-and-webinars/card.svg"
+  },
+  {
+    "slug": "how-to-guides-and-docs",
+    "num": "13",
+    "title": "How-to guides and docs",
+    "text": "Make clean, numbered screenshots for your docs and help pages in a few clicks.",
+    "scene": "scenes/how-to-guides-and-docs/card.svg"
+  }
+]

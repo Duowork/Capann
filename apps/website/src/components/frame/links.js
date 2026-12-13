@@ -1,6 +1,7 @@
 // Every link in the frame (nav, phone menu, footer), in one place.
 // `section` links are home page sections (/#id); `to` links are routes.
-// Routes that don't exist yet (/samples, /use-cases/…) arrive in later phases.
+// Routes that don't exist yet (/samples) arrive in later phases.
+import USE_CASE_CARDS from '../../content/use-cases/_cards.json'
 import { INSTALL_URL } from '../../premium/config.js'
 
 /** Where "Try it" goes: the samples page (the blank playground is linked from there and the footer). */
@@ -31,22 +32,8 @@ export const NAV_LINKS = [
   { label: 'Try it', to: TRY_IT_PATH },
 ]
 
-/** The "Capann for …" pages, in the footer's order. */
-export const USE_CASES = [
-  { slug: 'business-communication', label: 'Business communication' },
-  { slug: 'customer-support', label: 'Customer support' },
-  { slug: 'design-review', label: 'Design review' },
-  { slug: 'product-onboarding', label: 'Product onboarding' },
-  { slug: 'remote-work', label: 'Remote work' },
-  { slug: 'e-learning', label: 'E-learning' },
-  { slug: 'screen-recording', label: 'Screen recording' },
-  { slug: 'project-management', label: 'Project management' },
-  { slug: 'sales-demos', label: 'Sales demos' },
-  { slug: 'bug-reporting-and-qa', label: 'Bug reporting and QA' },
-  { slug: 'client-feedback', label: 'Client feedback' },
-  { slug: 'presentations-and-webinars', label: 'Presentations and webinars' },
-  { slug: 'how-to-guides-and-docs', label: 'How-to guides and docs' },
-]
+/** The "Capann for …" pages, in order (content/use-cases/_cards.json, which the rail shows too). */
+export const USE_CASES = USE_CASE_CARDS.map(({ slug, title }) => ({ slug, label: title }))
 
 export const useCasePath = (slug) => `/use-cases/${slug}`
 

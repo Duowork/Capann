@@ -1,0 +1,99 @@
+{
+  "slug": "product-onboarding",
+  "order": 4,
+  "pageTitle": "Capann for product onboarding",
+  "name": "Product onboarding",
+  "h1": "Show new users the one thing to do next",
+  "lead": "Spotlight the first step, number the next ones, and record a short walkthrough that new users can watch in their own time.",
+  "heroCaption": "An empty workspace on first sign-in. The spotlight picks out New project, numbered as step one, with a getting-started checklist beside it.",
+  "steps": [
+    {
+      "title": "Spotlight the first step",
+      "text": "Dim the rest of the page so the one button that matters is the only thing they see.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Number the next ones",
+      "text": "Put 1, 2 and 3 on the places they’ll go next, with one line that ties them together.",
+      "premium": false
+    },
+    {
+      "title": "Record the walkthrough once",
+      "text": "Talk through the first minute with your camera on, and keep it for every new user.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Stop and save, while recording"
+      }
+    },
+    {
+      "title": "Put it in your welcome email",
+      "text": "Send the walkthrough as a link in the welcome email, instead of a file nobody opens.",
+      "premium": true
+    }
+  ],
+  "tools": [
+    {
+      "icon": "cursor-click",
+      "label": "Spotlight and laser",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Numbers, arrows and text",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Spotlight and number steps on your own product",
+    "Walk a new customer through it live",
+    "Record the tab with your voice and camera, saved to your device"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file",
+    "Styled screenshots, on a background of your choice for help pages",
+    "Marks that follow the page as you scroll"
+  ],
+  "faqs": [
+    {
+      "q": "Can I use it on my own app?",
+      "a": "Yes. Capann works on any page you can open in Chrome, your own product included."
+    },
+    {
+      "q": "Do new users need Capann to watch?",
+      "a": "No. They watch the recording you send them."
+    }
+  ],
+  "related": [
+    "customer-support",
+    "how-to-guides-and-docs",
+    "screen-recording"
+  ],
+  "ctaHeading": "Give every new user a better first minute",
+  "heroFigure": {
+    "wide": "scenes/product-onboarding/hero-wide.svg",
+    "narrow": "scenes/product-onboarding/hero-narrow.svg"
+  }
+}

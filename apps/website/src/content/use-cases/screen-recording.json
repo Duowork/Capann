@@ -1,0 +1,112 @@
+{
+  "slug": "screen-recording",
+  "order": 7,
+  "pageTitle": "Capann for screen recording",
+  "name": "Screen recording",
+  "h1": "Record it once instead of explaining it ten times",
+  "lead": "Record the tab with your camera, your voice and your marks in one video. It saves straight to your device.",
+  "heroCaption": "Recording an invoices page with marks on. The overdue invoice is circled and highlighted, and the finished video joins the recordings list.",
+  "steps": [
+    {
+      "title": "Choose what goes in",
+      "text": "Turn the camera, the microphone and Mark screen on or off before you start.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Record and mark as you go",
+      "text": "Circle, highlight and point while you talk. Your marks are part of the video.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Stop, and it’s saved",
+      "text": "Stop the recording and it saves to your device, ready to share however you like.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Stop and save, while recording"
+      }
+    },
+    {
+      "title": "Or send it as a link",
+      "text": "Copy a link instead of a file, and anyone with it can watch.",
+      "premium": true
+    }
+  ],
+  "tools": [
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Circles, arrows and text",
+      "premium": false
+    },
+    {
+      "icon": "highlighter",
+      "label": "Highlighter",
+      "premium": false
+    },
+    {
+      "icon": "cursor-click",
+      "label": "Laser",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Record the tab with camera, microphone and marks",
+    "Pause and carry on in the same video",
+    "Saved to your device, yours to keep"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file",
+    "Marks that follow the page as you scroll",
+    "Styled screenshots, on a background of your choice"
+  ],
+  "faqs": [
+    {
+      "q": "Where do recordings go?",
+      "a": "They save to your device as a video file. With Premium you can send them as a link instead."
+    },
+    {
+      "q": "Can I record without my camera?",
+      "a": "Yes. Turn the camera off before you start; your voice and marks are still recorded."
+    }
+  ],
+  "related": [
+    "remote-work",
+    "customer-support",
+    "product-onboarding"
+  ],
+  "ctaHeading": "Record your first walkthrough today",
+  "heroFigure": {
+    "wide": "scenes/screen-recording/hero-wide.svg",
+    "narrow": "scenes/screen-recording/hero-narrow.svg"
+  }
+}

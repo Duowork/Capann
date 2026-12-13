@@ -1,0 +1,112 @@
+{
+  "slug": "project-management",
+  "order": 8,
+  "pageTitle": "Capann for project management",
+  "name": "Project management",
+  "h1": "Leave the comment on the card it’s about",
+  "lead": "Review the board with your team, mark what’s blocked and what’s done, and keep the review for anyone who missed it.",
+  "heroCaption": "A weekly review of a relaunch board. The blocked card is boxed with a note, and the finished ones are ticked.",
+  "steps": [
+    {
+      "title": "Open the board in the review",
+      "text": "Share the board on the call and open Capann over it.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Box what’s blocked",
+      "text": "Draw a box around the stuck card and say why, right next to it.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Tick off what’s done",
+      "text": "Tick the finished work and highlight what’s next, so the board tells the story.",
+      "premium": false
+    },
+    {
+      "title": "Record it for whoever missed it",
+      "text": "Record the review as you go, and share it with anyone who couldn’t make it.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Stop and save, while recording"
+      }
+    }
+  ],
+  "tools": [
+    {
+      "icon": "pencil-simple",
+      "label": "Boxes, ticks and arrows",
+      "premium": false
+    },
+    {
+      "icon": "highlighter",
+      "label": "Highlighter",
+      "premium": false
+    },
+    {
+      "icon": "chat-circle-text",
+      "label": "Comments",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Mark up any board in Chrome during a review",
+    "Comments right on the card",
+    "Record the tab with your voice and camera, saved to your device"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file",
+    "Marks that follow the page as you scroll",
+    "Styled screenshots, on a background of your choice for status updates"
+  ],
+  "faqs": [
+    {
+      "q": "Does it work with my project tool?",
+      "a": "If it opens in Chrome, yes. Capann draws over the page, whichever tool it is."
+    },
+    {
+      "q": "Do my marks change the board?",
+      "a": "No. They sit over the page; nothing in your tool is edited."
+    }
+  ],
+  "related": [
+    "remote-work",
+    "business-communication",
+    "bug-reporting-and-qa"
+  ],
+  "ctaHeading": "Run your next review on the board itself",
+  "heroFigure": {
+    "wide": "scenes/project-management/hero-wide.svg",
+    "narrow": "scenes/project-management/hero-narrow.svg"
+  }
+}

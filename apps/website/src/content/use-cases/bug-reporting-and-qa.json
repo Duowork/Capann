@@ -1,0 +1,116 @@
+{
+  "slug": "bug-reporting-and-qa",
+  "order": 10,
+  "pageTitle": "Capann for bug reporting and qa",
+  "name": "Bug reporting and QA",
+  "h1": "Bug reports nobody has to decode",
+  "lead": "Box the bug, number the steps, and attach a screenshot or a short recording, straight from the page where it happened.",
+  "heroCaption": "A checkout page where the promo code doesn’t change the total. The tester numbers the steps, boxes the total and files an issue with the screenshot and a recording attached.",
+  "steps": [
+    {
+      "title": "Box what’s wrong",
+      "text": "Draw a box around the bug and add a comment that says what you expected to see.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Number the steps",
+      "text": "Put 1, 2 and 3 where you clicked, so whoever fixes it can follow you exactly.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Capture just that area",
+      "text": "Select the part of the page that matters, mark it up on a frozen copy, then copy it into the ticket or save it.",
+      "premium": false
+    },
+    {
+      "title": "Or record it happening",
+      "text": "Record the tab with Mark screen on, so the bug and your marks are in one short video.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Stop and save, while recording"
+      }
+    }
+  ],
+  "tools": [
+    {
+      "icon": "pencil-simple",
+      "label": "Boxes, arrows and text",
+      "premium": false
+    },
+    {
+      "icon": "chat-circle-text",
+      "label": "Comments",
+      "premium": false
+    },
+    {
+      "icon": "image-square",
+      "label": "Area screenshots",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Mark up the bug on the live page",
+    "Area screenshots with your marks, copied or saved",
+    "Record the tab and save it to your device"
+  ],
+  "premiumAdds": [
+    "Paste a link into the ticket instead of attaching a file",
+    "Styled screenshots for release notes",
+    "Marks that follow the page as you scroll"
+  ],
+  "faqs": [
+    {
+      "q": "Can I paste a screenshot straight into the ticket?",
+      "a": "Yes. Copy it after you mark it up, then paste it into your tracker."
+    },
+    {
+      "q": "Will my marks still be there if I reload?",
+      "a": "Yes. Your marks stay through tab switches and reloads until you clear them."
+    },
+    {
+      "q": "How do I clear the page when I’m done?",
+      "a": "Press Alt + Shift + C to clear the tab’s marks."
+    }
+  ],
+  "related": [
+    "design-review",
+    "client-feedback",
+    "project-management"
+  ],
+  "ctaHeading": "File your next bug in one go",
+  "heroFigure": {
+    "wide": "scenes/bug-reporting-and-qa/hero-wide.svg",
+    "narrow": "scenes/bug-reporting-and-qa/hero-narrow.svg"
+  }
+}

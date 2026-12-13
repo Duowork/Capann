@@ -1,35 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { ArrowRight, CaretLeft, CaretRight } from '@phosphor-icons/react'
 import IconButton from '../../components/ui/IconButton.jsx'
 import TextLink from '../../components/ui/TextLink.jsx'
-import { TRY_IT_PATH, USE_CASES, useCasePath } from '../../components/frame/links.js'
+import UseCaseCard from '../../components/UseCaseCard.jsx'
+import { TRY_IT_PATH } from '../../components/frame/links.js'
+import { USE_CASE_CARDS, USE_CASE_TOTAL } from '../../content/use-cases/pages.js'
 import { REDUCED_MOTION, clamp01, prefersReducedMotion } from './motion.js'
 
-/** Each use case's line on its card. Names, slugs and order come from links.js (the footer's list). */
-const LINES = {
-  'business-communication': 'Walk people through a report or a plan, and keep every eye on the number you’re talking about.',
-  'customer-support': 'Show a customer exactly where to click, or record the fix once and send it to everyone who asks.',
-  'design-review': 'Mark up the live build against the design: spacing, copy and states, right where they’re off.',
-  'product-onboarding': 'Guide new users through their first steps, with a spotlight on the one thing to do next.',
-  'remote-work': 'Swap a meeting for a two-minute recording, with your marks on the page and your face in the corner.',
-  'e-learning': 'Teach on the page itself. Point with the laser, highlight the key term, and record the lesson as you give it.',
-  'screen-recording': 'Record the tab with your camera, your voice and your marks in one video. It saves to your device.',
-  'project-management': 'Review the board with your team and leave each comment on the card it’s about.',
-  'sales-demos': 'Zoom in on the value during the call, then send the recording as a link afterwards.',
-  'bug-reporting-and-qa': 'Box the bug, number the steps, and attach a screenshot nobody has to decode.',
-  'client-feedback': 'Collect feedback on the live page, numbered and in place, instead of a PDF of screenshots.',
-  'presentations-and-webinars': 'Steer the room while you share: spotlight, laser, a timer, and a blank screen when you need it.',
-  'how-to-guides-and-docs': 'Make clean, numbered screenshots for your docs and help pages in a few clicks.',
-}
-
-const CARDS = USE_CASES.map(({ slug, label }, i) => ({
-  slug,
-  label,
-  number: String(i + 1).padStart(2, '0'),
-  line: LINES[slug],
-}))
-const TOTAL = String(CARDS.length).padStart(2, '0')
+/** The 13 cards, in order (content/use-cases/_cards.json). */
+const CARDS = USE_CASE_CARDS
+const TOTAL = USE_CASE_TOTAL
 
 const PIN_MIN_WIDTH = 1024
 const PIN_MIN_HEIGHT = 720
@@ -54,27 +34,6 @@ function snapPositions(track, cards) {
   return cards.map((card) => card.offsetLeft - padLeft)
 }
 
-function UseCaseCard({ card, drawn, scene, cardRef }) {
-  return (
-    <Link ref={cardRef} to={useCasePath(card.slug)} className={drawn ? 'uc-card is-drawn' : 'uc-card'}>
-      <div className="uc-scene" dangerouslySetInnerHTML={scene ? { __html: scene } : undefined} />
-      <div className="uc-body">
-        <div className="uc-head">
-          <span className="uc-num" aria-hidden="true">
-            {card.number}
-          </span>
-          <h3 className="uc-title">{card.label}</h3>
-        </div>
-        <p className="uc-text">{card.line}</p>
-        <span className="uc-go">
-          Explore
-          <ArrowRight aria-hidden="true" />
-        </span>
-      </div>
-    </Link>
-  )
-}
-
 /**
  * "What will you use it for?": thirteen use case cards in a row, each linking
  * to its page, then an end card.
@@ -94,7 +53,7 @@ export default function UseCaseRail() {
   const [layout, setLayout] = useState(pickLayout)
   const [index, setIndex] = useState(0)
   const [drawn, setDrawn] = useState(0)
-  // The cards' scenes (use-case-scenes.js), by slug, once loaded.
+  // The cards' scenes (content/use-cases/card-scenes.js), by slug, once loaded.
   const [scenes, setScenes] = useState(null)
   const sectionRef = useRef(null)
   const trackRef = useRef(null)
@@ -117,9 +76,9 @@ export default function UseCaseRail() {
       ([entry]) => {
         if (!entry.isIntersecting) return
         observer.disconnect()
-        import('./use-case-scenes.js')
-          .then(({ SCENES }) => {
-            if (live) setScenes(SCENES)
+        import('../../content/use-cases/card-scenes.js')
+          .then(({ CARD_SCENES }) => {
+            if (live) setScenes(CARD_SCENES)
           })
           // A chunk that can't load (a deploy replaced it) leaves the cards without pictures; they still work.
           .catch((error) => console.warn('Capann: use case scenes did not load', error))
@@ -340,11 +299,11 @@ export default function UseCaseRail() {
         </div>
         <div className="uc-bar">
           <p className="uc-count" aria-hidden="true">
-            {CARDS[index].number}
+            {CARDS[index].num}
             <span> / {TOTAL}</span>
           </p>
           <p className="uc-name" aria-hidden="true">
-            {CARDS[index].label}
+            {CARDS[index].title}
           </p>
           <div className="uc-meter" ref={meterRef} aria-hidden="true" />
           <div className="uc-arrows">
