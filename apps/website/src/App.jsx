@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
 import { UPGRADED_PATH, WEBSITE_PATHS } from '@capann/contract'
+import { BASENAME } from './basename.js'
 import SiteFrame from './components/frame/SiteFrame.jsx'
 import { USE_CASES, toUseCase } from './components/frame/links.js'
 import LandingPage from './pages/LandingPage.jsx'
@@ -16,13 +17,17 @@ import ViewMyLinksPage from './pages/ViewMyLinksPage.jsx'
 const FoundationsPage = import.meta.env.DEV ? lazy(() => import('./pages/FoundationsPage.jsx')) : null
 const ComponentsPage = import.meta.env.DEV ? lazy(() => import('./pages/ComponentsPage.jsx')) : null
 
-// The site is served from the configured Vite base (custom domain → "/").
-const basename = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
-
-function ScrollToTop() {
+/**
+ * A new page starts at the top. `keepFirst`: the first page was pre-rendered
+ * and could be scrolled before it hydrated, so it stays where the visitor is.
+ */
+function ScrollToTop({ keepFirst }) {
   const { pathname } = useLocation()
+  const keep = useRef(keepFirst ? pathname : null)
 
   useEffect(() => {
+    if (keep.current === pathname) return
+    keep.current = null
     // Leave in-page anchors (e.g. /#pricing) to the browser.
     if (!window.location.hash) window.scrollTo(0, 0)
   }, [pathname])
@@ -30,10 +35,23 @@ function ScrollToTop() {
   return null
 }
 
-export default function App() {
+/** `prerendered`: the page arrived as HTML (main.jsx hydrates it). */
+export default function App({ prerendered = false }) {
   return (
-    <BrowserRouter basename={basename}>
-      <ScrollToTop />
+    <BrowserRouter basename={BASENAME}>
+      <SiteRoutes prerendered={prerendered} />
+    </BrowserRouter>
+  )
+}
+
+/**
+ * Every page, inside a router: BrowserRouter here, StaticRouter when the use
+ * case pages are pre-rendered (entry-server.jsx).
+ */
+export function SiteRoutes({ prerendered = false }) {
+  return (
+    <>
+      <ScrollToTop keepFirst={prerendered} />
       <Routes>
         {/* Every page sits in the frame (nav, phone menu, footer). */}
         <Route element={<SiteFrame />}>
@@ -77,6 +95,6 @@ export default function App() {
           />
         )}
       </Routes>
-    </BrowserRouter>
+    </>
   )
 }
