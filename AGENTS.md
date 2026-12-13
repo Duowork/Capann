@@ -29,7 +29,7 @@ code that crosses between them lives in `packages/`.
 |---|---|---|
 | `apps/extension/` | `@capann/extension` | The Chrome extension (everything under [Architecture](#architecture)) |
 | `apps/api/` | `@capann/api` | The Premium Cloudflare Worker ([Premium Backend](#premium-backend)) |
-| `apps/website/` | `@capann/website` | The website at capann.duowork.tech: landing, the use case pages (pre-rendered at build), playground, privacy, and the Premium pages `/verify`, `/view-my-links`, `/upgraded` (its own `AGENTS.md`) |
+| `apps/website/` | `@capann/website` | The website at capann.duowork.tech: landing, the use case pages (pre-rendered at build), the samples page and the playground, privacy, and the Premium pages `/verify`, `/view-my-links`, `/upgraded` (its own `AGENTS.md`) |
 | `packages/contract/` | `@capann/contract` | What crosses a boundary: API request/response types, error codes, route paths, limits, website → extension messages and replies |
 | `packages/api-client/` | `@capann/api-client` | Client for the API's JSON routes, built on Fetchfully (`fetchfully` on npm), plus `ApiError`; used by the extension, usable by the website |
 | `packages/design/` | `@capann/design` | The design system. The website redesign's tokens (`tokens.json`, generated into `tokens.css` by `npm run design:tokens`), base styles (`base.css`) and components (`components.css`: the frame and the core components); and `capann.css`, the older tokens and components that pages not yet redesigned still use and the extension mirrors ([Design System](#design-system)) |
@@ -400,7 +400,7 @@ under [Repository Layout](#repository-layout).
 
 1. The user invokes Capann from the action or `Alt+Shift+S`. That invocation is what grants `tabCapture` for that tab.
 2. The service worker messages the tab's content script; the in-page **chooser** opens.
-3. `overlay.tsx` creates `#capann-host`, attaches a Shadow DOM, and mounts `OverlayApp` (host starts `visibility: hidden` until recording state is known, so persisted annotations never flash into a capture). It also creates `#capann-recording-host`, a separate always-visible host for the recording chip.
+3. `overlay.tsx` creates `#capann-host`, attaches a Shadow DOM, and mounts `OverlayApp` (host starts `visibility: hidden` until recording state is known, so persisted annotations never flash into a capture). It also creates `#capann-recording-host`, a separate always-visible host for the recording chip. The website's `/samples` page tells whether Capann is installed by looking for `#capann-host` (`apps/website/src/capann-detect.js`), so keep that id, or change both together.
 4. `OverlayApp` owns two sibling views inside `CapannShell`: **Annotate** and **Record**.
 5. Annotate uses two stacked canvases — bottom for committed objects, top for pointer input, previews, and selection handles.
 6. Record pre-warms the offscreen recorder; Start counts down on screen (3/5/10 s), then mints a `tabCapture` stream ID, hands it to the offscreen document, and that document composes/encodes. The recorder streams camera preview frames to the chip, which draws the bottom-right circular bubble as part of the captured tab.
