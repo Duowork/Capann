@@ -12,10 +12,13 @@ export function currentTheme() {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 }
 
+const listeners = new Set()
+
 function applyTheme(theme) {
   const next = theme === 'light' ? 'light' : 'dark'
   document.documentElement.dataset.theme = next
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[next])
+  listeners.forEach((listener) => listener())
   return next
 }
 
@@ -35,12 +38,19 @@ export function toggleTheme() {
   return setTheme(currentTheme() === 'dark' ? 'light' : 'dark')
 }
 
-/** Follows a theme picked in another tab. Returns the unsubscribe function. */
-export function onThemeChange(listener) {
+/**
+ * Calls `listener` whenever the theme changes: switched on this page, or
+ * picked in another tab (which this page then follows). For
+ * useSyncExternalStore; returns the unsubscribe function.
+ */
+export function subscribeTheme(listener) {
   const onStorage = (event) => {
-    if (event.key !== THEME_KEY) return
-    listener(applyTheme(event.newValue))
+    if (event.key === THEME_KEY) applyTheme(event.newValue)
   }
+  listeners.add(listener)
   window.addEventListener('storage', onStorage)
-  return () => window.removeEventListener('storage', onStorage)
+  return () => {
+    listeners.delete(listener)
+    window.removeEventListener('storage', onStorage)
+  }
 }

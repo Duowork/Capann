@@ -10,6 +10,8 @@
  *   - Phones: the nav's end group sits at the right edge (the reference's `.cp-nav__links + .cp-nav__end`
  *     kept it next to the logo), and small controls get a 44px hit area.
  *   - ShotPlaceholder (`lp-ph`) and the tall shot (`lp-shot--tall`) came with Phase 3's reference/landing-top.css.
+ *   - The theme switch's two icons (`cp-theme-sun`, `cp-theme-moon`) are shown by the page's theme, so
+ *     pre-rendered pages (Phase 5) show the right one before they hydrate.
  *   - CheckList, PlanCard and RangeSlider came with Phase 4's reference/landing-bottom.css. The slider's
  *     violet value is part of the component here (the reference set it in the pricing section). Plan cards
  *     replaced capann.css's `cp-plan`.
@@ -78,6 +80,8 @@
   .cp-iconbtn svg { font-size: 20px; }
   .cp-iconbtn:hover, .cp-iconbtn.is-hover { background: var(--fill-soft); color: var(--text-primary); }
   .cp-iconbtn:disabled, .cp-iconbtn.is-disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
+  /* The theme switch draws a sun and a moon; the page's theme shows one, before any script runs. */
+  html[data-theme="dark"] .cp-theme-moon, html[data-theme="light"] .cp-theme-sun { display: none; }
 
   /* ---------- Quiet control ---------- */
   .cp-quiet {
