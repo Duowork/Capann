@@ -179,7 +179,7 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 | Feature | Without Premium | Code |
 |---|---|---|
 | **7-day shareable links**: stopping a recording uploads it and copies its link | Saved to the computer | [Premium Share Links](#premium-share-links) |
-| **Session playback**: **Play** on a link opens it in a modal HTML5 player (no watch page) | — | side panel Links tab (`src/sidepanel/player-dialog.tsx`), website `/view-my-links` (`apps/website/src/premium/RecordingPlayer.jsx`) |
+| **Session playback**: **Play** on a link opens it in an HTML5 player: a modal in the side panel, its own page on the website (`/view-my-links?play=<id>`; no public watch page) | — | side panel Links tab (`src/sidepanel/player-dialog.tsx`), website `/view-my-links` (`apps/website/src/premium/RecordingPlayer.jsx`) |
 | **Scrolling marks**: annotations scroll with the page | Marks stay fixed on screen; after scrolling with marks, a one-time nudge in Mark screen (premium build only) | `page-space.ts`, the document space in `OverlayApp.tsx` |
 | **Screenshot styling**: background, padding, corners, shadow, border | Plain screenshot, no frame | `screenshot-style.ts`, `style-panel.tsx` |
 | **Browser AI** (future): page description, annotated page description, playback transcripts, playback summary with a call to action | — | not built |
@@ -705,7 +705,7 @@ Manual checks worth running for any non-trivial change:
 - Zoom lens (1.5×/2×/3×, S/M/L) that follows the cursor and stays click-through
 - Screenshot: drag-to-select, annotate on a frozen image, frame style in the side panel (Premium), Copy/Save
 - Premium gates on annotation: scrolling marks (screen space without Premium) and screenshot styling
-- Session playback: a modal HTML5 player on the side panel's Links tab and the website's `/view-my-links`
+- Session playback: an HTML5 player, a modal on the side panel's Links tab and a page of its own on the website's `/view-my-links`
 
 ## Premium Backend
 
@@ -771,8 +771,9 @@ The extension half of Premium (premium build only; everything is behind `PREMIUM
 - **Clipboard.** The page copies the link with `navigator.clipboard` as soon as
   it exists. That needs the tab focused; otherwise the card shows a Copy button.
   There is no `clipboardWrite` permission on purpose (it adds an install warning).
-- **Playback.** **Play** on a link (Links tab, website `/view-my-links`) opens
-  it in a modal `<video>`; the link itself streams with byte ranges. See
+- **Playback.** **Play** on a link opens it in a `<video>`: a modal in the
+  Links tab, and on the website a player page at `/view-my-links?play=<id>`
+  (behind the same links token). The link itself streams with byte ranges. See
   [Premium Features](#premium-features) for the WebM duration fix.
 - **Side panel.** The Links tab of the shared side panel. `premium-open-links`
   calls `openSidePanel(sender, "links")` (background/side-panel.ts), which runs
