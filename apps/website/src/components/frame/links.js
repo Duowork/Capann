@@ -35,10 +35,10 @@ export const NAV_LINKS = [
 /** The "Capann for …" pages, in order (content/use-cases/_cards.json, which the rail shows too). */
 export const USE_CASES = USE_CASE_CARDS.map(({ slug, title }) => ({ slug, label: title }))
 
-export const useCasePath = (slug) => `/use-cases/${slug}`
+export const toUseCase = (slug) => `/use-cases/${slug}`
 
-/** Whether a frame link points at the page being shown (only routes can: sections never are current). */
-export const isCurrentLink = (link, pathname) => Boolean(link.to) && link.to === pathname
+/** Whether a frame link points at the page being shown (only routes can: sections never are current). A trailing slash doesn't count. */
+export const isCurrentLink = (link, pathname) => Boolean(link.to) && link.to === pathname.replace(/(.)\/+$/, '$1')
 
 export const FOOTER_COLUMNS = [
   {
@@ -54,7 +54,7 @@ export const FOOTER_COLUMNS = [
   {
     title: 'Use cases',
     wide: true,
-    links: USE_CASES.map(({ slug, label }) => ({ label, to: useCasePath(slug) })),
+    links: USE_CASES.map(({ slug, label }) => ({ label, to: toUseCase(slug) })),
   },
   {
     title: 'Help',

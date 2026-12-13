@@ -3,7 +3,7 @@ import { Briefcase, Buildings, ChalkboardTeacher, Headset, Kanban, Rocket } from
 import Tabs, { TabPanel } from '../../components/ui/Tabs.jsx'
 import TextLink from '../../components/ui/TextLink.jsx'
 import { ProductShot, ShotPlaceholder } from '../../components/ui/Content.jsx'
-import { useCasePath } from '../../components/frame/links.js'
+import { toUseCase } from '../../components/frame/links.js'
 import { prefersReducedMotion } from './motion.js'
 
 // One tab per audience, each linking to its closest use case page. `shot` is
@@ -134,7 +134,7 @@ export default function AudiencePanel() {
               {audience.label}
             </p>
             <p className="lp-aud__text">{audience.line}</p>
-            <TextLink to={useCasePath(audience.useCase)}>{audience.link}</TextLink>
+            <TextLink to={toUseCase(audience.useCase)}>{audience.link}</TextLink>
           </div>
         </TabPanel>
       </div>

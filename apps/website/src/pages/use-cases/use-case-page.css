@@ -1,0 +1,116 @@
+/* Capann use case pages (/use-cases/<slug>): UseCaseHero, StepShowcase, ToolChips, PlanFit, RelatedUseCases
+ * and UseCaseCta. Ported from Phase 5's reference/use-case-page.css, same class names, values and
+ * breakpoint, inside the components layer. Needs tokens.css and components.css, and the landing's
+ * UseCaseCard and `.lp-faq` (landing-bottom.css) and `.lp-tier` (landing.css). Changes from the
+ * reference, all deliberate:
+ *   - Headings use the `.type-*` styles (`type-page-title` for the h1, `type-section-heading` for the
+ *     h2s) instead of `cp-title` / `cp-section-h`, as on the home page.
+ *   - Icons are Phosphor React SVGs sized by font-size, so `i` selectors read `svg`.
+ *   - The reference left its phone media query open, which put the no-JS rules inside it; they apply at
+ *     every width here.
+ *   - Reduced motion is a media query (finished marks, before any script runs) instead of a
+ *     `ucp--still` class. Without JS, `html` has no `js` class (index.html adds it) and marks show finished.
+ *   - Left out: the footer's phone columns (components.css already has them) and the unused `.ucp-foot`.
+ *   - Added: `.ucp-wait` (the page's height while a page opened from another one loads its content) and
+ *     `.ucp-retry` (the link when it couldn't).
+ * `is-hover` / `is-focus` show those states in the dev-only component sheet. */
+
+@layer components {
+  /* Scenes: marks draw once in view (DrawnScene adds is-drawn). */
+  .ucp-draw .uc-mk { transition-duration: 700ms; }
+  .ucp-draw.is-drawn .uc-mk { stroke-dashoffset: 0; }
+  .ucp-draw.is-drawn .uc-fade { opacity: 1; transform: none; }
+  html:not(.js) .ucp-draw .uc-mk { stroke-dashoffset: 0; }
+  html:not(.js) .ucp-draw .uc-fade { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .ucp-draw .uc-mk { stroke-dashoffset: 0; transition: none; }
+    .ucp-draw .uc-fade { opacity: 1; transform: none; transition: none; }
+  }
+
+  /* UseCaseHero */
+  .ucp-hero { padding-top: calc(var(--nav-inset) + var(--nav-height) + clamp(40px, 6vw, 88px)); }
+  .ucp-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 32px; padding: 0; list-style: none; font: 400 14px/1.4 var(--font-sans); color: var(--text-muted); }
+  .ucp-crumb a { color: var(--text-muted); text-decoration: none; border-radius: 4px; }
+  .ucp-crumb a:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+  .ucp-crumb a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  .ucp-crumb li + li::before { content: "/"; margin-right: 10px; color: var(--text-muted); }
+  .ucp-crumb [aria-current] { color: var(--text-primary); }
+  .ucp-head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px 64px; align-items: end; }
+  .ucp-num { display: block; margin-bottom: 20px; font: 800 20px/1 var(--font-display); letter-spacing: 0.04em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .ucp-h1 { max-width: 13ch; text-wrap: balance; }
+  .ucp-lead { margin: 0; font: 300 20px/1.55 var(--font-sans); color: var(--text-body); max-width: 40ch; }
+  .ucp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-top: 28px; }
+  .ucp-show { position: relative; margin: clamp(48px, 6vw, 80px) 0 0; }
+  .ucp-show__frame { position: relative; border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); }
+  .ucp-show__frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hairline); pointer-events: none; }
+  .ucp-show__frame svg { display: block; width: 100%; height: auto; }
+  .ucp-show__narrow { display: none; }
+  .ucp-show__narrow svg { aspect-ratio: 560 / 340; }
+  .ucp-show figcaption { margin-top: 16px; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); max-width: 72ch; }
+
+  /* Section heading row (RelatedUseCases) and the line under a heading */
+  .ucp-sh { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px 32px; }
+  .ucp-sub { margin: 16px 0 0; font: 300 18px/1.55 var(--font-sans); color: var(--text-body); max-width: 52ch; }
+
+  /* StepShowcase */
+  .ucp-steps { display: grid; gap: clamp(64px, 8vw, 120px); margin: 56px 0 0; padding: 0; list-style: none; }
+  .ucp-step { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px clamp(32px, 5vw, 80px); align-items: center; }
+  .ucp-step:nth-child(even) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .ucp-step:nth-child(even) .ucp-step__text { order: 2; }
+  .ucp-step__top { display: flex; align-items: center; gap: 16px; }
+  .ucp-step__num { font: 800 64px/0.8 var(--font-display); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .ucp-step__top .lp-tier { margin-left: 0; }
+  .ucp-step__title { margin: 20px 0 0; font: 500 32px/1.15 var(--font-sans); letter-spacing: -0.015em; color: var(--text-primary); text-wrap: balance; }
+  .ucp-step__p { margin: 14px 0 0; font: 300 17px/1.6 var(--font-sans); color: var(--text-body); max-width: 42ch; }
+  .ucp-step__keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 22px; font: 400 14px/1.4 var(--font-sans); color: var(--text-muted); }
+  .ucp-step__scene { position: relative; aspect-ratio: 560 / 340; border-radius: var(--radius-lg); overflow: hidden; background: var(--fill-soft); }
+  .ucp-step__scene::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hairline); pointer-events: none; }
+  .ucp-step__scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+
+  /* ToolChips */
+  .ucp-tools { display: flex; flex-wrap: wrap; gap: 12px; margin: 40px 0 0; padding: 0; list-style: none; }
+  .ucp-tool { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px 0 16px; border-radius: var(--radius-full); background: var(--surface); color: var(--text-primary); font: 500 15px/1 var(--font-sans); text-decoration: none; transition: background-color var(--duration-base) var(--ease-out); }
+  .ucp-tool svg { font-size: 20px; }
+  .ucp-tool:hover, .ucp-tool.is-hover { background: var(--surface-raised); }
+  .ucp-tool:focus-visible, .ucp-tool.is-focus { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  .ucp-tool__tag { margin-left: 2px; font: 400 13px/1 var(--font-sans); color: var(--text-muted); }
+
+  /* PlanFit */
+  .ucp-fit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 48px; }
+  .ucp-fit__col { display: flex; flex-direction: column; gap: 24px; padding: 40px; border-radius: var(--radius-lg); background: var(--surface); }
+  .ucp-fit__col--premium { background: var(--surface-raised); }
+  .ucp-fit__h { margin: 0; display: flex; align-items: center; gap: 12px; font: 500 24px/1.2 var(--font-sans); color: var(--text-primary); }
+  .ucp-fit__h .lp-tier { margin-left: 0; }
+  .ucp-fit__list { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+  .ucp-fit__list li { display: flex; gap: 12px; font: 300 16px/1.5 var(--font-sans); color: var(--text-body); }
+  .ucp-fit__list svg { flex: none; margin-top: 2px; font-size: 20px; color: var(--text-primary); }
+  .ucp-fit__foot { margin-top: auto; padding-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+
+  /* RelatedUseCases */
+  .ucp-rel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 48px; }
+  .ucp-rel .uc-card { width: auto; height: auto; }
+  .ucp-rel .uc-scene { flex: none; aspect-ratio: 560 / 340; }
+  .ucp-rel .uc-text { font-size: 15px; }
+
+  /* UseCaseCta */
+  .ucp-cta { display: grid; justify-items: center; gap: 20px; margin-top: clamp(96px, 12vw, 176px); padding: clamp(56px, 7vw, 104px) clamp(24px, 5vw, 80px); border-radius: var(--radius-xl); background: var(--surface); text-align: center; }
+  .ucp-cta h2 { max-width: 18ch; text-wrap: balance; }
+  .ucp-cta .ucp-actions { justify-content: center; margin-top: 12px; }
+
+  /* Loading and failure (UseCasePage) */
+  .ucp-wait { min-height: 100vh; }
+  .ucp-retry { display: inline-block; margin-top: 16px; }
+
+  @media (max-width: 899px) {
+    .ucp-head, .ucp-step, .ucp-fit { grid-template-columns: minmax(0, 1fr); }
+    .ucp-step:nth-child(even) { grid-template-columns: minmax(0, 1fr); }
+    .ucp-step:nth-child(even) .ucp-step__text { order: 0; }
+    .ucp-show__wide { display: none; }
+    .ucp-show__narrow { display: block; }
+    .ucp-step__num { font-size: 48px; }
+    .ucp-step__title { font-size: 26px; margin-top: 16px; }
+    .ucp-rel { grid-template-columns: minmax(0, 1fr); }
+    .ucp-fit__col { padding: 28px 24px; }
+    .ucp-show__frame, .ucp-step__scene { border-radius: var(--radius-md); }
+  }
+}

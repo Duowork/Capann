@@ -2,9 +2,11 @@ import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
 import { UPGRADED_PATH, WEBSITE_PATHS } from '@capann/contract'
 import SiteFrame from './components/frame/SiteFrame.jsx'
+import { USE_CASES, toUseCase } from './components/frame/links.js'
 import LandingPage from './pages/LandingPage.jsx'
 import PlaygroundPage from './pages/PlaygroundPage.jsx'
 import PrivacyPage from './pages/PrivacyPage.jsx'
+import UseCasePage from './pages/UseCasePage.jsx'
 import UpgradedPage from './pages/UpgradedPage.jsx'
 import VerifyPage from './pages/VerifyPage.jsx'
 import ViewMyLinksPage from './pages/ViewMyLinksPage.jsx'
@@ -38,6 +40,10 @@ export default function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/playground" element={<PlaygroundPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
+          {/* One page per use case in content/use-cases/; an unknown slug falls through to "*". */}
+          {USE_CASES.map(({ slug }) => (
+            <Route key={slug} path={toUseCase(slug)} element={<UseCasePage key={slug} slug={slug} />} />
+          ))}
           <Route path="*" element={<LandingPage />} />
         </Route>
 

@@ -34,13 +34,25 @@ function preloadFonts(names) {
   }
 }
 
+/**
+ * One chunk per use case page (`use-case-<slug>`): its JSON and its hero and
+ * step scenes (src/content/use-cases/). The pages load them lazily, so
+ * without this each file would be a chunk of its own.
+ */
+function useCaseChunk(id) {
+  const match = /\/content\/use-cases\/(?:([a-z-]+)\.json|scenes\/([a-z-]+)\/(?:hero|step)-[a-z0-9-]+\.svg)/.exec(id)
+  return match ? `use-case-${match[1] ?? match[2]}` : null
+}
+
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
   base: '/',
   plugins: [react(), tailwindcss(), preloadFonts(PRELOADED_FONTS)],
+  // The SSR build (src/entry-server.jsx, for scripts/prerender.mjs) is one file Node runs once.
+  build: isSsrBuild ? {} : { rolldownOptions: { output: { codeSplitting: { groups: [{ name: useCaseChunk }] } } } },
   // The footer's copyright year: the year the site was built.
   define: { 'import.meta.env.BUILD_YEAR': JSON.stringify(String(new Date().getFullYear())) },
   // The local Worker's CORS and the extension's externally_connectable origin
   // check both expect http://localhost:5173, so fail rather than drift to 5174.
   server: { port: 5173, strictPort: true },
-})
+}))

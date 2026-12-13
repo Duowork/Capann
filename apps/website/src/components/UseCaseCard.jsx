@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { ArrowRight } from '@phosphor-icons/react'
-import { useCasePath } from './frame/links.js'
+import { toUseCase } from './frame/links.js'
 
 /**
  * One use case card (`uc-card`, styled in pages/landing/landing-bottom.css):
@@ -14,7 +14,7 @@ import { useCasePath } from './frame/links.js'
  */
 export default function UseCaseCard({ card, scene, drawn = false, cardRef }) {
   return (
-    <Link ref={cardRef} to={useCasePath(card.slug)} className={drawn ? 'uc-card is-drawn' : 'uc-card'}>
+    <Link ref={cardRef} to={toUseCase(card.slug)} className={drawn ? 'uc-card is-drawn' : 'uc-card'}>
       <div className="uc-scene" dangerouslySetInnerHTML={scene ? { __html: scene } : undefined} />
       <div className="uc-body">
         <div className="uc-head">
