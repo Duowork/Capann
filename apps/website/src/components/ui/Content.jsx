@@ -36,24 +36,6 @@ export function ProductShot({ className = '', children, ...props }) {
   )
 }
 
-/**
- * A labelled stand-in for a screenshot that hasn't been taken yet (`lp-ph`),
- * inside a ProductShot. `size` is the label line ("Founders shot · 1600 × 885"),
- * `description` the shot's description from the brief, word for word. Replace
- * the whole placeholder with the real <img> once the shot exists.
- */
-export function ShotPlaceholder({ size, description, children }) {
-  return (
-    <div className="lp-ph">
-      {children}
-      <div className="lp-ph__text">
-        <span className="lp-ph__size">{size}</span>
-        <p className="lp-ph__desc">{description}</p>
-      </div>
-    </div>
-  )
-}
-
 /** A plain list on hairlines (`cp-hlist`). Rows are <HairlineRow>s. */
 export function HairlineList({ className = '', children }) {
   return <ul className={`cp-hlist ${className}`.trim()}>{children}</ul>

@@ -12,7 +12,7 @@
  *     plain column (the reference kept the panels sticky; the brief says no stacking).
  *   - A scene's SVG is injected into `.lp-fx__art` (`display: contents`), so `.lp-fx .fx` still fills the frame.
  *   - The Sharing panel's line (`lp-panel__one`) gets the pairs' gap under the title (the reference had none).
- *   - ShotPlaceholder (`lp-ph`) and the tall shot (`lp-shot--tall`) are in components.css, with ProductShot.
+ *   - The tall shot (`lp-shot--tall`) is in components.css, with ProductShot.
  *
  * The scenes' colours are the drawn pages' own, fixed in both themes; everything around them uses tokens. */
 
@@ -100,7 +100,6 @@
   .lp-panel { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; padding: 40px; border-radius: var(--radius-lg); background: var(--surface); transform-origin: 50% 0; --p: 0; }
   .lp-panel::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--page); opacity: calc(var(--p) * 0.4); pointer-events: none; }
   .lp-panel--premium { background: var(--surface-raised); }
-  .lp-panel .lp-ph { background: var(--page); }
   .lp-panel__top { display: flex; align-items: center; gap: 14px; }
   .lp-panel__num { font: 500 24px/1.25 var(--font-sans); color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 1.2em; }
   .lp-panel__title { margin: 0; font: 500 24px/1.25 var(--font-sans); letter-spacing: -0.015em; color: var(--text-primary); }
