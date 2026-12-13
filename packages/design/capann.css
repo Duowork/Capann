@@ -12,8 +12,9 @@
  * Who uses it
  * - The website imports it (apps/website/src/index.css). Its Tailwind theme
  *   points at these variables, and the pages not yet redesigned use the
- *   component classes below (buttons, keycaps, glass). Links, notices, and the
- *   dialog moved to the redesign's components.css, which uses the same names.
+ *   component classes below (buttons, keycaps, glass). Links, notices, the
+ *   dialog, and plan cards moved to the redesign's components.css, which uses
+ *   the same names.
  * - The extension draws its UI with inline styles inside a Shadow DOM and
  *   doesn't load this file yet. Its literals mirror section 1 and the toolbar
  *   components (section 3b); change both together. The tokens are also
@@ -354,19 +355,6 @@
   }
   .cp-list > li {
     border-bottom: 1px solid var(--line);
-  }
-
-  /* Plans: the site's one set of cards. Fill only. The featured plan sits on
-     the elevated surface and carries the one violet plan button. */
-  .cp-plan {
-    display: flex;
-    flex-direction: column;
-    padding: clamp(28px, 2.8vw, 40px);
-    border-radius: var(--radius-card);
-    background: var(--surface-base);
-  }
-  .cp-plan--featured {
-    background: var(--surface-elevated);
   }
 
   /* Keycaps: a raised key, labelled for the visitor's computer (⌥ Option and

@@ -510,7 +510,7 @@ Capann uses a dark, translucent, frosted-glass design system optimized for scree
 the tokens for both themes (dark default, light), the foundation (type,
 layout, radius, elevation, glass, motion, toolbar geometry), and the
 components (website: `cp-button`, `cp-icon-button`, `cp-glass`, `cp-title`,
-`cp-lead`, `cp-list`, `cp-plan`, `cp-keycap`; toolbar: `cp-panel`, `cp-tool`, `cp-swatch`, `cp-slider`,
+`cp-lead`, `cp-list`, `cp-keycap`; toolbar: `cp-panel`, `cp-tool`, `cp-swatch`, `cp-slider`,
 `cp-chip`, `cp-action`, `cp-float-chip`). It replaced `design-tokens.md`.
 The website imports it; the extension's inline styles mirror it (its Shadow
 DOM doesn't load the file yet), so change both together. Don't add colours,
@@ -520,7 +520,7 @@ radii, or fonts outside it without flagging them there.
 own tokens: `packages/design/tokens.json`, generated into `tokens.css`, with
 `base.css` for the page basics and the logo, and `components.css` for the frame
 (nav, phone menu, footer) and the core components (it took over `cp-link`,
-`cp-notice` and `cp-dialog` from `capann.css`). Edit `tokens.json` only, then run
+`cp-notice`, `cp-dialog` and `cp-plan` from `capann.css`). Edit `tokens.json` only, then run
 `npm run design:tokens`. The website loads them after `capann.css`, so pages move
 over one by one; the extension's toolbar values in `capann.css` are not part of
 the redesign. Details are in `apps/website/AGENTS.md`.
