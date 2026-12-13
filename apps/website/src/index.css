@@ -36,8 +36,8 @@
  *   fixed:  ink, paper (light text on ink), brand-paper, browser,
  *           draw / draw-hover (the violet buttons), rec (mint), save-ink
  * Fonts (`font-sans`) and motion (`ease-morph`, `duration-morph`) read the
- * design file's variables of the same name. Playground sample pages keep
- * their own palettes (`src/playground/playground.css`).
+ * design file's variables of the same name. The /samples page's made-up apps
+ * keep their own palettes (`src/pages/samples/apps/sample-apps.css`).
  */
 
 @theme {

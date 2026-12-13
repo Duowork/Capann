@@ -1,6 +1,6 @@
 // Every link in the frame (nav, phone menu, footer), in one place.
 // `section` links are home page sections (/#id); `to` links are routes.
-// Routes that don't exist yet (/samples) arrive in later phases.
+// The playground (/playground) sits outside the frame and is linked from the footer and /samples.
 import USE_CASE_CARDS from '../../content/use-cases/_cards.json'
 import { INSTALL_URL } from '../../premium/config.js'
 

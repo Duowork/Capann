@@ -54,11 +54,10 @@ export function SiteRoutes({ prerendered = false }) {
     <>
       <ScrollToTop keepFirst={prerendered} />
       <Routes>
-        {/* Every page sits in the frame (nav, phone menu, footer). */}
+        {/* Every page sits in the frame (nav, phone menu, footer), except the playground. */}
         <Route element={<SiteFrame />}>
           <Route path="/" element={<LandingPage />} />
           <Route path="/samples" element={<SamplesPage />} />
-          <Route path="/playground" element={<PlaygroundPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           {/* One page per use case in content/use-cases/; an unknown slug falls through to "*". */}
           {USE_CASES.map(({ slug }) => (
@@ -75,6 +74,9 @@ export function SiteRoutes({ prerendered = false }) {
           <Route path={WEBSITE_PATHS.links} element={<ViewMyLinksPage />} />
           <Route path={UPGRADED_PATH} element={<UpgradedPage />} />
         </Route>
+
+        {/* A blank page to draw on: the whole window, no nav or footer. */}
+        <Route path="/playground" element={<PlaygroundPage />} />
 
         {FoundationsPage && (
           <Route
