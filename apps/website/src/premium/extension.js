@@ -13,6 +13,7 @@ import { EXTENSION_IDS } from './config.js'
 /** @typedef {import('@capann/contract').PingReply} PingReply */
 /** @typedef {import('@capann/contract').SessionReply} SessionReply */
 /** @typedef {import('@capann/contract').RefreshReply} RefreshReply */
+/** @typedef {import('@capann/contract').CheckoutReply} CheckoutReply */
 
 const PING_TIMEOUT_MS = 4000
 
@@ -131,4 +132,16 @@ export function handOffSession(id, token, timeoutMs) {
  */
 export function refreshExtension(id, timeoutMs) {
   return sendToExtension(id, { kind: 'capann-refresh' }, timeoutMs)
+}
+
+/**
+ * Asks the extension for a monthly checkout for the address it is signed in
+ * with (the pricing section's "Get Premium").
+ *
+ * @param {string} id
+ * @param {number} timeoutMs
+ * @returns {Promise<CheckoutReply>}
+ */
+export function checkoutFromExtension(id, timeoutMs) {
+  return sendToExtension(id, { kind: 'capann-checkout' }, timeoutMs)
 }

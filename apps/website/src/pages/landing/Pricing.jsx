@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ApiError, startDayCheckout } from '@capann/api-client'
 import { PAY_PER_DAY } from '@capann/contract'
 import Button from '../../components/ui/Button.jsx'
@@ -6,15 +6,14 @@ import RangeSlider from '../../components/ui/RangeSlider.jsx'
 import { CheckList, PlanCard } from '../../components/ui/Plan.jsx'
 import { getCapannLink } from '../../components/frame/links.js'
 import { API_URL, PAY_PER_DAY_OPEN } from '../../premium/config.js'
+import MonthlyCheckout from './MonthlyCheckout.jsx'
 import { formatUsd, MONTHLY_LABEL, MONTHLY_PRICE } from './prices.js'
+import { CHECKOUT_FAILED, useCheckout } from './use-checkout.js'
 
 // Pay-per-day is priced above the monthly rate (about $0.33 a day) so the
 // subscription stays the discount. It is sold on the website only.
 const { usd: DAY_PRICE, minDays: MIN_DAYS, maxDays: MAX_DAYS } = PAY_PER_DAY
 const DEFAULT_DAYS = 7
-/** The monthly checkout (Phase 7 builds the page). Monthly needs a sign-in, which only the extension has. */
-const MONTHLY_CHECKOUT_PATH = '/premium'
-const CHECKOUT_FAILED = 'Checkout didn’t open. Try again in a moment.'
 
 const FREE_FEATURES = [
   'Draw, highlight, write, and comment on any page',
@@ -45,45 +44,6 @@ const PREMIUM_FEATURES = [
 const dayWords = (days) => `${days} days`
 
 /**
- * Opens Bachs' checkout for a number of days, in this tab. `open` resolves
- * once the browser is on its way there (the button stays busy) and rejects
- * when checkout didn't open. Going back to this page resets it.
- */
-function useDayCheckout() {
-  const requestRef = useRef(null)
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    // Going back from checkout can restore this page exactly as it was left.
-    function onPageShow(event) {
-      if (event.persisted) setBusy(false)
-    }
-    window.addEventListener('pageshow', onPageShow)
-    return () => {
-      window.removeEventListener('pageshow', onPageShow)
-      requestRef.current?.abort()
-    }
-  }, [])
-
-  async function openCheckout({ days }) {
-    const controller = new AbortController()
-    requestRef.current = controller
-    setBusy(true)
-    try {
-      const { url } = await startDayCheckout(API_URL, days, { signal: controller.signal })
-      window.location.assign(url)
-    } catch (error) {
-      // Aborted: this page is going away, so there is nothing to show.
-      if (controller.signal.aborted) return
-      setBusy(false)
-      throw error
-    }
-  }
-
-  return { busy, openCheckout }
-}
-
-/**
  * Pay-per-day: Premium for MIN_DAYS–MAX_DAYS days at DAY_PRICE a day. The
  * price, the slider's words and the button follow the days. The note under
  * the button: when Premium ends, or (once the days cost more than a month)
@@ -94,7 +54,7 @@ function useDayCheckout() {
 function PayPerDayPlan() {
   const [days, setDays] = useState(DEFAULT_DAYS)
   const [error, setError] = useState('')
-  const { busy, openCheckout } = useDayCheckout()
+  const { busy, open } = useCheckout()
   const total = days * DAY_PRICE
   const price = formatUsd(total)
   const full = days === MAX_DAYS
@@ -105,7 +65,7 @@ function PayPerDayPlan() {
   async function pay() {
     setError('')
     try {
-      await openCheckout({ plan: 'per-day', days })
+      await open(async (signal) => (await startDayCheckout(API_URL, days, { signal })).url)
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : CHECKOUT_FAILED)
     }
@@ -121,9 +81,7 @@ function PayPerDayPlan() {
             </b>
             Premium monthly is {MONTHLY_LABEL}, {formatUsd(monthlySaves, { cents: false })} less for the same month. Subscribe instead?
           </p>
-          <Button to={MONTHLY_CHECKOUT_PATH} block>
-            Subscribe for {MONTHLY_LABEL} a month
-          </Button>
+          <MonthlyCheckout>Subscribe for {MONTHLY_LABEL} a month</MonthlyCheckout>
         </div>
       )}
       {PAY_PER_DAY_OPEN ? (
@@ -199,9 +157,7 @@ export default function Pricing() {
             featured
             foot={
               <>
-                <Button to={MONTHLY_CHECKOUT_PATH} block>
-                  Get Premium
-                </Button>
+                <MonthlyCheckout>Get Premium</MonthlyCheckout>
                 <p className="cp-plan__note">Billed monthly.</p>
               </>
             }

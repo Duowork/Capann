@@ -16,6 +16,9 @@
  *     scroll container can lose its scroll-margin (apps/website/AGENTS.md).
  *   - Free mode's counter follows the card at the row's start, and the last card at the row's end, so it
  *     stays in step with previous/next on wide windows too (UseCaseRail.jsx).
+ *   - Not in the reference: the monthly checkout's email field (`lp-email`, MonthlyCheckout.jsx), shown when
+ *     Capann isn't signed in in the browser. Built from the tokens, with the height and pill shape of the
+ *     button under it; its outline is `text-muted`, so the field stands out from the card at 3:1.
  *
  * The use case scenes' colours are the drawn pages' own, fixed in both themes; everything around them uses
  * tokens. */
@@ -156,6 +159,12 @@
   .lp-month-switch { display: grid; gap: 12px; }
   .lp-month { margin: 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); }
   .lp-month b { display: block; margin-bottom: 4px; font: 500 15px/1.5 var(--font-sans); color: var(--text-primary); }
+  .lp-email { display: grid; gap: 12px; }
+  .lp-email__field { display: grid; gap: 8px; }
+  .lp-email__label { font: 500 14px/1.4 var(--font-sans); color: var(--text-primary); }
+  .lp-email__input { box-sizing: border-box; width: 100%; height: 48px; padding: 0 20px; border: 1px solid var(--text-muted); border-radius: var(--radius-full); background: transparent; color: var(--text-primary); font: 400 15px/1 var(--font-sans); }
+  .lp-email__input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  .lp-email__input[aria-invalid="true"] { border-color: var(--text-red); }
 
   /* ===== FaqLayout ===== */
   .lp-faq { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 48px; align-items: start; }
