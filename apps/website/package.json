@@ -9,8 +9,7 @@
     "postbuild": "node scripts/copy-404.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
-    "typecheck": "tsc -p tsconfig.json",
-    "capture:product": "node scripts/capture-product.mjs"
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@capann/api-client": "*",

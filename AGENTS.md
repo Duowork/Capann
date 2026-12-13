@@ -62,8 +62,7 @@ code that crosses between them lives in `packages/`.
 - **Root scripts:** `npm run typecheck` (every workspace); `build`, `build:free`,
   `build:premium`, `build:dev`, `build:backend`, `watch*` (extension); `test:wiring`,
   `test:premium`; `api:dev`, `api:test`, `api:deploy`; `website:dev`,
-  `website:build`, `website:preview`, `website:lint`, `website:capture` (the
-  website's product shots, from the real extension); `design:tokens` (regenerate
+  `website:build`, `website:preview`, `website:lint`; `design:tokens` (regenerate
   `packages/design/tokens.css` from `tokens.json`).
 - **Deploys:** the API with `npm run api:deploy` (Wrangler), to
   `https://capann-api.usecapann.workers.dev` (no custom domain yet; the address
