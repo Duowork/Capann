@@ -105,6 +105,17 @@ and returns its URL. Requiring a session means the paid address is one the user
 has proven they own — the same address the webhook will mark paid. An address
 that already has Premium gets `ALREADY_PAID` instead, so nobody pays twice.
 
+The website sells the same subscription. It has no sign-in, and Bachs won't open
+a subscription checkout without the buyer's email, so it asks the extension first
+(`capann-checkout`): a signed-in Premium build calls `POST /api/checkout` with its
+session and hands back the URL (or says `signed-out` or `already-paid`). Otherwise
+the visitor types an email and the website calls `POST /api/checkout/monthly`,
+which needs no session, like Pay-per-day. That address isn't proven, so the route
+gives the same answer whether or not it already has Premium (no `ALREADY_PAID`):
+nobody can use it to find out who subscribes. The cost is that someone who already
+pays could subscribe twice from there; signed in to Capann, they can't. Both
+website routes share one limit per visitor.
+
 Bachs then calls `POST /api/webhooks/bachs`. The Worker verifies the HMAC
 signature over the timestamp and the **raw** body (parsing first would change the
 bytes), refuses anything signed more than five minutes ago, and updates
