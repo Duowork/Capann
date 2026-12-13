@@ -75,10 +75,8 @@ tailored to your needs").
 
 ## Real product imagery
 
-Capture the real extension in a real browser rather than drawing it in CSS. For the website
-this is automated: `npm run website:capture` (`apps/website/scripts/capture-product.mjs`)
-builds every shot from the premium build on the website's `/playground`; add new shots there.
-By hand: build the premium edition, load it unpacked in Playwright (`launchPersistentContext`
+Capture the real extension in a real browser rather than drawing it in CSS: build the premium
+edition, load it unpacked in Playwright (`launchPersistentContext`
 with `--load-extension`), open the website's `/playground`, and drive Capann there. In headless
 Chrome, `captureVisibleTab` reads the real window, so use `viewport: null` with
 `--window-size` and `--force-device-scale-factor=2` instead of an emulated viewport, or the
