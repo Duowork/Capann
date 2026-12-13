@@ -6,16 +6,11 @@ import Button from '../ui/Button.jsx'
 import TextLink from '../ui/TextLink.jsx'
 import { CornerFrame } from '../ui/Motif.jsx'
 import FrameLink from './FrameLink.jsx'
-import { GET_CAPANN_SECTION, NAV_LINKS, isCurrentLink } from './links.js'
+import { NAV_LINKS, getCapannLink, isCurrentLink } from './links.js'
 
 const GLASS_AFTER = 12 // px scrolled before the nav turns to glass
 const MENU_ID = 'cp-menu'
 const PHONE_MENU_UNTIL = '(min-width: 900px)'
-
-/** "Get Capann free": the pricing section, in-page on the home page. */
-function getCapannProps(pathname) {
-  return pathname === '/' ? { href: `#${GET_CAPANN_SECTION}` } : { to: `/#${GET_CAPANN_SECTION}` }
-}
 
 /**
  * The floating nav at the top of every page (`cp-navwrap` + `cp-nav`, named
@@ -117,7 +112,7 @@ export default function SiteNav({ minimal = false }) {
               </ul>
               <div className="cp-nav__end">
                 <ThemeToggle />
-                <Button size="sm" className="lp-nav-cta" {...getCapannProps(pathname)}>
+                <Button size="sm" className="lp-nav-cta" {...getCapannLink(pathname)}>
                   <span className="lp-btn-long">Get Capann free</span>
                   <span className="lp-btn-short">Get Capann</span>
                 </Button>
@@ -175,7 +170,7 @@ function MenuSheet({ ref, open, pathname, onNavigate }) {
         ))}
       </ol>
       <div className="lp-sheet__foot">
-        <Button block onClick={onNavigate} {...getCapannProps(pathname)}>
+        <Button block onClick={onNavigate} {...getCapannLink(pathname)}>
           Get Capann free
         </Button>
       </div>

@@ -1,12 +1,26 @@
 // Every link in the frame (nav, phone menu, footer), in one place.
 // `section` links are home page sections (/#id); `to` links are routes.
 // Routes that don't exist yet (/samples, /use-cases/…) arrive in later phases.
+import { INSTALL_URL } from '../../premium/config.js'
 
 /** Where "Try it" goes: the samples page (the blank playground is linked from there and the footer). */
 export const TRY_IT_PATH = '/samples'
 
+/** The Chrome Web Store listing (VITE_CAPANN_INSTALL_URL). Empty until the listing exists. */
+export const CHROME_WEB_STORE_URL = INSTALL_URL
+
 /** Where "Get Capann free" goes until the Web Store listing exists. */
-export const GET_CAPANN_SECTION = 'pricing'
+const GET_CAPANN_SECTION = 'pricing'
+
+/**
+ * The link props for every "Get Capann free" (nav, phone menu, hero, the Free
+ * plan): the store listing, or until it exists the pricing section, in-page on
+ * the home page (`pathname` is the current page's).
+ */
+export function getCapannLink(pathname) {
+  if (CHROME_WEB_STORE_URL) return { href: CHROME_WEB_STORE_URL }
+  return pathname === '/' ? { href: `#${GET_CAPANN_SECTION}` } : { to: `/#${GET_CAPANN_SECTION}` }
+}
 
 export const NAV_LINKS = [
   { label: 'Features', section: 'features' },

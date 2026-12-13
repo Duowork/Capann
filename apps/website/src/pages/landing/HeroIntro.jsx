@@ -1,7 +1,7 @@
 import Button from '../../components/ui/Button.jsx'
 import TextLink from '../../components/ui/TextLink.jsx'
 import { BrowserSupport } from '../../components/ui/Content.jsx'
-import { GET_CAPANN_SECTION, TRY_IT_PATH } from '../../components/frame/links.js'
+import { TRY_IT_PATH, getCapannLink } from '../../components/frame/links.js'
 import HeroReel from './HeroReel.jsx'
 import { MONTHLY_LABEL } from './prices.js'
 
@@ -24,7 +24,7 @@ export default function HeroIntro() {
             <BrowserSupport />
           </div>
           <div className="lp-actions">
-            <Button href={`#${GET_CAPANN_SECTION}`}>Get Capann free</Button>
+            <Button {...getCapannLink('/')}>Get Capann free</Button>
             <TextLink to={TRY_IT_PATH}>See it on a sample page</TextLink>
           </div>
         </div>
