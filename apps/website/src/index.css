@@ -166,39 +166,8 @@
   transition-delay: var(--stagger-row);
 }
 
-/* "Why go Premium?" illustrations: tilted by `--tilt`, gentler where they sit
-   in a grid. They don't move; only the scrolling vignette does, because it
-   shows the feature. */
-.float-card {
-  rotate: calc(var(--tilt, 0deg) * 0.25);
-}
-@media (min-width: 1280px) {
-  .float-card {
-    rotate: var(--tilt, 0deg);
-  }
-}
-.scroll-demo {
-  animation: scroll-demo 6s ease-in-out infinite;
-}
-@keyframes scroll-demo {
-  0%,
-  18% {
-    translate: 0 0;
-  }
-  50%,
-  68% {
-    translate: 0 -56px;
-  }
-  100% {
-    translate: 0 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-  .scroll-demo {
-    animation: none;
   }
 }
