@@ -79,8 +79,6 @@ const AUDIENCES = [
  * beside it (stacked under 900px). Switching cross-fades the shots in 200ms:
  * the new one fades in over the old one, which stays fully visible under it
  * until then, so the surface never shows through.
- *
- * `#use-cases` is here until Phase 4's use case rail takes it.
  */
 export default function AudiencePanel() {
   const [selected, setSelected] = useState(AUDIENCES[0].id)
@@ -102,7 +100,7 @@ export default function AudiencePanel() {
   }
 
   return (
-    <section id="use-cases" className="cp-section" aria-labelledby="aud-h">
+    <section className="cp-section" aria-labelledby="aud-h">
       <div className="cp-col">
         <h2 id="aud-h" className="type-section-heading lp-h2">
           For anyone who explains things on a screen
