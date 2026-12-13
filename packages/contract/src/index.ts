@@ -57,6 +57,7 @@ export const API_ROUTES = {
   session: "/api/auth/session",
   checkout: "/api/checkout",
   dayCheckout: "/api/checkout/days",
+  monthlyCheckout: "/api/checkout/monthly",
   bachsWebhook: "/api/webhooks/bachs",
   upload: "/api/upload",
   multipart: "/api/upload/multipart",
@@ -130,6 +131,17 @@ export interface CheckoutResponse {
 export interface DayCheckoutRequest {
   /** A whole number within `PAY_PER_DAY`'s limits. */
   days: number;
+}
+
+/**
+ * `POST /api/checkout/monthly`, answered with a `CheckoutResponse`: the
+ * website's monthly checkout when Capann isn't signed in. Needs no session.
+ * Bachs needs an email to start a subscription, so the visitor types it, and
+ * Premium goes to that address. The address isn't proven, so the answer never
+ * says whether it already has Premium (no `ALREADY_PAID`).
+ */
+export interface MonthlyCheckoutRequest {
+  email: string;
 }
 
 // ── Links and uploads ─────────────────────────────────────────────────────
@@ -240,7 +252,8 @@ export type Edition = "free" | "premium";
 export type WebsiteToExtensionMessage =
   | { kind: "capann-ping" }
   | { kind: "capann-session"; token: string }
-  | { kind: "capann-refresh" };
+  | { kind: "capann-refresh" }
+  | { kind: "capann-checkout" };
 
 export type ExtensionReplyFailure = { ok: false; error: string; retryAfter?: number };
 
@@ -253,9 +266,22 @@ export type SessionReply = { ok: true; email: string; paid: boolean } | Extensio
 /** Reply to `capann-refresh`: `paid` re-checked (after checkout). */
 export type RefreshReply = { ok: true; signedIn: boolean; paid: boolean } | ExtensionReplyFailure;
 
+/**
+ * Reply to `capann-checkout`, the website's "Get Premium": a monthly checkout
+ * for the address Capann is signed in with (`POST /api/checkout`).
+ * `signed-out`: no session here, so the website asks for an email instead.
+ * `already-paid`: Premium is already active for it, so there is nothing to buy.
+ */
+export type CheckoutReply =
+  | { ok: true; status: "checkout"; url: string }
+  | { ok: true; status: "signed-out" | "already-paid" }
+  | ExtensionReplyFailure;
+
 /** The reply type for a given website message. */
 export type ReplyTo<M extends WebsiteToExtensionMessage> = M extends { kind: "capann-ping" }
   ? PingReply
   : M extends { kind: "capann-session" }
     ? SessionReply
-    : RefreshReply;
+    : M extends { kind: "capann-checkout" }
+      ? CheckoutReply
+      : RefreshReply;

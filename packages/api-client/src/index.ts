@@ -24,6 +24,7 @@ import type {
   ApiErrorCode,
   CheckoutResponse,
   DayCheckoutRequest,
+  MonthlyCheckoutRequest,
   LinkListResponse,
   MagicLinkPurpose,
   MagicLinkRequest,
@@ -207,6 +208,22 @@ export function startDayCheckout(
     ...options,
     method: "POST",
     json: { days } satisfies DayCheckoutRequest,
+  });
+}
+
+/**
+ * Bachs checkout URL for the monthly subscription, for an email typed on the
+ * website when Capann isn't signed in there. Premium goes to that address.
+ */
+export function startMonthlyCheckout(
+  apiUrl: string,
+  email: string,
+  options: RequestOptions = {},
+): Promise<CheckoutResponse> {
+  return apiFetch(apiUrl, API_ROUTES.monthlyCheckout, {
+    ...options,
+    method: "POST",
+    json: { email } satisfies MonthlyCheckoutRequest,
   });
 }
 
