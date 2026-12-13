@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-// Chrome shows the extension's Alt shortcuts as Option on a Mac.
-const MAC_KEYS = { Alt: '⌥ Option', Shift: '⇧ Shift' }
+// Keys as a Mac names them (Chrome shows the extension's Alt shortcuts as Option). Esc is Esc everywhere.
+const MAC_KEYS = { Alt: '⌥ Option', Shift: '⇧ Shift', Ctrl: '⌘ Cmd', Enter: '↩ Return', Delete: '⌫ Delete' }
 
 // Chrome reports "macOS" (userAgentData), older browsers "MacIntel" (platform): match either case.
 const isMac = () => /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent)
