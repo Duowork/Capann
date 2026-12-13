@@ -1,7 +1,7 @@
 {
   "slug": "bug-reporting-and-qa",
   "order": 10,
-  "pageTitle": "Capann for bug reporting and qa",
+  "pageTitle": "Capann for bug reporting and QA",
   "name": "Bug reporting and QA",
   "h1": "Bug reports nobody has to decode",
   "lead": "Box the bug, number the steps, and attach a screenshot or a short recording, straight from the page where it happened.",
