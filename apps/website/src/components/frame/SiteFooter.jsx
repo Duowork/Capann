@@ -11,11 +11,12 @@ const YEAR = import.meta.env.BUILD_YEAR
  * The footer on every page: the logo with BrowserSupport under it, then four
  * columns of muted links (Product, Use cases, Help, Duowork) on a hairline, and
  * the copyright row. The current page's link is marked (a use case on its own
- * page, Playground, Privacy).
+ * page, Playground, Privacy). `gap`: the space above it (`cp-footer-gap`);
+ * the Premium pages leave it to their column.
  */
-export default function SiteFooter() {
+export default function SiteFooter({ gap = true }) {
   return (
-    <footer className="cp-col cp-footer-gap w-full">
+    <footer className={gap ? 'cp-col cp-footer-gap w-full' : 'cp-col w-full'}>
       <div className="cp-footer">
         <div className="cp-footer__top">
           <div className="cp-footer__brand">

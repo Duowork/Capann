@@ -1,0 +1,79 @@
+/*
+ * The Premium pages (/verify, /upgraded, /view-my-links and its player),
+ * Phase 7 of the redesign. Ported from Phase 7's reference/privacy-premium.css
+ * with the same values. Deliberate changes:
+ * - Icons are Phosphor React svgs at 1em, so `.ph-fill` selectors became `svg`.
+ * - `.pm`, `.pm-main`'s flex and `.pm-foot` are left out: the frame (SiteFrame)
+ *   keeps the footer at the bottom, and the minimal frame drops the footer's
+ *   own gap, so `.pm-col`'s bottom padding is the space above it, as designed.
+ * - `.pm-backlink` is left out: the minimal nav's "Back to site" is Phase 2's.
+ * - `.pp-video` holds the real <video>: the recording is letterboxed in it
+ *   (`object-fit: contain`) on `ink`.
+ * - "Open it in a new tab" in `.pp-error` is a link (the page has no Open
+ *   button), in the error's red.
+ * - The design's preview helpers (`is-hover`, `is-focus`, `pm-links--phone`,
+ *   `lp-scroll`) are left out.
+ */
+@layer components {
+  .pm-col { max-width: var(--column-task); padding: clamp(136px, 12vw, 176px) 0 clamp(64px, 8vw, 120px); }
+  .pm-col--list { max-width: var(--column-list); }
+  .pm-col--player { max-width: var(--column-dialog); padding-top: clamp(96px, 8vw, 120px); }
+
+  .pm-done { display: block; font-size: 44px; line-height: 1; color: var(--text-mint); margin: 0 0 24px; }
+  .pm-title { margin: 0; font: 500 64px/1.05 var(--font-sans); letter-spacing: -0.03em; color: var(--text-primary); font-size: clamp(40px, 4.4vw, 64px); overflow-wrap: anywhere; }
+  .pm-lead { margin: 24px 0 0; font: 300 17px/1.6 var(--font-sans); color: var(--text-body); max-width: 62ch; overflow-wrap: anywhere; }
+  .pm-lead strong { font-weight: 500; color: var(--text-primary); }
+  .pm-status { margin-top: 24px; }
+  .pm-notices { margin-top: 32px; display: grid; gap: 12px; }
+  .pm-notices .cp-notice { max-width: none; }
+  .pm-actions { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+  @media (max-width: 639px) { .pm-actions { flex-direction: column; } .pm-actions .cp-btn { width: 100%; } }
+
+  /* ---------- Link row ---------- */
+  .pm-links { margin-top: 40px; max-width: none; }
+  .lr { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 0; border-bottom: 1px solid var(--hairline); }
+  .lr__main { flex: 1 1 auto; min-width: 0; }
+  .lr__l1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+  .lr__date, .lr__url { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; text-decoration: none; border-radius: 4px; }
+  .lr__date { font: 500 16px/1.4 var(--font-sans); color: var(--text-primary); }
+  .lr__date:hover { text-decoration: underline; text-decoration-color: var(--link-underline); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+  .lr__date:focus-visible, .lr__url:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  .lr__date--off { cursor: default; color: var(--text-muted); }
+  .lr__left { display: inline-flex; align-items: center; gap: 6px; font: 400 14px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+  .lr__left svg { font-size: 15px; }
+  .lr__left.is-urgent { color: var(--text-red); }
+  .lr__l2 { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; min-width: 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); }
+  .lr__size { flex: none; font-variant-numeric: tabular-nums; }
+  .lr__url { display: flex; min-width: 0; font: inherit; color: var(--text-muted); }
+  .lr__url:hover { color: var(--text-primary); }
+  .lr__url--off { cursor: default; pointer-events: none; }
+  .lr__head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lr__tail { flex: none; white-space: nowrap; }
+  .lr__actions { flex: none; display: flex; gap: 8px; }
+  .lr__actions .cp-btn { min-width: 0; }
+  @media (max-width: 639px) {
+    .lr { flex-direction: column; align-items: stretch; gap: 16px; }
+    .lr__actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .lr__actions .cp-btn { padding: 0 8px; }
+  }
+
+  /* ---------- Player page ---------- */
+  .pp-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 32px; flex-wrap: wrap; }
+  .pp-id { min-width: 0; flex: 1 1 420px; }
+  .pp-back { display: inline-flex; align-items: center; gap: 6px; font: 400 14px/1.4 var(--font-sans); }
+  .pp-back svg { font-size: 16px; }
+  .pp-title { margin: 12px 0 0; font: 500 40px/1.15 var(--font-sans); letter-spacing: -0.025em; color: var(--text-primary); font-size: clamp(28px, 2.8vw, 40px); overflow-wrap: anywhere; }
+  .pp-title:focus { outline: none; }
+  .pp-title:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 4px; }
+  .pp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .pp-actions { flex: none; display: flex; gap: 8px; }
+  .pp-video, .pp-error { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: min(72vh, calc(100vh - 260px)); margin-top: 24px; border-radius: var(--radius-md); }
+  .pp-video { position: relative; overflow: hidden; outline: 1px solid var(--hairline); outline-offset: -1px; background: var(--ink); object-fit: contain; }
+  .pp-error { display: grid; place-items: center; box-sizing: border-box; padding: 24px; background: var(--fill-soft); text-align: center; font: 400 15px/1.5 var(--font-sans); color: var(--text-red); }
+  .pp-error .cp-link { color: inherit; }
+  @media (max-width: 639px) {
+    .pp-actions { width: 100%; }
+    .pp-actions .cp-btn { width: 100%; }
+    .pp-video, .pp-error { max-height: none; }
+  }
+}

@@ -1,52 +1,41 @@
-import { CircleNotch } from '@phosphor-icons/react'
-import { DoneMark as DoneMarkBase, Notice as NoticeBase, StatusLine as StatusLineBase } from '../components/ui/Feedback.jsx'
+import { ArrowClockwise, CheckCircle } from '@phosphor-icons/react'
+import Button from '../components/ui/Button.jsx'
+import { StatusLine as StatusLineBase } from '../components/ui/Feedback.jsx'
 import { INSTALL_URL } from './config.js'
+import './premium-pages.css'
 
-// Shared layout for the Capann Premium pages (/verify, /view-my-links,
-// /upgraded), in the site's design approach (apps/website/AGENTS.md): a plain
-// Sora heading and the content straight on the page (no card). The frame
-// around it (the minimal nav, the footer) comes from App.jsx. Plus small
-// building blocks for status, notices and buttons; Phase 7 of the redesign
-// rebuilds these pages.
+// The Premium pages (/verify, /upgraded, /view-my-links and its player), as
+// Phase 7 of the redesign has them (premium-pages.css): one narrow column
+// straight on the page, between the minimal nav and the footer (App.jsx). In
+// order: an optional success icon, the title, a lead, a status line or
+// notices, then actions.
 
 const BASE = import.meta.env.BASE_URL
 
-// Components from @capann/design (packages/design/capann.css).
-export const PRIMARY_BUTTON = 'cp-button cp-button--primary'
+const COLUMNS = { task: 'pm-col', list: 'pm-col pm-col--list', player: 'pm-col pm-col--player' }
 
-export const SECONDARY_BUTTON = 'cp-button cp-button--secondary'
-
-const CONTAINER = 'w-full max-w-[1280px] mx-auto px-[clamp(20px,5vw,56px)]'
-
-export function PremiumLayout({ wide = false, children }) {
+/** The page: `task` (720px), `list` (880px, the links) or `player` (960px). */
+export function PremiumPage({ column = 'task', children }) {
   return (
-    <main className={`${CONTAINER} pt-[96px]`}>
-      <div className={`pt-[clamp(40px,6vw,80px)] ${wide ? 'max-w-[880px]' : 'max-w-[720px]'}`}>{children}</div>
+    <main className="cp-col">
+      <div className={COLUMNS[column]}>{children}</div>
     </main>
   )
 }
 
-/** The page's one heading: Sora, sentence case, one colour (like /privacy). */
-export function PageHeading({ children }) {
-  return (
-    <h1 className="cp-title wrap-anywhere text-[clamp(40px,5.4vw,64px)]">
-      {children}
-    </h1>
-  )
+/** The page's one heading. */
+export function PageTitle({ children }) {
+  return <h1 className="pm-title">{children}</h1>
 }
 
 /** The sentence under the heading. */
 export function Lead({ children }) {
-  return <p className="cp-lead mt-6">{children}</p>
+  return <p className="pm-lead">{children}</p>
 }
 
 /** A finished state: the mint check above the heading. */
 export function DoneMark() {
-  return <DoneMarkBase className="mb-6" />
-}
-
-export function Spinner({ size = 18, className = '' }) {
-  return <CircleNotch size={size} weight="bold" aria-hidden="true" className={`flex-none motion-safe:animate-spin ${className}`} />
+  return <CheckCircle className="pm-done" aria-hidden="true" />
 }
 
 /**
@@ -56,24 +45,37 @@ export function Spinner({ size = 18, className = '' }) {
  */
 export function StatusLine({ busy = false, quiet = false, children }) {
   return (
-    <StatusLineBase busy={busy} quiet={quiet} className="mt-6 min-h-[22px]">
+    <StatusLineBase busy={busy} quiet={quiet} className="pm-status">
       {children}
     </StatusLineBase>
   )
 }
 
-/** The redesign's Notice, spaced for these pages. */
-export function Notice(props) {
-  return <NoticeBase {...props} className="mt-8" />
+/** Where the page's Notices go. */
+export function Notices({ children }) {
+  return <div className="pm-notices">{children}</div>
+}
+
+/** The page's buttons, under everything else; stacked full width on phones. */
+export function Actions({ children }) {
+  return <div className="pm-actions">{children}</div>
+}
+
+/** A secondary "Check again" or "Try again": small inside a Notice, full size in Actions. */
+export function RetryButton({ small = false, onClick, children = 'Check again' }) {
+  return (
+    <Button variant="secondary" size={small ? 'sm' : undefined} icon={ArrowClockwise} onClick={onClick}>
+      {children}
+    </Button>
+  )
 }
 
 /** Opens the install page in a new tab so this tab stays put for "Check again". */
-export function InstallLink({ className = PRIMARY_BUTTON }) {
-  const href = INSTALL_URL || `${BASE}#pricing`
+export function InstallButton() {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+    <Button href={INSTALL_URL || `${BASE}#pricing`} target="_blank" rel="noopener noreferrer">
       Install Capann Premium
       <span className="sr-only"> (opens in a new tab)</span>
-    </a>
+    </Button>
   )
 }

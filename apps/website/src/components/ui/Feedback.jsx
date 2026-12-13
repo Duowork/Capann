@@ -40,7 +40,7 @@ export function StatusLine({ busy = false, quiet = false, className = '', childr
     )
   }
   return (
-    <p role="status" className={`cp-status m-0 ${className}`.trim()}>
+    <p role="status" className={`cp-status ${className}`.trim()}>
       {children && (busy ? <Spinner /> : <span className="cp-status__dot" aria-hidden="true" />)}
       {children}
     </p>

@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowClockwise } from '@phosphor-icons/react'
 import { ApiError, exchangeLoginToken } from '@capann/api-client'
+import Button from '../components/ui/Button.jsx'
+import { Notice } from '../components/ui/Feedback.jsx'
 import { API_URL } from '../premium/config.js'
 import { ExtensionUnreachableError, findExtension, handOffSession } from '../premium/extension.js'
 import { usePrivatePage } from '../premium/usePrivatePage.js'
 import {
+  Actions,
   DoneMark,
-  InstallLink,
+  InstallButton,
   Lead,
-  Notice,
-  PageHeading,
-  PremiumLayout,
-  PRIMARY_BUTTON,
-  SECONDARY_BUTTON,
-  Spinner,
+  Notices,
+  PageTitle,
+  PremiumPage,
+  RetryButton,
   StatusLine,
 } from '../premium/PremiumLayout.jsx'
 
@@ -49,20 +49,11 @@ function handoffFailure(error) {
   return error?.message || 'Capann couldn’t confirm this sign-in. Try again.'
 }
 
-function InstallNotice({ extension, onCheckAgain }) {
-  const actions = (
-    <>
-      <InstallLink />
-      <button type="button" onClick={onCheckAgain} className={SECONDARY_BUTTON}>
-        <ArrowClockwise size={17} weight="fill" aria-hidden="true" />
-        Check again
-      </button>
-    </>
-  )
-
+/** No Premium build answered: missing (or turned off), the free edition, or refused. */
+function InstallNotice({ extension }) {
   if (extension.status === 'refused') {
     return (
-      <Notice tone="error" role="alert" title="Capann couldn’t connect to this page" actions={actions}>
+      <Notice tone="error" role="alert" title="Capann couldn’t connect to this page">
         Capann is installed but didn’t accept this page{extension.error ? ` (${extension.error})` : ''}. Open the
         sign-in link exactly as it appears in your email. Your link hasn’t been used.
       </Notice>
@@ -70,7 +61,7 @@ function InstallNotice({ extension, onCheckAgain }) {
   }
 
   return (
-    <Notice tone="error" role="alert" title="Capann Premium must be installed in this browser" actions={actions}>
+    <Notice tone="error" role="alert" title="Capann Premium must be installed in this browser">
       {extension.status === 'free'
         ? 'This browser has the free edition of Capann, which can’t sign in. '
         : 'Capann Premium isn’t installed in this browser, or it’s turned off. '}
@@ -152,12 +143,14 @@ export default function VerifyPage() {
 
   if (!token) {
     return (
-      <PremiumLayout>
-        <PageHeading>Sign in to Capann</PageHeading>
-        <Notice tone="error" role="alert" title="This page needs the sign-in link from your email">
-          Open the link in the email Capann sent you, or request a new one from Capann’s Record view.
-        </Notice>
-      </PremiumLayout>
+      <PremiumPage>
+        <PageTitle>Sign in to Capann</PageTitle>
+        <Notices>
+          <Notice tone="error" role="alert" title="This page needs the sign-in link from your email">
+            Open the link in the email Capann sent you, or request a new one from Capann’s Record view.
+          </Notice>
+        </Notices>
+      </PremiumPage>
     )
   }
 
@@ -166,6 +159,7 @@ export default function VerifyPage() {
   const looking = extension === null
   const ready = extension?.status === 'premium'
   const spent = phase.step === 'error' && !phase.retry
+  const needsInstall = !done && !busy && extension !== null && !ready
 
   let status = ''
   if (done) status = `You’re signed in to Capann as ${phase.email}. You can close this tab.`
@@ -174,14 +168,13 @@ export default function VerifyPage() {
   else if (ready && !spent) status = `Capann Premium${extension.version ? ` ${extension.version}` : ''} is ready in this browser.`
 
   return (
-    <PremiumLayout>
+    <PremiumPage>
       {done && <DoneMark />}
-      <PageHeading>{done ? 'You’re signed in' : 'Sign in to Capann'}</PageHeading>
+      <PageTitle>{done ? 'You’re signed in' : 'Sign in to Capann'}</PageTitle>
       <Lead>
         {done ? (
           <>
-            You’re signed in to Capann as <strong className="font-medium text-fg wrap-anywhere">{phase.email}</strong>. You can
-            close this tab.
+            You’re signed in to Capann as <strong>{phase.email}</strong>. You can close this tab.
           </>
         ) : (
           'Continue to finish signing in to Capann in this browser. This link works once and expires 15 minutes after it was sent.'
@@ -192,37 +185,43 @@ export default function VerifyPage() {
         {status}
       </StatusLine>
 
-      {done &&
-        (phase.paid ? (
-          <Notice tone="success">Premium is active. Stopping a recording now gives you a link.</Notice>
-        ) : (
-          <Notice>Upgrade from Capann’s Record view to share recordings as links.</Notice>
-        ))}
+      {done && (
+        <Notices>
+          {phase.paid ? (
+            <Notice tone="success">Premium is active. Stopping a recording now gives you a link.</Notice>
+          ) : (
+            <Notice>Upgrade from Capann’s Record view to share recordings as links.</Notice>
+          )}
+        </Notices>
+      )}
 
-      {!done && !busy && extension && !ready && <InstallNotice extension={extension} onCheckAgain={checkAgain} />}
+      {needsInstall && (
+        <>
+          <Notices>
+            <InstallNotice extension={extension} />
+          </Notices>
+          <Actions>
+            <InstallButton />
+            <RetryButton onClick={checkAgain} />
+          </Actions>
+        </>
+      )}
 
       {phase.step === 'error' && (
-        <Notice tone="error" role="alert" title={spent ? 'Link expired' : 'Sign-in didn’t finish'}>
-          {phase.message}
-        </Notice>
+        <Notices>
+          <Notice tone="error" role="alert" title={spent ? 'Link expired' : 'Sign-in didn’t finish'}>
+            {phase.message}
+          </Notice>
+        </Notices>
       )}
 
       {!done && !spent && (ready || busy) && (
-        <div className="mt-8">
-          <button type="button" onClick={handleContinue} disabled={busy} className={`${PRIMARY_BUTTON} w-full sm:w-auto`}>
-            {busy ? (
-              <>
-                <Spinner size={17} />
-                Signing in…
-              </>
-            ) : phase.step === 'error' ? (
-              'Try again'
-            ) : (
-              'Continue to Capann'
-            )}
-          </button>
-        </div>
+        <Actions>
+          <Button busy={busy} disabled={busy} onClick={handleContinue}>
+            {busy ? 'Signing in…' : phase.step === 'error' ? 'Try again' : 'Continue to Capann'}
+          </Button>
+        </Actions>
       )}
-    </PremiumLayout>
+    </PremiumPage>
   )
 }
