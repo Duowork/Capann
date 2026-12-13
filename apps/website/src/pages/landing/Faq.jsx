@@ -2,10 +2,14 @@ import Accordion from '../../components/ui/Accordion.jsx'
 import { Keys } from '../../components/ui/Content.jsx'
 import TextLink from '../../components/ui/TextLink.jsx'
 import { TRY_IT_PATH } from '../../components/frame/links.js'
+import { useShortcutKeys } from '../../platform.js'
 
-// Chrome shows the extension's Alt shortcuts as Option on a Mac.
-const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent)
-const CLEAR_KEYS = IS_MAC ? ['⌥ Option', '⇧ Shift', 'C'] : ['Alt', 'Shift', 'C']
+const CLEAR = ['Alt', 'Shift', 'C']
+
+/** Alt + Shift + C, named as the visitor's computer names it. */
+function ClearKeys() {
+  return <Keys keys={useShortcutKeys(CLEAR)} size="inline" />
+}
 
 const QUESTIONS = [
   {
@@ -48,7 +52,7 @@ const QUESTIONS = [
     title: 'Will my annotations disappear if I switch tabs or refresh?',
     content: (
       <p className="cp-acc__answer">
-        No. They stay on that tab through switches and reloads until you clear them, or press <Keys keys={CLEAR_KEYS} size="inline" />.
+        No. They stay on that tab through switches and reloads until you clear them, or press <ClearKeys />.
       </p>
     ),
   },
