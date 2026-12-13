@@ -15,6 +15,7 @@
  *   - CheckList, PlanCard and RangeSlider came with Phase 4's reference/landing-bottom.css. The slider's
  *     violet value is part of the component here (the reference set it in the pricing section). Plan cards
  *     replaced capann.css's `cp-plan`.
+ *   - The Dialog's notice variant (`cp-dialog--notice`) came with Phase 6's reference/samples-playground.css.
  *
  * Needs tokens.css. The `is-hover` / `is-focus` / `is-disabled` classes show those states in the dev-only
  * component sheet (/foundations/components). */
@@ -341,6 +342,11 @@
   .cp-dialog__head { display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 0 0 12px; }
   .cp-dialog__title { margin: 0 auto 0 0; font: 500 15px/1.4 var(--font-sans); color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cp-dialog__video { aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: #000; overflow: hidden; display: block; width: 100%; }
+  /* Notice variant (Phase 6): an icon, a heading, a few lines and actions; its backdrop fades in instead. */
+  .cp-dialog--notice { max-width: 430px; padding: 24px; display: grid; gap: 14px; animation: none; }
+  .cp-dialog--notice > svg { font-size: 28px; color: var(--text-primary); }
+  .cp-dialog--notice h2 { margin: 2px 0 0; font: 500 24px/1.25 var(--font-sans); letter-spacing: -0.015em; color: var(--text-primary); }
+  .cp-dialog--notice p { margin: 0; font: 300 15px/1.6 var(--font-sans); color: var(--text-body); }
   @keyframes cp-dialog-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
 
   /* ===== Motif ===== */

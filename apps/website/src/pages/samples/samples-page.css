@@ -1,0 +1,169 @@
+/* /samples, "See Capann in action": the page header, SampleBar, Things to try, the hint bar, SampleFrame,
+ * MaximizedView, the notes, TeamPayoff, ShortcutColumns and PanelKeys, the phone notice, and the example
+ * marks layer. Ported from Phase 6's reference/samples-playground.css, same class names, values and
+ * breakpoints, inside the components layer. Needs tokens.css and components.css. Changes from the
+ * reference, all deliberate:
+ *   - Headings use the `.type-*` styles (`type-page-title`, `type-section-heading`, `type-subheading`),
+ *     and the column is `cp-col` (`lp-col` in the reference). Icons are Phosphor React SVGs sized by
+ *     font-size, so `.ph-fill` selectors read `svg`.
+ *   - MaximizedView holds the frame (`.pg-max` is the dialog with the top row and the frame under it)
+ *     instead of fixing the frame on its own; the geometry is the same (16px inset, 8px under 640px).
+ *   - The frame's selected state (the soft ring) is `:focus-within` without keyboard focus on the frame:
+ *     the sample being worked in. The reference showed it with an `is-focus` class.
+ *   - The phone notice's backdrop is a native <dialog> (`dialog.pg-backdrop`), fixed over the viewport.
+ *   - The team still's inline styles are classes (`pg-team__page` …), same values.
+ *   - The example marks' layer and notes (`pg-ex-layer`, `pg-ex-note`) were inline styles in
+ *     ExampleMarks.dc.html; same values.
+ *   - The notice variant itself (`.cp-dialog--notice`) is in components.css. `.pg-notice__more` is left
+ *     out: the variant's paragraph rule outranks it in the reference too, and the preview shows both
+ *     paragraphs alike.
+ *   - Left out: the sample placeholders (`.sx`), the footer overrides (components.css has them, and the
+ *     frame's footer keeps its own gap), and the privacy page's rules (`pv-`, Phase 7). */
+
+@layer components {
+  /* ---------- Header ---------- */
+  .pg-head { padding-top: clamp(136px, 12vw, 176px); }
+  .pg-lead { margin: 20px 0 0; max-width: 56ch; text-wrap: pretty; font: 300 17px/1.65 var(--font-sans); color: var(--text-body); }
+  .pg-install { margin-top: 32px; max-width: none; }
+
+  /* ---------- SampleBar: tabs and controls on one hairline ---------- */
+  .pg-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tabs tools" "desc desc"; margin-top: clamp(40px, 5vw, 72px); }
+  .pg-top::before { content: ""; grid-row: 1; grid-column: 1 / -1; border-bottom: 1px solid var(--hairline); pointer-events: none; }
+  .pg-top .cp-tabs { grid-area: tabs; margin: 0; border-bottom: 0; gap: 28px; overflow: visible; }
+  .pg-tools { grid-area: tools; display: flex; align-items: center; gap: 4px; align-self: end; padding-bottom: 5px; }
+  .pg-desc { grid-area: desc; margin: 20px 0 24px; font: 300 15px/1.55 var(--font-sans); color: var(--text-muted); }
+  @media (max-width: 639px) {
+    .pg-top { grid-template-areas: "tabs tabs" "desc tools"; column-gap: 16px; }
+    .pg-top .cp-tabs { gap: 0; }
+    .pg-top .cp-tab { flex: 1 1 0; justify-content: center; padding-inline: 0; }
+    .pg-tools { align-self: start; padding: 0; margin-top: 15px; }
+    .pg-max-btn .cp-quiet__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .pg-max-btn { width: 32px; padding: 0; justify-content: center; }
+  }
+  /* Reset always keeps its label, even where QuietControl would hide it */
+  @media (max-width: 599px) {
+    .cp-quiet.pg-keep .cp-quiet__label { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+    .cp-quiet.pg-keep { width: auto; padding: 0 12px; }
+  }
+  /* Example marks: pressed, the icon turns violet (selected) */
+  .pg-ex[aria-pressed="true"] { color: var(--text-primary); }
+  .pg-ex[aria-pressed="true"] svg { color: var(--text-violet); }
+
+  /* ---------- Things to try (HairlineColumns, compact) ---------- */
+  .pg-cols { list-style: none; margin: 32px 0 0; padding: 0; border-top: 1px solid var(--hairline); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pg-cols li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 2px 8px; padding: 24px 24px 4px; border-left: 1px solid var(--hairline); }
+  .pg-cols li:first-child { border-left: 0; padding-left: 0; }
+  .pg-cols__num { grid-row: span 2; font: 500 16px/1.4 var(--font-sans); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .pg-cols__title { font: 500 16px/1.4 var(--font-sans); color: var(--text-primary); }
+  .pg-cols__text { font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); }
+  @media (max-width: 639px) {
+    .pg-cols { grid-template-columns: 1fr; }
+    .pg-cols li { padding: 18px 0; border-left: 0; }
+    .pg-cols li + li { border-top: 1px solid var(--hairline); }
+  }
+  .pg-cols--compact { margin: 0 0 24px; }
+  .pg-cols--compact li { grid-template-columns: 22px minmax(0, 1fr); padding: 14px 20px; }
+  .pg-cols--compact li:first-child { padding-left: 0; }
+  .pg-cols--compact .pg-cols__num, .pg-cols--compact .pg-cols__title { font-size: 15px; }
+  @media (max-width: 639px) {
+    .pg-cols--compact li { padding: 10px 0; grid-template-columns: 22px auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+    .pg-cols--compact .pg-cols__num { grid-row: auto; }
+  }
+  .pg-showme { padding: 0; border: 0; background: none; font: 500 14px/1.5 var(--font-sans); color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--link-underline); text-underline-offset: 4px; text-decoration-thickness: 1px; cursor: pointer; }
+  .pg-showme:hover { text-decoration-color: currentColor; }
+  .pg-showme:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
+
+  /* ---------- Hint bar and sample tag ---------- */
+  .pg-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 10px; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); }
+  .pg-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 10px; border-radius: var(--radius-full); background: var(--fill-soft); color: var(--text-body); font: 400 13px/1.4 var(--font-sans); }
+  .pg-tag b { font-weight: 500; color: var(--text-primary); }
+  .pg-tag svg { font-size: 14px; color: var(--text-muted); }
+
+  /* ---------- SampleFrame ---------- */
+  .pg-frame { position: relative; border-radius: var(--radius-md); overflow: hidden; outline: none; }
+  .pg-frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hairline-strong); pointer-events: none; z-index: 2; }
+  .pg-frame:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  /* Selected (the sample being worked in): a soft ring, never violet. */
+  .pg-frame:focus-within:not(:focus-visible) { box-shadow: 0 0 0 6px var(--fill-soft); }
+  .pg-frame--max { overflow-y: auto; }
+  .pg-sample { position: relative; }
+  @media (max-width: 639px) { .pg-frame:not(.pg-frame--max) { max-height: 560px; overflow-y: auto; } }
+
+  /* ---------- MaximizedView ---------- */
+  .pg-max { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--page); outline: none; }
+  .pg-max .pg-frame { flex: 1 1 auto; min-height: 0; }
+  .pg-max__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; transition: opacity var(--duration-base) var(--ease-out); }
+  .pg-max__name { font: 400 14px/1.4 var(--font-sans); color: var(--text-muted); }
+  .pg-max__tools { display: flex; gap: 4px; }
+  .pg-max.is-entering .pg-max__top, .pg-max.is-leaving .pg-max__top { opacity: 0; }
+  .pg-max__hint { flex: 1; min-width: 0; text-align: center; font: 400 13px/1.4 var(--font-sans); color: var(--text-muted); }
+  @media (max-width: 899px) { .pg-max__hint { display: none; } }
+  @media (max-width: 639px) {
+    .pg-max { padding: 8px; gap: 8px; }
+    .pg-min-btn .cp-quiet__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .pg-min-btn { width: 32px; padding: 0; justify-content: center; }
+  }
+
+  /* ---------- Example marks: the page's own drawings over a sample (ExampleMarks) ---------- */
+  .pg-ex-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; font-family: Sora, system-ui, sans-serif; }
+  .pg-ex-layer svg { position: absolute; left: 0; top: 0; max-width: none; overflow: visible; }
+  .pg-ex-note { position: absolute; display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 10px; background: rgba(28, 28, 32, 0.9); border: 1px solid rgba(255, 255, 255, 0.14); color: #F4F4F7; font: 500 13px/1.35 Sora, sans-serif; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+  .pg-ex-note__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+
+  /* ---------- Notes under the sample ---------- */
+  .pg-note { margin: 32px 0 0; max-width: 62ch; font: 400 14px/1.55 var(--font-sans); color: var(--text-muted); }
+  .pg-note--under { margin-top: 16px; }
+
+  /* ---------- TeamPayoff ---------- */
+  .pg-team { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 48px; align-items: center; margin-top: 64px; padding-top: 48px; border-top: 1px solid var(--hairline); }
+  .pg-team__copy { display: grid; gap: 14px; justify-items: start; }
+  .pg-team__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-top: 8px; }
+  .pg-team__shot { margin: 0; padding: 20px; border-radius: var(--radius-lg); background: var(--surface); }
+  .pg-team__bar { display: flex; align-items: center; gap: 4px; font: 400 13px/1.4 var(--font-sans); color: var(--text-muted); }
+  .pg-team__title { margin-top: 8px; font: 500 20px/1.25 var(--font-sans); letter-spacing: -0.015em; color: var(--text-primary); }
+  .pg-team__meta { display: flex; align-items: center; gap: 6px; margin-top: 6px; font: 400 13px/1.4 var(--font-sans); color: var(--text-muted); }
+  .pg-team__copybtn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-full); background: var(--fill-soft); color: var(--text-primary); font-weight: 500; }
+  .pg-team__video { position: relative; margin-top: 16px; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: var(--ink); outline: 1px solid var(--hairline); outline-offset: -1px; }
+  /* The recorded page, drawn: its colours are its own, the same in both themes. */
+  .pg-team__page { position: absolute; inset: 0 0 32px; display: grid; grid-template-columns: 18% 1fr; background: #111114; }
+  .pg-team__side { background: #191920; border-right: 1px solid #2D2D38; }
+  .pg-team__main { position: relative; padding: 7% 6%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 8%; }
+  .pg-team__tile { height: 34px; border-radius: 6px; background: #191920; border: 1px solid #2D2D38; }
+  .pg-team__sheet { grid-column: 1 / -1; border-radius: 6px; background: #F4F2EE; }
+  .pg-team__ring { position: absolute; left: 34%; top: 2%; width: 34%; height: 46%; max-width: none; overflow: visible; }
+  .pg-team__note { position: absolute; left: 66%; top: 6%; padding: 3px 8px; border-radius: 6px; background: rgba(28, 28, 32, 0.92); color: #F4F4F7; font: 500 11px/1.3 Sora, sans-serif; white-space: nowrap; }
+  .pg-team__controls { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: rgba(12, 12, 16, 0.85); }
+  .pg-team__track { position: relative; flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.35); }
+  .pg-team__track span { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; border-radius: 2px; background: #FFFFFF; }
+  @media (max-width: 899px) { .pg-team { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 48px; padding-top: 40px; } }
+
+  /* ---------- ShortcutColumns and PanelKeys ---------- */
+  .pg-try { padding-top: clamp(56px, 7vw, 96px); }
+  .lp-kc { list-style: none; margin: 48px 0 0; padding: 0; border-top: 1px solid var(--hairline); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lp-kc li { display: grid; align-content: start; gap: 8px; padding: 28px 24px 28px; border-left: 1px solid var(--hairline); }
+  .lp-kc li:first-child { border-left: 0; padding-left: 0; }
+  .lp-kc .cp-keys { flex-wrap: wrap; row-gap: 8px; margin-bottom: 12px; }
+  .lp-kc__a { font: 500 16px/1.4 var(--font-sans); color: var(--text-primary); }
+  .lp-kc__b { font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); }
+  @media (max-width: 1023px) { .lp-kc { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lp-kc li:nth-child(3) { border-left: 0; padding-left: 0; } .lp-kc li:nth-child(n+3) { border-top: 1px solid var(--hairline); } }
+  @media (max-width: 639px) { .lp-kc { grid-template-columns: 1fr; } .lp-kc li { border-left: 0; padding: 22px 0; } .lp-kc li + li { border-top: 1px solid var(--hairline); } }
+  .lp-pk { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 32px; padding: 22px 0 0; border-top: 1px solid var(--hairline); }
+  .lp-pk__h { font: 500 14px/1.4 var(--font-sans); color: var(--text-primary); }
+  .lp-pk__g { display: inline-flex; align-items: center; gap: 10px; font: 400 14px/1.4 var(--font-sans); color: var(--text-muted); }
+  @media (max-width: 639px) { .lp-pk { display: grid; grid-template-columns: 1fr; gap: 14px; } }
+
+  /* ---------- Phone notice (the Dialog's notice variant on a page-coloured backdrop) ---------- */
+  dialog.pg-backdrop { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; overflow-y: auto; display: grid; place-items: center; padding: 20px; background: var(--scrim-page); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: pg-fade var(--duration-slow) var(--ease-out) both; }
+  dialog.pg-backdrop:not([open]) { display: none; }
+  dialog.pg-backdrop::backdrop { background: transparent; }
+  .pg-notice__actions { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; margin-top: 10px; }
+  @media (max-width: 639px) { .pg-notice__actions { flex-direction: column; align-items: stretch; text-align: center; } .pg-notice__actions .cp-btn { width: 100%; } }
+  .pg-notice__actions--3 { flex-direction: column; align-items: stretch; text-align: center; }
+  .pg-notice__actions--3 .cp-btn { width: 100%; }
+  @keyframes pg-fade { from { opacity: 0; } to { opacity: 1; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    dialog.pg-backdrop { animation: none; }
+    .pg-max__top { transition: none; }
+  }
+}

@@ -7,6 +7,7 @@ import { USE_CASES, toUseCase } from './components/frame/links.js'
 import LandingPage from './pages/LandingPage.jsx'
 import PlaygroundPage from './pages/PlaygroundPage.jsx'
 import PrivacyPage from './pages/PrivacyPage.jsx'
+import SamplesPage from './pages/SamplesPage.jsx'
 import UseCasePage from './pages/UseCasePage.jsx'
 import UpgradedPage from './pages/UpgradedPage.jsx'
 import VerifyPage from './pages/VerifyPage.jsx'
@@ -56,6 +57,7 @@ export function SiteRoutes({ prerendered = false }) {
         {/* Every page sits in the frame (nav, phone menu, footer). */}
         <Route element={<SiteFrame />}>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/samples" element={<SamplesPage />} />
           <Route path="/playground" element={<PlaygroundPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           {/* One page per use case in content/use-cases/; an unknown slug falls through to "*". */}

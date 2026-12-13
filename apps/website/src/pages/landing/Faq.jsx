@@ -77,7 +77,7 @@ export default function Faq() {
           <h2 className="type-section-heading" id="faq-h">
             Questions
           </h2>
-          <TextLink to={TRY_IT_PATH}>Or try every tool on a sample page</TextLink>
+          <TextLink to={TRY_IT_PATH}>See it on a sample page</TextLink>
           <p className="lp-faq__note">Every keyboard shortcut is listed there too.</p>
         </div>
         <Accordion items={QUESTIONS} />
