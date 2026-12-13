@@ -186,7 +186,7 @@ export default function ViewMyLinksPage() {
 
   // Opening the player starts it at the top; leaving it goes back to where the
   // list was, with focus on that row's Play (or the heading, if the row has
-  // expired since).
+  // expired since). Both jump: the page's smooth scrolling is for anchors.
   const listScroll = useRef(null)
   const shownPlay = playing?.id ?? null
   const previousPlay = useRef(shownPlay)
@@ -194,10 +194,10 @@ export default function ViewMyLinksPage() {
     const was = previousPlay.current
     previousPlay.current = shownPlay
     if (shownPlay && shownPlay !== was) {
-      window.scrollTo(0, 0)
+      window.scrollTo({ top: 0, behavior: 'instant' })
     } else if (!shownPlay && was) {
       const restore = listScroll.current
-      if (restore !== null) window.scrollTo(0, restore)
+      if (restore !== null) window.scrollTo({ top: restore, behavior: 'instant' })
       const target = document.querySelector(`[data-play="${CSS.escape(was)}"]`) ?? document.querySelector('main h1')
       if (target && target.tagName === 'H1') target.setAttribute('tabindex', '-1')
       target?.focus({ preventScroll: restore !== null })
