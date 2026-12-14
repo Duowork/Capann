@@ -1,4 +1,4 @@
-# Capann ![](public/png/capann-icon-light-32.png)
+# Capann ![](public/brand/capann-icon-32.png)
 
 Capann helps guide attention and capture clean screen recording.
 

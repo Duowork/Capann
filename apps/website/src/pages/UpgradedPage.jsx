@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ArrowClockwise } from '@phosphor-icons/react'
+import { Notice } from '../components/ui/Feedback.jsx'
 import { findExtension, refreshExtension } from '../premium/extension.js'
 import { usePrivatePage } from '../premium/usePrivatePage.js'
-import { DoneMark, Lead, Notice, PageHeading, PremiumLayout, SECONDARY_BUTTON, StatusLine } from '../premium/PremiumLayout.jsx'
+import { DoneMark, Lead, Notices, PageTitle, PremiumPage, RetryButton, StatusLine } from '../premium/PremiumLayout.jsx'
 
 // /upgraded — the Bachs post-checkout redirect. Asks the extension to re-check
 // `paid` with the server. The payment webhook can land a few seconds after the
@@ -89,17 +89,12 @@ export default function UpgradedPage() {
 
   const { status } = state
   const paid = status === 'paid'
-  const checkAgainButton = (
-    <button type="button" onClick={checkAgain} className={SECONDARY_BUTTON}>
-      <ArrowClockwise size={17} weight="fill" aria-hidden="true" />
-      Check again
-    </button>
-  )
+  const checkAgainButton = <RetryButton small onClick={checkAgain} />
 
   return (
-    <PremiumLayout>
+    <PremiumPage>
       {paid && <DoneMark />}
-      <PageHeading>{paid ? 'Premium is active' : 'Finishing your upgrade'}</PageHeading>
+      <PageTitle>{paid ? 'Premium is active' : 'Finishing your upgrade'}</PageTitle>
       <Lead>
         {paid
           ? 'Stopping a recording now gives you a link. You can close this tab.'
@@ -111,28 +106,37 @@ export default function UpgradedPage() {
       </StatusLine>
 
       {status === 'pending' && (
-        <Notice title="Your payment hasn’t reached Capann yet" actions={checkAgainButton}>
-          It usually arrives within a minute. Capann also checks again when you go back to the tab where you started.
-        </Notice>
+        <Notices>
+          <Notice title="Your payment hasn’t reached Capann yet" actions={checkAgainButton}>
+            It usually arrives within a minute. Capann also checks again when you go back to the tab where you started.
+          </Notice>
+        </Notices>
       )}
 
       {status === 'signed-out' && (
-        <Notice title="Capann isn’t signed in in this browser" actions={checkAgainButton}>
-          Sign in from Capann’s Record view with the email you used at checkout, and Premium will be there.
-        </Notice>
+        <Notices>
+          <Notice title="Capann isn’t signed in in this browser" actions={checkAgainButton}>
+            Sign in from Capann’s Record view with the email you used at checkout, and Premium will be there.
+          </Notice>
+        </Notices>
       )}
 
       {status === 'no-extension' && (
-        <Notice title="Couldn’t reach Capann Premium from this page" actions={checkAgainButton}>
-          If you paid on the website, open Capann and sign in from its Record view with the email you used at checkout. If you started in Capann, go back to that tab and it checks again.
-        </Notice>
+        <Notices>
+          <Notice title="Couldn’t reach Capann Premium from this page" actions={checkAgainButton}>
+            If you paid on the website, open Capann and sign in from its Record view with the email you used at checkout. If
+            you started in Capann, go back to that tab and it checks again.
+          </Notice>
+        </Notices>
       )}
 
       {status === 'error' && (
-        <Notice tone="error" role="alert" title="Couldn’t check your upgrade" actions={checkAgainButton}>
-          {state.message || 'Capann didn’t answer as expected. Try again in a moment.'}
-        </Notice>
+        <Notices>
+          <Notice tone="error" role="alert" title="Couldn’t check your upgrade" actions={checkAgainButton}>
+            {state.message || 'Capann didn’t answer as expected. Try again in a moment.'}
+          </Notice>
+        </Notices>
       )}
-    </PremiumLayout>
+    </PremiumPage>
   )
 }

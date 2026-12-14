@@ -1,0 +1,108 @@
+{
+  "slug": "business-communication",
+  "order": 1,
+  "pageTitle": "Capann for business communication",
+  "name": "Business communication",
+  "h1": "Keep every eye on the number you mean",
+  "lead": "Walk people through a report, a plan or a dashboard on a call, and point at exactly what you’re talking about while you talk.",
+  "heroCaption": "A plan review on a call. The presenter points at new customers with the laser, underlines it, then circles the May spend and leaves a note.",
+  "steps": [
+    {
+      "title": "Open Capann on the report",
+      "text": "Share the tab with the report, then open Capann over it. Nothing about the page changes.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Spotlight what you’re talking about",
+      "text": "Dim everything except the figure in question, and point with the laser as you explain it.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Circle the number that matters",
+      "text": "Circle it, underline it, and leave a short comment so it still makes sense later.",
+      "premium": false
+    },
+    {
+      "title": "Send the walkthrough afterwards",
+      "text": "Record the explanation once and paste it into your follow-up as a link, for everyone who missed the call.",
+      "premium": true
+    }
+  ],
+  "tools": [
+    {
+      "icon": "cursor-click",
+      "label": "Laser and spotlight",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Circles, lines and arrows",
+      "premium": false
+    },
+    {
+      "icon": "chat-circle-text",
+      "label": "Comments",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Point, spotlight and draw on any page during a call",
+    "Comment right next to the number",
+    "Record the tab with your voice and camera, saved to your device"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file",
+    "Marks that follow the page as you scroll",
+    "Styled screenshots for decks and reports"
+  ],
+  "faqs": [
+    {
+      "q": "Does it work with any call app?",
+      "a": "Yes. Capann draws on the page in Chrome, so whatever you share, your marks are in it."
+    },
+    {
+      "q": "Will the people on the call need Capann?",
+      "a": "No. Only the person presenting does."
+    },
+    {
+      "q": "Can I take the marks off before the next slide?",
+      "a": "Yes. Press Alt + Shift + C to clear the tab’s marks."
+    }
+  ],
+  "related": [
+    "presentations-and-webinars",
+    "sales-demos",
+    "remote-work"
+  ],
+  "ctaHeading": "Make your next review the clearest one",
+  "heroFigure": {
+    "wide": "scenes/business-communication/hero-wide.svg",
+    "narrow": "scenes/business-communication/hero-narrow.svg"
+  }
+}

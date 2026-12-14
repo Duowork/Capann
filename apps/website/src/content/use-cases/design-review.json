@@ -1,0 +1,104 @@
+{
+  "slug": "design-review",
+  "order": 3,
+  "pageTitle": "Capann for design review",
+  "name": "Design review",
+  "h1": "Review the build right where it’s off",
+  "lead": "Mark up the live page against the design: spacing, copy and states, boxed and noted on the thing itself, not described in a message.",
+  "heroCaption": "An architect reviews a storefront render. The sign is boxed as issue one, the canopy lighting circled as issue two, each with its note on the screen.",
+  "steps": [
+    {
+      "title": "Open the live build",
+      "text": "Open the page in Chrome and press the shortcut. Capann opens over it, with nothing to set up.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Box what’s off",
+      "text": "Draw a box around the problem and say what the design asks for, right beside it.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Measure and highlight",
+      "text": "Mark the gap that’s wrong with a line and its size, and highlight copy that needs to change.",
+      "premium": false
+    },
+    {
+      "title": "Hand it over as a screenshot",
+      "text": "Select just that part of the page, with your marks on it, and copy it into the ticket or the chat.",
+      "premium": false
+    }
+  ],
+  "tools": [
+    {
+      "icon": "pencil-simple",
+      "label": "Boxes, lines and text",
+      "premium": false
+    },
+    {
+      "icon": "highlighter",
+      "label": "Highlighter",
+      "premium": false
+    },
+    {
+      "icon": "chat-circle-text",
+      "label": "Comments",
+      "premium": false
+    },
+    {
+      "icon": "image-square",
+      "label": "Area screenshots",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Mark up the live build, as many times as you like",
+    "Area screenshots with your marks, copied or saved",
+    "Record the tab with your voice and camera, saved to your device"
+  ],
+  "premiumAdds": [
+    "Styled screenshots, on a background of your choice",
+    "Marks that follow the page as you scroll",
+    "Send recordings as a link instead of a file"
+  ],
+  "faqs": [
+    {
+      "q": "Does it change the page I’m reviewing?",
+      "a": "No. Your marks sit over the page; the site itself isn’t touched."
+    },
+    {
+      "q": "Will my notes still be there if I reload?",
+      "a": "Yes. Your marks stay through tab switches and reloads until you clear them."
+    }
+  ],
+  "related": [
+    "client-feedback",
+    "bug-reporting-and-qa",
+    "how-to-guides-and-docs"
+  ],
+  "ctaHeading": "Send your next review in one go",
+  "heroFigure": {
+    "wide": "scenes/design-review/hero-wide.svg",
+    "narrow": "scenes/design-review/hero-narrow.svg"
+  }
+}

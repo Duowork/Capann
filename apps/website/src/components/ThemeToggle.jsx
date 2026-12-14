@@ -1,62 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { Moon, Sun } from '@phosphor-icons/react'
+import { currentTheme, subscribeTheme, toggleTheme } from '../theme.js'
+import IconButton from './ui/IconButton.jsx'
 
-// Dark is the default; a visitor's choice is remembered in this browser. The
-// inline script in index.html applies a saved choice before the first paint,
-// so a light-mode visitor never sees a dark flash. Keep its key and colours in
-// step with these.
-export const THEME_KEY = 'capann-theme'
-const THEME_COLOR = { dark: '#141417', light: '#F6F5F2' }
+/** Pre-rendered pages are written in the default theme. */
+const serverTheme = () => 'dark'
 
-function readTheme() {
-  return typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
-}
-
-function applyTheme(theme) {
-  const root = document.documentElement
-  if (theme === 'light') root.dataset.theme = 'light'
-  else delete root.dataset.theme
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme])
-}
-
-/** The sun/moon button in the nav: a sun while dark (switch to light), a moon while light. */
+/**
+ * The theme switch in the nav: a sun while dark, a moon while light. The label
+ * names the action ("Switch to light mode"), not the state. Both icons are
+ * drawn and the page's theme shows one (components.css), so a pre-rendered
+ * page shows the right one before it hydrates.
+ */
 export default function ThemeToggle({ className = '' }) {
-  const [theme, setTheme] = useState(readTheme)
-
-  // Another tab changed it: follow along.
-  useEffect(() => {
-    const onStorage = (event) => {
-      if (event.key !== THEME_KEY) return
-      const next = event.newValue === 'light' ? 'light' : 'dark'
-      applyTheme(next)
-      setTheme(next)
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
-
-  const next = theme === 'dark' ? 'light' : 'dark'
-  const Icon = theme === 'dark' ? Sun : Moon
-
-  function toggle() {
-    applyTheme(next)
-    try {
-      window.localStorage.setItem(THEME_KEY, next)
-    } catch {
-      /* storage can be unavailable (private modes); the switch still works for this page */
-    }
-    setTheme(next)
-  }
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme, serverTheme)
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={`Switch to ${next} mode`}
-      title={`Switch to ${next} mode`}
-      className={`cp-icon-button ${className}`}
-    >
-      <Icon size={20} weight="fill" aria-hidden="true" />
-    </button>
+    <IconButton label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme} className={className}>
+      <Sun aria-hidden="true" className="cp-theme-sun" />
+      <Moon aria-hidden="true" className="cp-theme-moon" />
+    </IconButton>
   )
 }

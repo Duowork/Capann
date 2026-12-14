@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,14 +13,20 @@
     <meta name="author" content="Duowork" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#141417" />
-    <!-- Apply a saved light theme before the first paint (see src/components/ThemeToggle.jsx). -->
+    <!-- Apply the saved theme before the first paint, so there's no flash. Dark is the
+         default and the OS setting is not followed. Keep in step with src/theme.js.
+         The `js` class says scripts run: without it, drawn scenes show their marks
+         finished (use-case-page.css). -->
     <script>
-      try {
-        if (localStorage.getItem('capann-theme') === 'light') {
-          document.documentElement.dataset.theme = 'light'
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#F6F5F2')
-        }
-      } catch (e) {}
+      (function () {
+        document.documentElement.classList.add('js')
+        var theme = 'dark'
+        try {
+          if (localStorage.getItem('capann-theme') === 'light') theme = 'light'
+        } catch (e) {}
+        document.documentElement.setAttribute('data-theme', theme)
+        if (theme === 'light') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#F6F5F2')
+      })()
     </script>
 
     <!-- Open Graph -->
@@ -34,7 +40,7 @@
       content="Annotate and record any webpage free. Premium ($10/month) shares your recordings as links."
     />
     <meta property="og:image" content="https://capann.duowork.tech/og-image.png" />
-    <meta property="og:image:alt" content="Capann logo: screen annotation and recording for your browser" />
+    <meta property="og:image:alt" content="The Capann logo" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
 
@@ -46,15 +52,12 @@
       content="Annotate and record any webpage free. Premium ($10/month) shares your recordings as links."
     />
     <meta name="twitter:image" content="https://capann.duowork.tech/og-image.png" />
-    <meta name="twitter:image:alt" content="Capann logo: screen annotation and recording for your browser" />
+    <meta name="twitter:image:alt" content="The Capann logo" />
 
-    <link rel="icon" href="/favicon/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon/favicon-16.png" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32.png" />
-    <link rel="apple-touch-icon" href="/png/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700&family=Sora:wght@300;400;500&display=swap" rel="stylesheet" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/brand/capann-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",

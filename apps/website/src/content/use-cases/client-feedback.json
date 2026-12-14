@@ -1,0 +1,104 @@
+{
+  "slug": "client-feedback",
+  "order": 11,
+  "pageTitle": "Capann for client feedback",
+  "name": "Client feedback",
+  "h1": "Feedback on the live page, not in a PDF",
+  "lead": "Pin each comment to the part of the page it’s about, numbered and in order, and send it as one link.",
+  "heroCaption": "Feedback on a coffee shop’s new home page. Three numbered pins sit on the page and the same three notes are listed beside it.",
+  "steps": [
+    {
+      "title": "Open the page you’re reviewing",
+      "text": "Open the client’s page or your draft in Chrome and press the shortcut.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Pin each point",
+      "text": "Drop numbered pins where each change goes, so nothing is ambiguous.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Highlight the copy",
+      "text": "Highlight the words that need to change and say what they should say.",
+      "premium": false
+    },
+    {
+      "title": "Send it as one link",
+      "text": "Share every note as one link, instead of a deck of screenshots.",
+      "premium": true
+    }
+  ],
+  "tools": [
+    {
+      "icon": "chat-circle-text",
+      "label": "Comments and pins",
+      "premium": false
+    },
+    {
+      "icon": "highlighter",
+      "label": "Highlighter",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Boxes and arrows",
+      "premium": false
+    },
+    {
+      "icon": "image-square",
+      "label": "Area screenshots",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Comment and pin on any live page",
+    "Area screenshots with your notes, copied or saved",
+    "Record the tab with your voice and camera, saved to your device"
+  ],
+  "premiumAdds": [
+    "Send your feedback as one link",
+    "Marks that follow the page as you scroll",
+    "Styled screenshots, on a background of your choice"
+  ],
+  "faqs": [
+    {
+      "q": "Does my client need Capann?",
+      "a": "No. They see your notes in the screenshot, the recording or the link you send."
+    },
+    {
+      "q": "Will my notes stay if I reload the page?",
+      "a": "Yes. Your marks stay through tab switches and reloads until you clear them."
+    }
+  ],
+  "related": [
+    "design-review",
+    "bug-reporting-and-qa",
+    "project-management"
+  ],
+  "ctaHeading": "Send your next round of feedback in one go",
+  "heroFigure": {
+    "wide": "scenes/client-feedback/hero-wide.svg",
+    "narrow": "scenes/client-feedback/hero-narrow.svg"
+  }
+}

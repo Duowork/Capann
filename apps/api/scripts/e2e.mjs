@@ -286,9 +286,29 @@ r = await webhook(second);
 ok(r.status === 200 && r.data.applied === false, "the same payment twice adds days once");
 r = await call("POST", "/api/upload", { token: session, body: tinyWebm, headers: { "content-type": "video/webm" } });
 ok(r.status === 201, "days bought once include links", r.status);
+// --- Monthly from the website: no session, for the email typed there
+for (const bad of ["", "not-an-email", 7, undefined]) {
+  r = await call("POST", "/api/checkout/monthly", { json: { email: bad } });
+  ok(r.status === 400 && r.data.error.code === "INVALID_EMAIL", `monthly checkout refuses ${JSON.stringify(bad)}`, r.data.error?.message);
+}
+const visitorEmail = `Visitor+${randomUUID().slice(0, 8)}@Example.com`;
+r = await call("POST", "/api/checkout/monthly", { json: { email: visitorEmail } });
+const monthly = bachs.requests.at(-1).body;
+ok(r.status === 200 && r.data.url === CHECKOUT_URL && monthly.customer?.email === visitorEmail.toLowerCase()
+  && monthly.product_cart[0].product_id === PRODUCT_ID && monthly.product_cart[0].pricing.price_type === "fixed"
+  && monthly.product_cart[0].pricing.amount === "10.00" && monthly.billing_currency === "USD"
+  && monthly.customer_bears_fee === false && !("metadata" in monthly), "monthly checkout is for the typed email and the Premium product");
+r = await call("POST", "/api/checkout/monthly", { json: { email: email.toUpperCase() } });
+ok(await paid() && r.status === 200 && r.data.url === CHECKOUT_URL, "an address with Premium gets the same answer, so nobody can probe it");
+bachs.failNext = true;
+r = await call("POST", "/api/checkout/monthly", { json: { email: visitorEmail } });
+ok(r.status === 502 && r.data.error.code === "CHECKOUT_FAILED", "Bachs error -> 502");
+
 let limited;
 for (let i = 0; i < 10 && limited?.status !== 429; i++) limited = await call("POST", "/api/checkout/days", { json: { days: 5 } });
-ok(limited.status === 429 && Number(limited.headers.get("retry-after")) > 0, "day checkouts are limited per visitor");
+ok(limited.status === 429 && Number(limited.headers.get("retry-after")) > 0, "the website's checkouts are limited per visitor");
+r = await call("POST", "/api/checkout/monthly", { json: { email: visitorEmail } });
+ok(r.status === 429, "monthly and day checkouts share the limit");
 
 // --- CORS
 res = await fetch(`${BASE}/api/links/list`, { method: "OPTIONS", headers: { origin: "http://localhost:5173", "access-control-request-method": "GET" } });

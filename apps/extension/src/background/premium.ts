@@ -18,7 +18,7 @@ import {
   requestMagicLink,
   startCheckout,
 } from "@capann/api-client";
-import type { PingReply, RefreshReply, SessionReply } from "@capann/contract";
+import type { CheckoutReply, PingReply, RefreshReply, SessionReply } from "@capann/contract";
 import {
   accountSummary,
   clearSession,
@@ -80,6 +80,31 @@ export async function shareRequestForStop(): Promise<ShareRequest | undefined> {
   const [session, prefs] = await Promise.all([loadSession(), loadPrefs()]);
   if (!session?.paid) return undefined;
   return { token: session.token, copyPreference: prefs.copyPreference };
+}
+
+/**
+ * The website's "Get Premium": a monthly checkout for the signed-in address,
+ * which the website then opens in its own tab. Signed out (or the session ran
+ * out), the website asks for an email instead.
+ */
+async function checkoutForWebsite(): Promise<CheckoutReply> {
+  const session = await loadSession();
+  if (!session) return { ok: true, status: "signed-out" };
+  try {
+    const { url } = await startCheckout(API_URL, session.token);
+    return { ok: true, status: "checkout", url };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await clearSession();
+      return { ok: true, status: "signed-out" };
+    }
+    if (error instanceof ApiError && error.code === "ALREADY_PAID") {
+      // Upgraded elsewhere: catch up, so the panel shows Premium too.
+      await refreshAccount(true);
+      return { ok: true, status: "already-paid" };
+    }
+    return failure(error, "Capann couldn't open checkout. Try again.");
+  }
 }
 
 async function markUnpaid(): Promise<void> {
@@ -215,7 +240,8 @@ export function handlePremiumMessage(
 
 /**
  * The website hands over a session after `/verify` (see the website notes in
- * `learn/backend.md`). Only the configured site origin is accepted, and the
+ * `learn/backend.md`), and its pricing asks for a monthly checkout
+ * (`capann-checkout`). Only the configured site origin is accepted, and the
  * token is checked with the server before it is stored, so a page can't plant
  * an arbitrary string.
  */
@@ -225,7 +251,7 @@ export function registerWebsiteMessaging(): void {
       message: WebsiteToExtensionMessage,
       sender,
       // Replies are part of @capann/contract: the website reads them.
-      sendResponse: (reply: PingReply | SessionReply | RefreshReply) => void,
+      sendResponse: (reply: PingReply | SessionReply | RefreshReply | CheckoutReply) => void,
     ) => {
       if (sender.origin !== SITE_URL || !message || typeof message !== "object") {
         sendResponse({ ok: false, error: "Not allowed." });
@@ -261,6 +287,10 @@ export function registerWebsiteMessaging(): void {
             paid: account.paid,
           } satisfies RefreshReply),
         );
+        return true;
+      }
+      if (message.kind === "capann-checkout") {
+        void checkoutForWebsite().then(sendResponse);
         return true;
       }
       sendResponse({ ok: false, error: "Unknown request." });

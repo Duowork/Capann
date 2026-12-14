@@ -1,0 +1,107 @@
+{
+  "slug": "remote-work",
+  "order": 5,
+  "pageTitle": "Capann for remote work",
+  "name": "Remote work",
+  "h1": "Swap the meeting for a two-minute update",
+  "lead": "Record your screen with your marks and your face in the corner, so the team gets the update when it suits them.",
+  "heroCaption": "A handoff before a day off. The checklist is marked up and recorded, then sent to a teammate as a short video.",
+  "steps": [
+    {
+      "title": "Open Capann on the doc",
+      "text": "Open the plan, the board or the doc you’re updating people on, and press the shortcut.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Point at what’s next",
+      "text": "Draw an arrow to the next task and say who it’s for, right on the page.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Record a two-minute update",
+      "text": "Turn on your camera and microphone, talk it through, and stop when you’re done. It saves to your device.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Stop and save, while recording"
+      }
+    },
+    {
+      "title": "Send a link, not a meeting invite",
+      "text": "Paste the update into chat as a link. Your team watches it when they’re ready.",
+      "premium": true
+    }
+  ],
+  "tools": [
+    {
+      "icon": "pencil-simple",
+      "label": "Arrows and text",
+      "premium": false
+    },
+    {
+      "icon": "chat-circle-text",
+      "label": "Comments",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Mark up any page you need to explain",
+    "Record the tab with your voice and camera, saved to your device",
+    "Screenshots with your marks, to drop into chat"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file",
+    "Marks that follow the page as you scroll",
+    "Styled screenshots, on a background of your choice"
+  ],
+  "faqs": [
+    {
+      "q": "How long can a recording be?",
+      "a": "As long as you need. Short ones are easier for your team to watch."
+    },
+    {
+      "q": "Where do recordings go?",
+      "a": "They save to your device as a video file. With Premium you can send them as a link instead."
+    }
+  ],
+  "related": [
+    "business-communication",
+    "project-management",
+    "screen-recording"
+  ],
+  "ctaHeading": "Cancel one meeting this week",
+  "heroFigure": {
+    "wide": "scenes/remote-work/hero-wide.svg",
+    "narrow": "scenes/remote-work/hero-narrow.svg"
+  }
+}

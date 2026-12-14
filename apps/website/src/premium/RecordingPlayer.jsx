@@ -1,33 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowSquareOut, XCircle } from '@phosphor-icons/react'
+import { ArrowLeft } from '@phosphor-icons/react'
+import TextLink from '../components/ui/TextLink.jsx'
+import { formatSize } from './link-format.js'
+import { CopyLinkButton, TimeLeft } from './LinkParts.jsx'
 
-// Session playback (Premium): "Play" on /view-my-links opens the recording in
-// this modal, in a plain HTML5 <video> streamed from the link itself (the API
-// serves byte ranges). A native <dialog> opened with showModal() traps focus
-// and closes on Esc; focus goes back to the Play button afterwards.
+// Session playback (Premium): Play on /view-my-links opens the recording on
+// its own page (`?play=<id>`, so the browser's Back returns to the list), in
+// a plain HTML5 <video> streamed from the link itself (the API serves byte
+// ranges). Focus goes to the title when it opens.
 //
 // MediaRecorder writes WebM without a duration, so Chrome reports Infinity and
 // the seek bar can't work. Seeking far past the end once makes the browser find
 // the real duration; then it rewinds and plays. The extension's Links tab
 // (apps/extension/src/sidepanel/player-dialog.tsx) does the same.
 
-const ICON_BUTTON = 'cp-icon-button w-10 h-10'
-
-export function RecordingPlayer({ item, title, onClose }) {
-  const dialogRef = useRef(null)
+/**
+ * `backTo` is the list's URL; `onBack` may take over the click (to go back in
+ * history instead). `onCopied(copied)` lets the page announce a copy.
+ */
+export function RecordingPlayer({ item, title, remainingMs, backTo, onBack, onCopied }) {
+  const titleRef = useRef(null)
   const fixingRef = useRef(false)
   const [failed, setFailed] = useState(false)
-  const titleId = `player-${item.id}`
+  const size = formatSize(item.size)
 
   useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return undefined
-    const opener = document.activeElement
-    dialog.showModal()
-    return () => {
-      if (dialog.open) dialog.close()
-      opener?.focus?.()
-    }
+    titleRef.current?.focus({ preventScroll: true })
   }, [])
 
   const start = (video) => {
@@ -50,30 +48,40 @@ export function RecordingPlayer({ item, title, onClose }) {
   }
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      onClose={onClose}
-      // A click on the backdrop lands on the dialog element itself.
-      onClick={(event) => {
-        if (event.target === event.currentTarget) event.currentTarget.close()
-      }}
-      className="w-[min(100vw-24px,960px)] max-w-none max-h-[calc(100dvh-24px)] m-auto p-4 sm:p-5 cp-dialog"
-    >
-      <div className="flex items-center gap-3 mb-4">
-        <h2 id={titleId} className="flex-1 min-w-0 m-0 text-[15.5px] font-medium truncate">
-          {title}
-        </h2>
-        <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab" className={ICON_BUTTON}>
-          <ArrowSquareOut size={21} weight="fill" aria-hidden="true" />
-        </a>
-        <button type="button" autoFocus aria-label="Close" title="Close" onClick={() => dialogRef.current?.close()} className={ICON_BUTTON}>
-          <XCircle size={26} weight="fill" aria-hidden="true" />
-        </button>
+    <>
+      <div className="pp-top">
+        <div className="pp-id">
+          <TextLink variant="muted" to={backTo} onClick={onBack} className="pp-back">
+            <ArrowLeft aria-hidden="true" />
+            Your links
+          </TextLink>
+          <h1 ref={titleRef} tabIndex={-1} className="pp-title">
+            {title}
+          </h1>
+          <p className="pp-meta">
+            <TimeLeft remainingMs={remainingMs} />
+            {size && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{size}</span>
+              </>
+            )}
+          </p>
+        </div>
+        <div className="pp-actions">
+          <CopyLinkButton url={item.url} onResult={onCopied} />
+        </div>
       </div>
+
       {failed ? (
-        <p role="alert" className="m-0 px-2 py-10 text-center text-[15px] text-error">
-          This recording can’t play here. Open it in a new tab instead.
+        <p className="pp-error" role="alert">
+          <span>
+            This recording can’t play here.{' '}
+            <TextLink href={item.url} external>
+              Open it in a new tab
+            </TextLink>{' '}
+            instead.
+          </span>
         </p>
       ) : (
         <video
@@ -81,13 +89,14 @@ export function RecordingPlayer({ item, title, onClose }) {
           controls
           playsInline
           preload="metadata"
+          aria-label={title}
           onLoadedMetadata={onMetadata}
           onDurationChange={fixDuration}
           onTimeUpdate={fixDuration}
           onError={() => setFailed(true)}
-          className="block w-full max-h-[72dvh] rounded-[18px] bg-ink"
+          className="pp-video"
         />
       )}
-    </dialog>
+    </>
   )
 }

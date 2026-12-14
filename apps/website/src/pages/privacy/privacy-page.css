@@ -1,0 +1,56 @@
+/*
+ * /privacy, Phase 7 of the redesign: ContentsList, DocumentText and
+ * DetailsList. Ported from Phase 7's reference/privacy-premium.css with the
+ * same values. Deliberate changes:
+ * - The current contents link is `aria-current="location"` (the ARIA value for
+ *   a place in a page), so the rules match any `aria-current`.
+ * - `.pv-foot` is left out: the frame's footer keeps its shared gap.
+ * - The design's preview helpers (`is-hover`, `is-focus`, `is-current`) are
+ *   left out.
+ */
+@layer components {
+  .pv-head { padding-top: clamp(136px, 12vw, 176px); max-width: 72ch; }
+  .pv-intro { display: grid; gap: 16px; margin-top: 24px; }
+  .pv-intro p { margin: 0; max-width: 62ch; font: 300 17px/1.6 var(--font-sans); color: var(--text-body); }
+  .pv-date { margin: 32px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .pv-rule { height: 0; border: 0; border-top: 1px solid var(--hairline); margin: clamp(48px, 6vw, 88px) 0 0; }
+  .pv-body { display: grid; grid-template-columns: 260px minmax(0, 76ch); column-gap: 64px; align-items: stretch; margin-top: 48px; }
+  @media (max-width: 1023px) { .pv-body { grid-template-columns: minmax(0, 1fr); } .pv-aside { display: none; } }
+
+  /* ContentsList */
+  .pv-toc { position: sticky; top: 112px; }
+  .pv-toc__h { margin: 0 0 14px; font: 500 14px/1.4 var(--font-sans); color: var(--text-primary); }
+  .pv-toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--hairline); width: 260px; }
+  .pv-toc a { position: relative; display: block; padding: 7px 0 7px 16px; font: 400 14px/1.45 var(--font-sans); color: var(--text-muted); text-decoration: none; border-radius: 0 6px 6px 0; transition: color var(--duration-fast) var(--ease-out); }
+  .pv-toc a:hover { color: var(--text-primary); }
+  .pv-toc a[aria-current] { color: var(--text-primary); }
+  .pv-toc a[aria-current]::before { content: ""; position: absolute; left: -1.5px; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: var(--indicator); }
+  .pv-toc a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+
+  /* DocumentText */
+  .pv-doc { min-width: 0; }
+  .pv-sec { scroll-margin-top: 104px; }
+  .pv-sec + .pv-sec { margin-top: 48px; padding-top: 48px; border-top: 1px solid var(--hairline); }
+  .pv-h2 { margin: 0 0 28px; font: 500 30px/1.2 var(--font-sans); font-size: clamp(24px, 2.2vw, 30px); letter-spacing: -0.02em; color: var(--text-primary); text-wrap: balance; }
+  .pv-h3 { margin: 32px 0 10px; font: 500 16px/1.45 var(--font-sans); color: var(--text-primary); }
+  .pv-h2 + .pv-h3 { margin-top: 0; }
+  .pv-p { margin: 0 0 16px; max-width: 70ch; font: 300 16px/1.8 var(--font-sans); color: var(--text-body); text-wrap: pretty; }
+  .pv-p:last-child { margin-bottom: 0; }
+  .pv-ul { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; max-width: 70ch; }
+  .pv-ul li { position: relative; padding-left: 20px; font: 300 16px/1.8 var(--font-sans); color: var(--text-body); }
+  .pv-ul li::before { content: ""; position: absolute; left: 4px; top: 0.8em; width: 5px; height: 5px; border-radius: 999px; background: var(--text-muted); }
+  .pv-lead { font-weight: 500; color: var(--text-primary); }
+
+  /* DetailsList */
+  .pv-dl { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px 24px; margin: 24px 0 0; max-width: 70ch; font: 400 15px/1.6 var(--font-sans); }
+  .pv-dl dt { color: var(--text-muted); }
+  .pv-dl dd { margin: 0; color: var(--text-body); }
+  .pv-dl dd.is-strong { font-weight: 500; color: var(--text-primary); }
+  @media (max-width: 639px) { .pv-dl { grid-template-columns: 1fr; gap: 2px; } .pv-dl dd + dt { margin-top: 14px; } }
+
+  /* Closing line */
+  .pv-close { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--hairline); font: 400 15px/1.6 var(--font-sans); color: var(--text-muted); }
+  .pv-close p { margin: 0; }
+
+  @media (prefers-reduced-motion: reduce) { .pv-toc a { transition: none; } }
+}

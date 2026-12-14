@@ -4,4 +4,6 @@ dist/
 .DS_Store
 dist.zip
 .env
+.dev.vars.example
 test-card.txt
+todo

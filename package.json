@@ -23,10 +23,10 @@
     "api:test": "npm run test:e2e -w @capann/api",
     "api:deploy": "npm run deploy -w @capann/api",
     "api:wrangler-login": "npm run login -w @capann/api",
+    "design:tokens": "npm run tokens -w @capann/design",
     "website:dev": "npm run dev -w @capann/website",
     "website:build": "npm run build -w @capann/website",
     "website:preview": "npm run preview -w @capann/website",
-    "website:lint": "npm run lint -w @capann/website",
-    "website:capture": "npm run capture:product -w @capann/website --"
+    "website:lint": "npm run lint -w @capann/website"
   }
 }

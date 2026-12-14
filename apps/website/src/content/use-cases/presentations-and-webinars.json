@@ -1,0 +1,104 @@
+{
+  "slug": "presentations-and-webinars",
+  "order": 12,
+  "pageTitle": "Capann for presentations and webinars",
+  "name": "Presentations and webinars",
+  "h1": "Steer the room while you share",
+  "lead": "Spotlight the point you’re making, keep time on screen, and blank the screen when you want everyone’s attention.",
+  "heroCaption": "A roadmap shared in a meeting room. The presenter spotlights stage five, points at it with the laser, and the timer shows time left.",
+  "steps": [
+    {
+      "title": "Open your slides in Chrome",
+      "text": "Present from a page or slides in Chrome, and open Capann over them.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Spotlight the point",
+      "text": "Dim everything but the part you’re talking about, and point with the laser.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Keep time on screen",
+      "text": "Run a timer in the corner so you finish on time, without checking your phone.",
+      "premium": false
+    },
+    {
+      "title": "Blank the screen for questions",
+      "text": "Black out the screen when you want the room’s attention on you, then bring it back.",
+      "premium": false
+    }
+  ],
+  "tools": [
+    {
+      "icon": "cursor-click",
+      "label": "Laser and spotlight",
+      "premium": false
+    },
+    {
+      "icon": "timer",
+      "label": "Timer",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Circles and arrows",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Spotlight, laser and draw while you present",
+    "Timer and blank screen",
+    "Record the tab with your voice and camera, saved to your device"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file for everyone who registered",
+    "Marks that follow the page as you scroll",
+    "Styled screenshots, on a background of your choice for your slides"
+  ],
+  "faqs": [
+    {
+      "q": "Does it work with my slides?",
+      "a": "If they open in Chrome, yes. Capann draws over the page you present from."
+    },
+    {
+      "q": "Can I record the webinar?",
+      "a": "Yes. Record the tab with your voice and camera; it saves to your device."
+    }
+  ],
+  "related": [
+    "business-communication",
+    "e-learning",
+    "sales-demos"
+  ],
+  "ctaHeading": "Give your next talk a spotlight",
+  "heroFigure": {
+    "wide": "scenes/presentations-and-webinars/hero-wide.svg",
+    "narrow": "scenes/presentations-and-webinars/hero-narrow.svg"
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "slug": "e-learning",
+  "order": 6,
+  "pageTitle": "Capann for e-learning",
+  "name": "E-learning",
+  "h1": "Teach on the page itself",
+  "lead": "Point with the laser, highlight the key term and circle the idea, then keep the lesson as a recording your class can watch again.",
+  "heroCaption": "A student in a live lesson. Capann is recording the class on the teacher’s screen, so anyone who missed it can watch it later.",
+  "steps": [
+    {
+      "title": "Open your lesson page",
+      "text": "Open the page, the slide or the diagram you’re teaching from, and press the shortcut.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Point with the laser",
+      "text": "Move the laser as you talk, and highlight the term you want the class to remember.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Circle the key idea",
+      "text": "Circle it and add a short note, so it’s still clear when they revise.",
+      "premium": false
+    },
+    {
+      "title": "Record the lesson as you give it",
+      "text": "Record with your camera and voice while you teach. It saves to your device for the class to watch again.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Stop and save, while recording"
+      }
+    }
+  ],
+  "tools": [
+    {
+      "icon": "cursor-click",
+      "label": "Laser and spotlight",
+      "premium": false
+    },
+    {
+      "icon": "highlighter",
+      "label": "Highlighter",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Circles and text",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Teach on any page, slide or diagram in Chrome",
+    "Highlight, circle and point as you go",
+    "Record the tab with your voice and camera, saved to your device"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file, for your class",
+    "Styled screenshots, on a background of your choice for handouts",
+    "Marks that follow the page as you scroll"
+  ],
+  "faqs": [
+    {
+      "q": "Do my students need Capann?",
+      "a": "No. They see your marks on the call, or watch the recording you share."
+    },
+    {
+      "q": "Can I clear the board between topics?",
+      "a": "Yes. Press Alt + Shift + C to clear the tab’s marks."
+    }
+  ],
+  "related": [
+    "presentations-and-webinars",
+    "screen-recording",
+    "how-to-guides-and-docs"
+  ],
+  "ctaHeading": "Teach your next lesson with a laser",
+  "heroFigure": {
+    "wide": "scenes/e-learning/hero-wide.svg",
+    "narrow": "scenes/e-learning/hero-narrow.svg"
+  }
+}

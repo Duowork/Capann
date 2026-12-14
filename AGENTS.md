@@ -29,10 +29,10 @@ code that crosses between them lives in `packages/`.
 |---|---|---|
 | `apps/extension/` | `@capann/extension` | The Chrome extension (everything under [Architecture](#architecture)) |
 | `apps/api/` | `@capann/api` | The Premium Cloudflare Worker ([Premium Backend](#premium-backend)) |
-| `apps/website/` | `@capann/website` | The website at capann.duowork.tech: landing, playground, privacy, and the Premium pages `/verify`, `/view-my-links`, `/upgraded` (its own `AGENTS.md`) |
+| `apps/website/` | `@capann/website` | The website at capann.duowork.tech: landing, the use case pages (pre-rendered at build), the samples page and the playground, privacy, and the Premium pages `/verify`, `/view-my-links`, `/upgraded` (its own `AGENTS.md`) |
 | `packages/contract/` | `@capann/contract` | What crosses a boundary: API request/response types, error codes, route paths, limits, website → extension messages and replies |
 | `packages/api-client/` | `@capann/api-client` | Client for the API's JSON routes, built on Fetchfully (`fetchfully` on npm), plus `ApiError`; used by the extension, usable by the website |
-| `packages/design/` | `@capann/design` | The design system (`capann.css`): tokens for dark and light, foundation, and components; the website imports it, the extension mirrors it ([Design System](#design-system)) |
+| `packages/design/` | `@capann/design` | The design system. The website redesign's tokens (`tokens.json`, generated into `tokens.css` by `npm run design:tokens`), base styles (`base.css`) and components (`components.css`: the frame and the core components); and `capann.css`, the older tokens and components that pages not yet redesigned still use and the extension mirrors ([Design System](#design-system)) |
 
 - **One install, one lockfile** at the root. `tsconfig.base.json` holds the
   shared compiler options; each workspace extends it and adds only its runtime
@@ -62,8 +62,8 @@ code that crosses between them lives in `packages/`.
 - **Root scripts:** `npm run typecheck` (every workspace); `build`, `build:free`,
   `build:premium`, `build:dev`, `build:backend`, `watch*` (extension); `test:wiring`,
   `test:premium`; `api:dev`, `api:test`, `api:deploy`; `website:dev`,
-  `website:build`, `website:preview`, `website:lint`, `website:capture` (the
-  website's product shots, from the real extension).
+  `website:build`, `website:preview`, `website:lint`; `design:tokens` (regenerate
+  `packages/design/tokens.css` from `tokens.json`).
 - **Deploys:** the API with `npm run api:deploy` (Wrangler), to
   `https://capann-api.usecapann.workers.dev` (no custom domain yet; the address
   is in `capann.config.json` and the website's `src/premium/config.js`). The website is
@@ -179,7 +179,7 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 | Feature | Without Premium | Code |
 |---|---|---|
 | **7-day shareable links**: stopping a recording uploads it and copies its link | Saved to the computer | [Premium Share Links](#premium-share-links) |
-| **Session playback**: **Play** on a link opens it in a modal HTML5 player (no watch page) | — | side panel Links tab (`src/sidepanel/player-dialog.tsx`), website `/view-my-links` (`apps/website/src/premium/RecordingPlayer.jsx`) |
+| **Session playback**: **Play** on a link opens it in an HTML5 player: a modal in the side panel, its own page on the website (`/view-my-links?play=<id>`; no public watch page) | — | side panel Links tab (`src/sidepanel/player-dialog.tsx`), website `/view-my-links` (`apps/website/src/premium/RecordingPlayer.jsx`) |
 | **Scrolling marks**: annotations scroll with the page | Marks stay fixed on screen; after scrolling with marks, a one-time nudge in Mark screen (premium build only) | `page-space.ts`, the document space in `OverlayApp.tsx` |
 | **Screenshot styling**: background, padding, corners, shadow, border | Plain screenshot, no frame | `screenshot-style.ts`, `style-panel.tsx` |
 | **Browser AI** (future): page description, annotated page description, playback transcripts, playback summary with a call to action | — | not built |
@@ -192,6 +192,15 @@ offers the subscription instead. Only the website sells it, without a sign-in
 and the extension gets it by signing in with that address. The website's button
 is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs
 keys and a Premium listing in the Web Store.
+
+The monthly plan sells in two places: the extension's Upgrade (`POST /api/checkout`,
+for the signed-in address) and the website's pricing ("Get Premium", and "Subscribe"
+at 30 days). Bachs needs an email to start a subscription, so the website first asks
+Capann (`capann-checkout`), which checks out its signed-in address the same way (or
+answers `signed-out` / `already-paid`); without a signed-in Premium build it asks the
+visitor for an email and calls `POST /api/checkout/monthly`, which needs no sign-in
+and never says whether an address already has Premium. Checkout is Bachs' own page;
+it returns to `/upgraded`.
 
 Both players work around MediaRecorder's WebM having no duration (Chrome
 reports Infinity and can't seek): on metadata they seek far past the end once,
@@ -399,7 +408,7 @@ under [Repository Layout](#repository-layout).
 
 1. The user invokes Capann from the action or `Alt+Shift+S`. That invocation is what grants `tabCapture` for that tab.
 2. The service worker messages the tab's content script; the in-page **chooser** opens.
-3. `overlay.tsx` creates `#capann-host`, attaches a Shadow DOM, and mounts `OverlayApp` (host starts `visibility: hidden` until recording state is known, so persisted annotations never flash into a capture). It also creates `#capann-recording-host`, a separate always-visible host for the recording chip.
+3. `overlay.tsx` creates `#capann-host`, attaches a Shadow DOM, and mounts `OverlayApp` (host starts `visibility: hidden` until recording state is known, so persisted annotations never flash into a capture). It also creates `#capann-recording-host`, a separate always-visible host for the recording chip. The website's `/samples` page tells whether Capann is installed by looking for `#capann-host` (`apps/website/src/capann-detect.js`), so keep that id, or change both together.
 4. `OverlayApp` owns two sibling views inside `CapannShell`: **Annotate** and **Record**.
 5. Annotate uses two stacked canvases — bottom for committed objects, top for pointer input, previews, and selection handles.
 6. Record pre-warms the offscreen recorder; Start counts down on screen (3/5/10 s), then mints a `tabCapture` stream ID, hands it to the offscreen document, and that document composes/encodes. The recorder streams camera preview frames to the chip, which draws the bottom-right circular bubble as part of the captured tab.
@@ -508,13 +517,21 @@ Capann uses a dark, translucent, frosted-glass design system optimized for scree
 `packages/design/capann.css` (`@capann/design`) is the canonical reference:
 the tokens for both themes (dark default, light), the foundation (type,
 layout, radius, elevation, glass, motion, toolbar geometry), and the
-components (website: `cp-button`, `cp-link`, `cp-icon-button`, `cp-glass`,
-`cp-title`, `cp-lead`, `cp-notice`, `cp-list`, `cp-plan`, `cp-keycap`,
-`cp-dialog`; toolbar: `cp-panel`, `cp-tool`, `cp-swatch`, `cp-slider`,
+components (website: `cp-button`, `cp-icon-button`, `cp-glass`, `cp-title`,
+`cp-lead`, `cp-list`, `cp-keycap`; toolbar: `cp-panel`, `cp-tool`, `cp-swatch`, `cp-slider`,
 `cp-chip`, `cp-action`, `cp-float-chip`). It replaced `design-tokens.md`.
 The website imports it; the extension's inline styles mirror it (its Shadow
 DOM doesn't load the file yet), so change both together. Don't add colours,
 radii, or fonts outside it without flagging them there.
+
+**The website redesign** (branch `website-redesign`, one phase at a time) has its
+own tokens: `packages/design/tokens.json`, generated into `tokens.css`, with
+`base.css` for the page basics and the logo, and `components.css` for the frame
+(nav, phone menu, footer) and the core components (it took over `cp-link`,
+`cp-notice`, `cp-dialog` and `cp-plan` from `capann.css`). Edit `tokens.json` only, then run
+`npm run design:tokens`. The website loads them after `capann.css`, so pages move
+over one by one; the extension's toolbar values in `capann.css` are not part of
+the redesign. Details are in `apps/website/AGENTS.md`.
 
 **Colour roles:** violet is the one accent (primary action, active tool,
 focus); mint is recording, success, and Save; red (`#FCA5A5` on dark) is an
@@ -697,7 +714,7 @@ Manual checks worth running for any non-trivial change:
 - Zoom lens (1.5×/2×/3×, S/M/L) that follows the cursor and stays click-through
 - Screenshot: drag-to-select, annotate on a frozen image, frame style in the side panel (Premium), Copy/Save
 - Premium gates on annotation: scrolling marks (screen space without Premium) and screenshot styling
-- Session playback: a modal HTML5 player on the side panel's Links tab and the website's `/view-my-links`
+- Session playback: an HTML5 player, a modal on the side panel's Links tab and a page of its own on the website's `/view-my-links`
 
 ## Premium Backend
 
@@ -715,8 +732,9 @@ response shape, error code, route path, and limit the two agree on.
 - **Retention**: R2 lifecycle deletes both prefixes after 7 days (`apps/api/r2-lifecycle.json`);
   the Worker also refuses anything older than 7 days, because lifecycle deletion lags.
 - **Uploads re-check KV**, not the session's `paid` claim, which can be 30 days stale.
-- **Clients**: the extension (see below) and the website's `/verify`,
-  `/view-my-links`, and `/upgraded` (`apps/website/src/pages/`).
+- **Clients**: the extension (see below) and the website: `/verify`,
+  `/view-my-links`, and `/upgraded` (`apps/website/src/pages/`), and the pricing
+  section's checkouts (Pay-per-day, and monthly without a sign-in).
 - **Bachs** (docs.bachs.io; append `.md` to a page) is isolated in `apps/api/src/bachs.ts`:
   checkout sessions, webhook signature, and the five events it needs
   (`customer.subscription.created/updated/deleted`, `invoice.paid`, and `checkout.completed`
@@ -763,8 +781,9 @@ The extension half of Premium (premium build only; everything is behind `PREMIUM
 - **Clipboard.** The page copies the link with `navigator.clipboard` as soon as
   it exists. That needs the tab focused; otherwise the card shows a Copy button.
   There is no `clipboardWrite` permission on purpose (it adds an install warning).
-- **Playback.** **Play** on a link (Links tab, website `/view-my-links`) opens
-  it in a modal `<video>`; the link itself streams with byte ranges. See
+- **Playback.** **Play** on a link opens it in a `<video>`: a modal in the
+  Links tab, and on the website a player page at `/view-my-links?play=<id>`
+  (behind the same links token). The link itself streams with byte ranges. See
   [Premium Features](#premium-features) for the WebM duration fix.
 - **Side panel.** The Links tab of the shared side panel. `premium-open-links`
   calls `openSidePanel(sender, "links")` (background/side-panel.ts), which runs

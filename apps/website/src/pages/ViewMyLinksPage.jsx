@@ -1,76 +1,35 @@
-import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { ArrowClockwise, ArrowSquareOut, CheckCircle, Copy, Play, Timer } from '@phosphor-icons/react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { ArrowSquareOut, Play } from '@phosphor-icons/react'
 import { ApiError, listLinks } from '@capann/api-client'
 import { RETENTION_DAYS } from '@capann/contract'
+import Button from '../components/ui/Button.jsx'
+import { Notice } from '../components/ui/Feedback.jsx'
 import { API_URL } from '../premium/config.js'
-import { usePrivatePage } from '../premium/usePrivatePage.js'
-import { Lead, Notice, PageHeading, PremiumLayout, SECONDARY_BUTTON, StatusLine } from '../premium/PremiumLayout.jsx'
+import { formatSize, formatUploaded } from '../premium/link-format.js'
+import { CopyLinkButton, TimeLeft } from '../premium/LinkParts.jsx'
+import { Lead, Notices, PageTitle, PremiumPage, RetryButton, StatusLine } from '../premium/PremiumLayout.jsx'
 import { RecordingPlayer } from '../premium/RecordingPlayer.jsx'
+import { usePrivatePage } from '../premium/usePrivatePage.js'
 
 // /view-my-links?token=… — link recovery, emailed from the side panel's
 // "Lost a link?". The links token lasts 15 minutes and is reusable, so loading
-// on page load (and on reload) is fine. "Play" opens a recording in a modal
-// player (session playback), on this page; there is no separate watch page.
+// on page load (and on reload) is fine. One LinkRow per recording, newest
+// first; Play (or the row's date or address) opens the recording on its own
+// page, `?play=<id>` (RecordingPlayer), and leaving it puts focus back on that
+// row's Play.
 
 const EXPIRED_TOKEN = 'This link expired. Request a new one from Capann’s side panel (Lost a link?).'
 const TICK_MS = 30_000
-const DAY_MS = 24 * 60 * 60 * 1000
-const COPIED_MS = 2000
-
-const uploadedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
-function formatUploaded(iso) {
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? 'Unknown date' : uploadedFormat.format(date)
-}
-
-function formatSize(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return null
-  const mb = bytes / (1024 * 1024)
-  if (mb < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${mb.toFixed(mb < 100 ? 1 : 0)} MB`
-}
-
-function formatRemaining(ms) {
-  const totalMinutes = Math.floor(ms / 60_000)
-  const days = Math.floor(totalMinutes / 1440)
-  const hours = Math.floor((totalMinutes % 1440) / 60)
-  const minutes = totalMinutes % 60
-  if (days > 0) return `${days}d ${hours}h left`
-  if (hours > 0) return `${hours}h ${minutes}m left`
-  if (minutes > 0) return `${minutes}m left`
-  return 'Under 1m left'
-}
+const ANNOUNCE_MS = 2500
 
 function retentionDays(seconds) {
   const days = Math.round((Number(seconds) || 0) / 86_400)
   return days > 0 ? days : RETENTION_DAYS
 }
 
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    // No async clipboard (older browser or blocked): fall back to a selection.
-    const focused = document.activeElement
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;'
-    document.body.appendChild(area)
-    area.select()
-    let copied = false
-    try {
-      copied = document.execCommand('copy')
-    } catch {
-      copied = false
-    }
-    area.remove()
-    focused?.focus?.()
-    return copied
-  }
+function copyMessage(copied, uploaded) {
+  return copied ? `Link to the recording from ${uploaded} copied.` : 'Couldn’t copy the link. Open it and copy the address instead.'
 }
 
 /** Current time, refreshed every `intervalMs` and whenever the tab becomes visible. */
@@ -91,145 +50,94 @@ function useClock(intervalMs) {
   return now
 }
 
-/** Time left, as plain text: red under a day, when it's running out. */
-function Countdown({ remainingMs }) {
-  const expired = remainingMs <= 0
-  const soon = !expired && remainingMs < DAY_MS
-  const tone = soon ? 'text-error' : 'text-muted'
-  return (
-    <span className={`inline-flex items-center gap-1.5 text-[13.5px] leading-none tabular-nums ${tone}`}>
-      <Timer size={16} weight="fill" aria-hidden="true" />
-      {expired ? 'Expired' : formatRemaining(remainingMs)}
-    </span>
-  )
-}
-
-function LinkRow({ item, remainingMs, onCopied, onPlay }) {
-  const [copyState, setCopyState] = useState(null) // null | 'copied' | 'failed'
-  const resetTimer = useRef(0)
-  useEffect(() => () => clearTimeout(resetTimer.current), [])
-
-  const expired = remainingMs <= 0
-  const size = formatSize(item.size)
-  const labelId = `link-${item.id}-label`
+/** One shared recording. An expired one is greyed and has no actions. */
+function LinkRow({ item, remainingMs, onPlay, onCopied }) {
+  const live = remainingMs > 0
   const uploaded = formatUploaded(item.uploadedAt)
+  const size = formatSize(item.size)
+  const address = item.url.replace(/^https?:\/\//, '')
+  const labelId = `link-${item.id}-label`
+  const play = () => onPlay(item)
 
-  async function handleCopy() {
-    const copied = await copyText(item.url)
-    setCopyState(copied ? 'copied' : 'failed')
-    onCopied(copied ? `Link to the recording from ${uploaded} copied.` : 'Couldn’t copy the link. Open it and copy the address instead.')
-    clearTimeout(resetTimer.current)
-    resetTimer.current = setTimeout(() => setCopyState(null), COPIED_MS)
-  }
-
-  const smallButton = 'cp-button gap-1.5 px-3 sm:px-4 py-2.5 text-[13.5px] whitespace-nowrap'
+  const date = <time dateTime={item.uploadedAt}>{uploaded}</time>
+  // Cut in the middle: the head takes the ellipsis, the last four characters stay.
+  const url = (
+    <>
+      <span className="lr__head">{address.slice(0, -4)}</span>
+      <span className="lr__tail">{address.slice(-4)}</span>
+    </>
+  )
 
   return (
-    <li className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center py-6">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span id={labelId} className="text-[16px] font-medium text-fg">
-            <span className="sr-only">Recording uploaded </span>
-            <time dateTime={item.uploadedAt}>{uploaded}</time>
-          </span>
-          <Countdown remainingMs={remainingMs} />
+    <li className="lr">
+      <span id={labelId} hidden>
+        Recording from {uploaded}
+      </span>
+      <div className="lr__main">
+        <div className="lr__l1">
+          {live ? (
+            <button type="button" className="lr__date" onClick={play} aria-label={`Play the recording from ${uploaded}`}>
+              {date}
+            </button>
+          ) : (
+            <span className="lr__date lr__date--off">{date}</span>
+          )}
+          <TimeLeft remainingMs={remainingMs} />
         </div>
-        <div className="flex items-center gap-2 mt-2 text-[13.5px] text-muted min-w-0">
+        <div className="lr__l2">
           {size && (
             <>
-              <span className="flex-none tabular-nums">{size}</span>
-              <span aria-hidden="true" className="flex-none">·</span>
+              <span className="lr__size">{size}</span>
+              <span aria-hidden="true">·</span>
             </>
           )}
-          <span className="truncate">{item.url.replace(/^https?:\/\//, '')}</span>
+          {live ? (
+            <button type="button" className="lr__url" onClick={play} aria-label={`Play ${address}`}>
+              {url}
+            </button>
+          ) : (
+            <span className="lr__url lr__url--off">{url}</span>
+          )}
         </div>
       </div>
 
-      {!expired && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onPlay(item)}
-            aria-describedby={labelId}
-            className={`${smallButton} cp-button--primary flex-1 sm:flex-none`}
-          >
-            <Play size={16} weight="fill" aria-hidden="true" />
+      {live && (
+        <div className="lr__actions">
+          <Button size="sm" icon={Play} onClick={play} data-play={item.id} aria-describedby={labelId}>
             Play
-          </button>
-          <button
-            type="button"
-            onClick={handleCopy}
-            aria-describedby={labelId}
-            className={`${smallButton} flex-1 sm:flex-none sm:min-w-[118px] ${copyState === 'copied' ? 'cp-button--save' : 'cp-button--secondary'}`}
-          >
-            {copyState === 'copied' ? (
-              <>
-                <CheckCircle size={16} weight="fill" aria-hidden="true" />
-                Copied
-              </>
-            ) : (
-              <>
-                <Copy size={16} weight="fill" aria-hidden="true" />
-                {copyState === 'failed' ? 'Copy failed' : 'Copy link'}
-              </>
-            )}
-          </button>
-          <a
+          </Button>
+          <CopyLinkButton url={item.url} onResult={(copied) => onCopied(copyMessage(copied, uploaded))} aria-describedby={labelId} />
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={ArrowSquareOut}
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
             aria-describedby={labelId}
-            className={`${smallButton} cp-button--secondary flex-1 sm:flex-none`}
           >
-            <ArrowSquareOut size={16} weight="fill" aria-hidden="true" />
             Open
             <span className="sr-only"> (opens in a new tab)</span>
-          </a>
+          </Button>
         </div>
       )}
     </li>
   )
 }
 
-function LinkList({ items, skewMs, onCopied }) {
-  const now = useClock(TICK_MS)
-  const serverNow = now + skewMs
-  const [playing, setPlaying] = useState(null)
-  return (
-    <>
-      <ul className="cp-list mt-10">
-        {items.map((item) => (
-          <LinkRow
-            key={item.id}
-            item={item}
-            remainingMs={Date.parse(item.expiresAt) - serverNow}
-            onCopied={onCopied}
-            onPlay={(link) => setPlaying(link)}
-          />
-        ))}
-      </ul>
-      {playing && (
-        <RecordingPlayer
-          item={playing}
-          title={`Recording from ${formatUploaded(playing.uploadedAt)}`}
-          onClose={() => setPlaying(null)}
-        />
-      )}
-    </>
-  )
-}
-
 export default function ViewMyLinksPage() {
-  usePrivatePage('Your links · Capann')
-
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   const token = (searchParams.get('token') || '').trim()
+  const playId = searchParams.get('play')
 
   const [state, setState] = useState({ status: 'loading' })
   const [loadRun, setLoadRun] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const announceTimer = useRef(0)
   useEffect(() => () => clearTimeout(announceTimer.current), [])
+  const now = useClock(TICK_MS)
 
   useEffect(() => {
     if (!token) return undefined
@@ -256,6 +164,61 @@ export default function ViewMyLinksPage() {
     return () => controller.abort()
   }, [token, loadRun])
 
+  const ready = state.status === 'ready'
+  const items = ready && Array.isArray(state.data.items) ? state.data.items : []
+  const serverNow = now + (ready ? state.skewMs : 0)
+  const remaining = (item) => Date.parse(item.expiresAt) - serverNow
+  const playing = (playId && items.find((item) => item.id === playId)) || null
+  const playingTitle = playing ? `Recording from ${formatUploaded(playing.uploadedAt)}` : ''
+
+  usePrivatePage(playing ? `${playingTitle} · Capann` : 'Your links · Capann')
+
+  // The list's address: this one without `play`.
+  const listParams = new URLSearchParams(searchParams)
+  listParams.delete('play')
+  const listSearch = `?${listParams}`
+
+  // A `play` that isn't in the list (gone, or a bad address): show the list.
+  const stalePlay = ready && Boolean(playId) && !playing
+  useEffect(() => {
+    if (stalePlay) setSearchParams(new URLSearchParams(listSearch), { replace: true })
+  }, [stalePlay, listSearch, setSearchParams])
+
+  // Opening the player starts it at the top; leaving it goes back to where the
+  // list was, with focus on that row's Play (or the heading, if the row has
+  // expired since). Both jump: the page's smooth scrolling is for anchors.
+  const listScroll = useRef(null)
+  const shownPlay = playing?.id ?? null
+  const previousPlay = useRef(shownPlay)
+  useLayoutEffect(() => {
+    const was = previousPlay.current
+    previousPlay.current = shownPlay
+    if (shownPlay && shownPlay !== was) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    } else if (!shownPlay && was) {
+      const restore = listScroll.current
+      if (restore !== null) window.scrollTo({ top: restore, behavior: 'instant' })
+      const target = document.querySelector(`[data-play="${CSS.escape(was)}"]`) ?? document.querySelector('main h1')
+      if (target && target.tagName === 'H1') target.setAttribute('tabindex', '-1')
+      target?.focus({ preventScroll: restore !== null })
+    }
+  }, [shownPlay])
+
+  function openPlayer(item) {
+    listScroll.current = window.scrollY
+    const next = new URLSearchParams(searchParams)
+    next.set('play', item.id)
+    setSearchParams(next, { state: { fromList: true } })
+  }
+
+  // "Your links": back in history when the list is the page before, so the
+  // browser's Back and Forward stay in step; otherwise replace the address.
+  function backToList(event) {
+    event.preventDefault()
+    if (location.state?.fromList) navigate(-1)
+    else setSearchParams(new URLSearchParams(listSearch), { replace: true })
+  }
+
   function retry() {
     setState({ status: 'loading' })
     setLoadRun((run) => run + 1)
@@ -264,40 +227,51 @@ export default function ViewMyLinksPage() {
   function announce(message) {
     setAnnouncement(message)
     clearTimeout(announceTimer.current)
-    announceTimer.current = setTimeout(() => setAnnouncement(''), COPIED_MS + 500)
+    announceTimer.current = setTimeout(() => setAnnouncement(''), ANNOUNCE_MS)
   }
 
   if (!token) {
     return (
-      <PremiumLayout>
-        <PageHeading>Your links</PageHeading>
-        <Notice tone="error" role="alert" title="This page needs the link from your email">
-          Request a new one from Capann’s side panel (Lost a link?).
-        </Notice>
-      </PremiumLayout>
+      <PremiumPage column="list">
+        <PageTitle>Your links</PageTitle>
+        <Notices>
+          <Notice tone="error" role="alert" title="This page needs the link from your email">
+            Request a new one from Capann’s side panel (Lost a link?).
+          </Notice>
+        </Notices>
+      </PremiumPage>
     )
   }
 
-  const ready = state.status === 'ready'
-  const items = ready && Array.isArray(state.data.items) ? state.data.items : []
+  if (playing) {
+    const uploaded = formatUploaded(playing.uploadedAt)
+    return (
+      <PremiumPage column="player">
+        <RecordingPlayer
+          key={playing.id}
+          item={playing}
+          title={playingTitle}
+          remainingMs={remaining(playing)}
+          backTo={{ search: listSearch }}
+          onBack={backToList}
+          onCopied={(copied) => announce(copyMessage(copied, uploaded))}
+        />
+        <StatusLine quiet>{announcement}</StatusLine>
+      </PremiumPage>
+    )
+  }
+
+  const liveCount = items.filter((item) => remaining(item) > 0).length
   const days = ready ? retentionDays(state.data.retentionSeconds) : RETENTION_DAYS
-  const email = ready && <strong className="font-medium text-fg wrap-anywhere">{state.data.email}</strong>
 
   return (
-    <PremiumLayout wide>
-      <PageHeading>Your links</PageHeading>
+    <PremiumPage column="list">
+      <PageTitle>Your links</PageTitle>
       {ready && (
         <Lead>
-          {items.length > 0 ? (
-            <>
-              {items.length} live {items.length === 1 ? 'link' : 'links'} for {email}, newest first. Shared recordings stay up for{' '}
-              {days} days.
-            </>
-          ) : (
-            <>
-              No live links for {email}. Shared recordings stay up for {days} days.
-            </>
-          )}
+          {liveCount > 0
+            ? `${liveCount} live ${liveCount === 1 ? 'link' : 'links'} for ${state.data.email}, newest first. Shared recordings stay up for ${days} days.`
+            : `No live links for ${state.data.email}. Shared recordings stay up for ${days} days.`}
         </Lead>
       )}
 
@@ -305,28 +279,36 @@ export default function ViewMyLinksPage() {
         {state.status === 'loading' ? 'Loading your links…' : announcement}
       </StatusLine>
 
-      {state.status === 'error' &&
-        (state.expired ? (
-          <Notice tone="error" role="alert" title="Link expired">
-            {EXPIRED_TOKEN}
-          </Notice>
-        ) : (
-          <Notice
-            tone="error"
-            role="alert"
-            title="Couldn’t load your links"
-            actions={
-              <button type="button" onClick={retry} className={SECONDARY_BUTTON}>
-                <ArrowClockwise size={17} weight="fill" aria-hidden="true" />
-                Try again
-              </button>
-            }
-          >
-            {state.message || 'Something went wrong. Try again in a moment.'}
-          </Notice>
-        ))}
+      {state.status === 'error' && (
+        <Notices>
+          {state.expired ? (
+            <Notice tone="error" role="alert" title="Link expired">
+              {EXPIRED_TOKEN}
+            </Notice>
+          ) : (
+            <Notice
+              tone="error"
+              role="alert"
+              title="Couldn’t load your links"
+              actions={
+                <RetryButton small onClick={retry}>
+                  Try again
+                </RetryButton>
+              }
+            >
+              {state.message || 'Something went wrong. Try again in a moment.'}
+            </Notice>
+          )}
+        </Notices>
+      )}
 
-      {ready && items.length > 0 && <LinkList items={items} skewMs={state.skewMs} onCopied={announce} />}
-    </PremiumLayout>
+      {items.length > 0 && (
+        <ul className="cp-hlist pm-links" aria-label="Your shared recordings">
+          {items.map((item) => (
+            <LinkRow key={item.id} item={item} remainingMs={remaining(item)} onPlay={openPlayer} onCopied={announce} />
+          ))}
+        </ul>
+      )}
+    </PremiumPage>
   )
 }

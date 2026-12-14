@@ -1,5 +1,6 @@
 import { PAY_PER_DAY } from "@capann/contract";
 import type { CheckoutResponse } from "@capann/contract";
+import { normalizeEmail } from "../email";
 import {
   createCheckout,
   createDayCheckout,
@@ -30,6 +31,10 @@ async function limitCheckouts(env: Env, who: string): Promise<void> {
     });
 }
 
+/** The website's checkouts have no account to count against, so they count per visitor. */
+const visitor = (request: Request): string =>
+  `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+
 /**
  * POST /api/checkout  (Bearer session)
  * Creates a Bachs checkout for the signed-in email; the extension opens it in a
@@ -58,8 +63,25 @@ export async function dayCheckout(request: Request, env: Env): Promise<Response>
   if (typeof days !== "number" || !Number.isInteger(days) || days < minDays || days > maxDays)
     throw new HttpError(400, "INVALID_DAYS", `Choose from ${minDays} to ${maxDays} days.`);
 
-  await limitCheckouts(env, `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
+  await limitCheckouts(env, visitor(request));
   return json({ url: await createDayCheckout(env, days) } satisfies CheckoutResponse);
+}
+
+/**
+ * POST /api/checkout/monthly  { email }
+ * The website's monthly checkout when Capann isn't signed in in that browser
+ * (otherwise the extension uses `/api/checkout`). Bachs needs an email to start
+ * a subscription, so the visitor types one, and Premium goes to that address.
+ * It isn't proven, so the answer is the same whether or not it already has
+ * Premium: nobody can use this to find out who has it.
+ */
+export async function monthlyCheckout(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  if (!email) throw new HttpError(400, "INVALID_EMAIL", "Enter a valid email address.");
+
+  await limitCheckouts(env, visitor(request));
+  return json({ url: await createCheckout(env, email) } satisfies CheckoutResponse);
 }
 
 const MAX_WEBHOOK_BYTES = 256 * 1024;

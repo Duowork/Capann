@@ -1,0 +1,116 @@
+{
+  "slug": "customer-support",
+  "order": 2,
+  "pageTitle": "Capann for customer support",
+  "name": "Customer support",
+  "h1": "Show customers exactly where to click",
+  "lead": "Draw on the page you’re sharing during a support call, or record the fix once and send it to everyone who asks the same thing.",
+  "heroCaption": "A support call. The agent shares a billing page, points at the expired card with the laser, boxes the field, circles Update card and leaves a comment.",
+  "steps": [
+    {
+      "title": "Open Capann on the page you’re sharing",
+      "text": "Press the shortcut on the tab you’re sharing in the call. Capann’s panel opens over the page, ready to draw.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Open Capann"
+      }
+    },
+    {
+      "title": "Point, then circle what they need",
+      "text": "Point with the laser while you talk. Then circle the button they need and leave a comment right beside it.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "T"
+        ],
+        "label": "Next tool"
+      }
+    },
+    {
+      "title": "Record the fix once",
+      "text": "Turn on your microphone and Mark screen, and walk through it. Your marks are in the video, and it saves to your device.",
+      "premium": false,
+      "shortcut": {
+        "combo": [
+          "Alt",
+          "Shift",
+          "S"
+        ],
+        "label": "Stop and save, while recording"
+      }
+    },
+    {
+      "title": "Send it as a link",
+      "text": "Paste the recording into the ticket or your help article as a link, instead of attaching a file.",
+      "premium": true
+    }
+  ],
+  "tools": [
+    {
+      "icon": "cursor-click",
+      "label": "Laser and spotlight",
+      "premium": false
+    },
+    {
+      "icon": "pencil-simple",
+      "label": "Circles, boxes and arrows",
+      "premium": false
+    },
+    {
+      "icon": "chat-circle-text",
+      "label": "Comments",
+      "premium": false
+    },
+    {
+      "icon": "video-camera",
+      "label": "Recording",
+      "premium": false
+    },
+    {
+      "icon": "share-network",
+      "label": "Links",
+      "premium": true
+    }
+  ],
+  "free": [
+    "Draw, point and comment on a live call",
+    "Record the fix with your voice and save it to your device",
+    "Screenshot the answer with your marks on it"
+  ],
+  "premiumAdds": [
+    "Send recordings as a link instead of a file",
+    "Styled screenshots for your help pages",
+    "Marks that follow the page as you scroll"
+  ],
+  "faqs": [
+    {
+      "q": "Can my customer see my marks on the call?",
+      "a": "Yes. Capann draws on the page itself, so when you share that tab or your screen, your marks are part of what they see."
+    },
+    {
+      "q": "Does my customer need Capann?",
+      "a": "No. Only you do. They see your marks on the call, or watch the recording you send."
+    },
+    {
+      "q": "Where does a recording go?",
+      "a": "It saves to your device as a video file. With Premium you can send it as a link instead."
+    }
+  ],
+  "related": [
+    "product-onboarding",
+    "how-to-guides-and-docs",
+    "screen-recording"
+  ],
+  "ctaHeading": "Answer the next ticket with a picture",
+  "heroFigure": {
+    "wide": "scenes/customer-support/hero-wide.svg",
+    "narrow": "scenes/customer-support/hero-narrow.svg"
+  }
+}

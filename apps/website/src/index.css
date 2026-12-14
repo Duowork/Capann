@@ -1,25 +1,43 @@
 @import "tailwindcss";
 @import "@capann/design";
+@import "@capann/design/tokens.css";
+@import "@capann/design/base.css";
+@import "@capann/design/components.css";
 
 /*
  * The website's Tailwind setup on top of Capann's design system.
  *
- * Every colour, radius, font, and motion value lives in @capann/design
- * (packages/design/capann.css), with its dark and light themes. The theme
- * below only maps Tailwind's utility names to those variables, so the light
- * theme switches by itself and nothing here holds a value of its own.
- * Components (`cp-button`, `cp-link`, `cp-notice`, `cp-keycap`, `cp-glass`,
- * …) come from the same file.
+ * The redesign's tokens are packages/design/tokens.css, generated from
+ * tokens.json (`npm run design:tokens`), with base.css for the page basics and
+ * the logo. They load after capann.css, the older system, which the pages not
+ * yet redesigned still use; it goes page by page, and the extension's toolbar
+ * keeps its own section of it. Nothing here holds a value of its own: the
+ * themes below only map Tailwind's utility names to the variables.
  *
- * Utility names (kept so existing classes keep working):
+ * Redesign utility names (`@theme inline`, so a `data-theme` on any element
+ * re-themes what's inside it, not only on <html>):
+ *   fills and lines: bg-page, bg-surface, bg-surface-raised, bg-fill-soft(-hover),
+ *     bg-glass, border-hairline(-strong), bg-violet(-hover), bg-mint(-hover),
+ *     text-on-violet, text-on-mint, bg-indicator, outline-focus-ring,
+ *     bg-tint-success, bg-tint-error, bg-inverse-surface, bg-scrim(-page),
+ *     bg-keycap-edge, bg-material-{paper,vellum,blueprint,chalkboard,ink}
+ *   text: text-primary, text-body, text-muted, text-violet, text-mint,
+ *     text-red, text-inverse, text-inverse-muted. These come from Tailwind's
+ *     text-colour names, so `text-violet` is the readable violet (darker on
+ *     paper) while `bg-violet` is the button fill.
+ *   radius: rounded-xs/sm/md/lg/xl read the tokens (8, 12, 20, 28, 48px),
+ *     because tokens.css redefines Tailwind's own --radius-* variables.
+ *   spacing and the rest: use the variable, e.g. `gap-(--space-4)`.
+ *
+ * Older utility names (kept until each page is redesigned):
  *   page:   canvas, fg (text), body, muted, line, accent (violet text),
  *           rec-text (mint text), error, track, panel, elevated,
  *           inverse / on-inverse (the "Why go Premium?" panel)
  *   fixed:  ink, paper (light text on ink), brand-paper, browser,
  *           draw / draw-hover (the violet buttons), rec (mint), save-ink
  * Fonts (`font-sans`) and motion (`ease-morph`, `duration-morph`) read the
- * design file's variables of the same name. Playground sample pages keep
- * their own palettes (`src/playground/playground.css`).
+ * design file's variables of the same name. The /samples page's made-up apps
+ * keep their own palettes (`src/pages/samples/apps/sample-apps.css`).
  */
 
 @theme {
@@ -57,6 +75,46 @@
       opacity: 1;
     }
   }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-fill-soft: var(--fill-soft);
+  --color-fill-soft-hover: var(--fill-soft-hover);
+  --color-glass: var(--glass);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-link-underline: var(--link-underline);
+  --color-violet: var(--violet);
+  --color-violet-hover: var(--violet-hover);
+  --color-mint: var(--mint);
+  --color-mint-hover: var(--mint-hover);
+  --color-on-violet: var(--on-violet);
+  --color-on-mint: var(--on-mint);
+  --color-indicator: var(--indicator);
+  --color-focus-ring: var(--focus-ring);
+  --color-tint-success: var(--tint-success);
+  --color-tint-error: var(--tint-error);
+  --color-inverse-surface: var(--inverse-surface);
+  --color-scrim: var(--scrim);
+  --color-scrim-page: var(--scrim-page);
+  --color-keycap-edge: var(--keycap-edge);
+  --color-material-paper: var(--material-paper);
+  --color-material-vellum: var(--material-vellum);
+  --color-material-blueprint: var(--material-blueprint);
+  --color-material-chalkboard: var(--material-chalkboard);
+  --color-material-ink: var(--material-ink);
+
+  --text-color-primary: var(--text-primary);
+  --text-color-body: var(--text-body);
+  --text-color-muted: var(--text-muted);
+  --text-color-violet: var(--text-violet);
+  --text-color-mint: var(--text-mint);
+  --text-color-red: var(--text-red);
+  --text-color-inverse: var(--inverse-text);
+  --text-color-inverse-muted: var(--inverse-muted);
 }
 
 /* `light:` targets the light theme, e.g. `light:shadow-none`. */
@@ -108,127 +166,8 @@
   transition-delay: var(--stagger-row);
 }
 
-/*
- * "What you get": stacked cards (LandingPage `FeatureStack`). Each card sticks
- * a little lower than the one before, so as the page scrolls the next card
- * slides up over it and the covered cards' top edges peek out like a deck.
- * `--cover` (0–1, how much of a card the next one covers) is set from scroll
- * by the component; covered cards shrink and dim a little.
- *
- * Only where a whole card fits on screen: a sticky card taller than the
- * viewport would hide its own bottom. Phones and short windows get a list.
- */
-.feature-card {
-  --cover: 0;
-  transform-origin: 50% 0;
-  transform: scale(calc(1 - var(--cover) * 0.06));
-}
-.feature-card__shade {
-  opacity: calc(var(--cover) * 0.55);
-}
-.feature-stack-end {
-  display: none;
-}
-@media (min-width: 1024px) and (min-height: 720px) {
-  .feature-card {
-    position: sticky;
-    /* Under the floating header. */
-    top: calc(104px + var(--stack-index, 0) * 14px);
-    /* As tall as the tallest card, so each one hides the card under it. */
-    min-height: var(--deck-height, auto);
-  }
-  /* A sticky card can't stick past the end of its container, so the last
-     card needs room after it, or it scrolls straight past its spot and takes
-     the deck with it. This is also how long the finished deck rests. */
-  .feature-stack-end {
-    display: block;
-    height: 32vh;
-  }
-}
-
-/* The deck's last (Premium) card: a low mint halo whose light travels round
-   the edge. The ring is a masked conic gradient turned by `--halo-angle`; the
-   halo itself is a soft shadow, which the card's clipping doesn't cut. */
-@property --halo-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-.premium-halo {
-  box-shadow:
-    0 0 0 1px rgba(134, 239, 172, 0.1),
-    0 0 56px -14px rgba(134, 239, 172, 0.32);
-}
-.premium-halo__ring {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  padding: 1.5px;
-  border-radius: inherit;
-  pointer-events: none;
-  background: conic-gradient(
-    from var(--halo-angle),
-    rgba(134, 239, 172, 0) 0deg,
-    rgba(134, 239, 172, 0.85) 50deg,
-    rgba(134, 239, 172, 0.2) 110deg,
-    rgba(134, 239, 172, 0) 180deg,
-    rgba(134, 239, 172, 0.5) 240deg,
-    rgba(134, 239, 172, 0.1) 300deg,
-    rgba(134, 239, 172, 0) 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: halo-spin 8s linear infinite;
-}
-@keyframes halo-spin {
-  to {
-    --halo-angle: 360deg;
-  }
-}
-
-/* "Why go Premium?" illustrations: tilted by `--tilt`, gentler where they sit
-   in a grid. They don't move; only the scrolling vignette does, because it
-   shows the feature. */
-.float-card {
-  rotate: calc(var(--tilt, 0deg) * 0.25);
-}
-@media (min-width: 1280px) {
-  .float-card {
-    rotate: var(--tilt, 0deg);
-  }
-}
-.scroll-demo {
-  animation: scroll-demo 6s ease-in-out infinite;
-}
-@keyframes scroll-demo {
-  0%,
-  18% {
-    translate: 0 0;
-  }
-  50%,
-  68% {
-    translate: 0 -56px;
-  }
-  100% {
-    translate: 0 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-  .premium-halo__ring,
-  .scroll-demo {
-    animation: none;
-  }
-  .feature-card {
-    transform: none;
-  }
-  .feature-card__shade {
-    opacity: 0;
   }
 }

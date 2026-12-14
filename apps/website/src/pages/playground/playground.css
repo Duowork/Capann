@@ -1,0 +1,57 @@
+/* /playground: a blank page to draw on, outside the site's frame (no nav, no footer, no scrolling). The
+ * material fills the window, with "Back to site" top left, the hint bottom left, and "See a sample page"
+ * and the BackgroundControl bottom right; nothing in the top-right corner, where Capann's panel opens.
+ * Ported from Phase 6's reference/samples-playground.css (the `pgb` rules), same values and breakpoints,
+ * inside the components layer. Needs tokens.css and components.css. Changes from the reference, all
+ * deliberate:
+ *   - The page is `100dvh` where the browser has it, so the bottom row isn't under a phone's toolbar.
+ *   - No logo top left (the handoff: "Back to site" only), so the logo rules are left out.
+ *   - The control keeps its label under 600px too: QuietControl hides it there, so the selectors carry
+ *     `.cp-quiet` to outrank that.
+ *   - The design's drawings on the page (a preview of what Capann draws) are left out: the visitor draws.
+ *   - Under reduced motion the background changes at once. */
+
+@layer components {
+  .pgb { position: relative; height: 100vh; height: 100dvh; min-height: 320px; overflow: hidden; background: var(--pgb-bg); color: var(--text-body); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; transition: background-color var(--duration-base) var(--ease-out); }
+  .pgb[data-material="paper"] { --pgb-bg: var(--material-paper); }
+  .pgb[data-material="vellum"] { --pgb-bg: var(--material-vellum); }
+  .pgb[data-material="blueprint"] { --pgb-bg: var(--material-blueprint); }
+  .pgb[data-material="chalkboard"] { --pgb-bg: var(--material-chalkboard); }
+  .pgb[data-material="ink"] { --pgb-bg: var(--material-ink); }
+  .pgb { --pgb-x: max(36px, calc((100vw - var(--column-max)) / 2 + 20px)); --pgb-xr: max(28px, calc((100vw - var(--column-max)) / 2 + 12px)); }
+  .pgb-top { position: absolute; left: var(--pgb-x); top: var(--nav-inset); height: var(--nav-height); display: flex; align-items: center; gap: 24px; z-index: 2; }
+  .pgb-back { font: 400 14px/1.4 var(--font-sans); }
+  .pgb-hint { position: absolute; left: var(--pgb-x); bottom: 32px; max-width: 600px; margin: 0; display: grid; gap: 6px; font: 400 14px/1.7 var(--font-sans); color: var(--text-muted); z-index: 2; }
+  .pgb-hint p { margin: 0; }
+  .pgb-hint .cp-link { color: var(--text-primary); }
+  .pgb-end { position: absolute; right: var(--pgb-xr); bottom: 28px; display: flex; align-items: center; gap: 20px; z-index: 2; }
+  .pgb-end > .cp-link { font: 400 14px/1.4 var(--font-sans); }
+
+  /* BackgroundControl */
+  .pgb-bg { gap: 10px; }
+  .pgb-bg__sw { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--pgb-sw); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+  .pgb-bg__sw[data-material="paper"] { --pgb-sw: var(--material-paper); }
+  .pgb-bg__sw[data-material="vellum"] { --pgb-sw: var(--material-vellum); }
+  .pgb-bg__sw[data-material="blueprint"] { --pgb-sw: var(--material-blueprint); }
+  .pgb-bg__sw[data-material="chalkboard"] { --pgb-sw: var(--material-chalkboard); }
+  .pgb-bg__sw[data-material="ink"] { --pgb-sw: var(--material-ink); }
+  .pgb-bg .cp-quiet__label { min-width: 74px; text-align: left; }
+
+  .pgb-phone { display: none; }
+  @media (max-width: 767px) {
+    .pgb { --pgb-x: 16px; --pgb-xr: 12px; }
+    .pgb-top { top: 12px; height: 56px; gap: 16px; }
+    .pgb-hint, .pgb-end > .cp-link { display: none; }
+    .pgb-end { bottom: 20px; }
+    .pgb-phone { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 0 32px; text-align: center; }
+    .pgb-phone > svg { font-size: 28px; color: var(--text-primary); }
+    .pgb-phone h2 { margin: 4px 0 0; font: 500 24px/1.25 var(--font-sans); letter-spacing: -0.015em; color: var(--text-primary); }
+    .pgb-phone p { margin: 0; max-width: 34ch; font: 300 15px/1.6 var(--font-sans); color: var(--text-body); }
+    .cp-quiet.pgb-bg .cp-quiet__label { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+    .pgb-bg.cp-quiet { width: auto; padding: 0 12px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pgb { transition: none; }
+  }
+}
