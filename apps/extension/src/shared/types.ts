@@ -4,7 +4,7 @@
  * @capann/contract and is re-exported here where the extension names it.
  */
 
-import type { LinkInfo } from "@capann/contract";
+import type { LinkInfo, Plan } from "@capann/contract";
 export type { WebsiteToExtensionMessage } from "@capann/contract";
 
 export interface Point {
@@ -246,6 +246,8 @@ export interface AccountSummary {
   signedIn: boolean;
   email: string | null;
   paid: boolean;
+  /** What Premium is paid for (the side panel's Settings), or null. */
+  plan: Plan | null;
   expiresAt: string | null;
   copyPreference: CopyPreference;
 }
@@ -271,7 +273,17 @@ export type BackgroundToContentMessage =
   | ({ kind: "recording-permission" } & MediaPermissionState)
   | { kind: "share-status"; status: ShareJobStatus }
   /** From the side panel: is a screenshot open here? Answered with ScreenshotEditingResponse. */
-  | { kind: "screenshot-editing-query" };
+  | { kind: "screenshot-editing-query" }
+  /**
+   * Premium, from the side panel's Settings: ask "Are you sure you want to
+   * cancel?" over this page. Answered with CancelDialogResponse.
+   */
+  | { kind: "premium-cancel-confirm"; plan: Plan };
+
+/** `shown` false: not on this page (a recording of it is running), so the side panel asks. */
+export interface CancelDialogResponse {
+  shown: boolean;
+}
 
 export interface ScreenshotEditingResponse {
   editing: boolean;
@@ -311,6 +323,8 @@ export type ContentToBackgroundMessage =
    * panel (which checks `sender.tab`). The worker ignores it.
    */
   | { kind: "screenshot-editing"; editing: boolean }
+  /** Broadcast when the page's cancel dialog closes, for the side panel. The worker ignores it. */
+  | { kind: "cancel-dialog-closed" }
   // Premium only; the free build never sends these.
   /** `refresh` re-checks `paid` with the server (throttled unless `force`). */
   | { kind: "premium-account"; refresh: boolean; force?: boolean }
@@ -321,6 +335,8 @@ export type ContentToBackgroundMessage =
   | { kind: "premium-open-links" }
   /** Premium: "Keep a copy" in the side panel's Settings tab. */
   | { kind: "premium-copy-preference"; preference: CopyPreference }
+  /** Premium: "Yes, I'm sure" to cancelling. Answered with PremiumActionResult. */
+  | { kind: "premium-cancel" }
   | { kind: "share-copy-choice"; sessionId: string; save: boolean; remember: boolean };
 
 /** Worker-to-offscreen commands (typed request/response via sendMessage). */

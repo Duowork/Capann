@@ -14,6 +14,7 @@
 import { API_URL, EDITION, SITE_URL } from "../shared/features";
 import {
   ApiError,
+  cancelPlan,
   getSession,
   requestMagicLink,
   startCheckout,
@@ -112,9 +113,32 @@ async function checkoutForWebsite(days?: number): Promise<CheckoutReply> {
   }
 }
 
+/**
+ * "Yes, I'm sure" in the cancel dialog (the page's, or the side panel's): the
+ * subscription stops at the end of its month, days at once. The new plan is
+ * saved with the session, so every page and the side panel follow it.
+ */
+async function cancelPremium(): Promise<PremiumActionResult> {
+  const session = await loadSession();
+  if (!session) return { ok: false, error: "Sign in to Capann first." };
+  try {
+    const { paid, plan } = await cancelPlan(API_URL, session.token);
+    await saveSession({ ...session, paid, plan });
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) await clearSession();
+    // Already cancelled elsewhere (another device, Bachs' portal): catch up.
+    if (error instanceof ApiError && error.code === "NOTHING_TO_CANCEL") {
+      await refreshAccount(true);
+      return { ok: true };
+    }
+    return failure(error, "Capann couldn't cancel. Try again.");
+  }
+}
+
 async function markUnpaid(): Promise<void> {
   const session = await loadSession();
-  if (session) await saveSession({ ...session, paid: false });
+  if (session) await saveSession({ ...session, paid: false, plan: null });
 }
 
 const rememberedLinks = new Set<string>();
@@ -224,6 +248,8 @@ export function handlePremiumMessage(
       return reply(openSidePanel(sender, "links"));
     case "premium-copy-preference":
       return reply(saveCopyPreference(message.preference).then(accountSummary));
+    case "premium-cancel":
+      return reply(cancelPremium());
     case "share-copy-choice": {
       const command: BackgroundToRecorderMessage = {
         kind: "offscreen-share-copy",

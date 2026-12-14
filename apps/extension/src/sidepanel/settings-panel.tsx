@@ -5,8 +5,11 @@
  * 10 seconds), saved in `chrome.storage.local` (shared/settings.ts); the page
  * follows it live. Links (premium build, with Premium): whether a recording
  * that becomes a link is also saved to Downloads ("Keep a copy"), the same
- * preference the "Save a copy?" dialog's "Don't ask again" sets. Annotation
- * settings will join them under their own heading.
+ * preference the "Save a copy?" dialog's "Don't ask again" sets. Premium
+ * (premium build, with Premium): what is paid for, and Cancel Premium, which
+ * asks "Are you sure you want to cancel?" over the page (content/cancel-dialog.tsx),
+ * or over this panel when the page can't. Annotation settings will join them
+ * under their own heading.
  *
  * Settings are choices made once. What the panel's controls were last set to
  * (tool, color, which inputs to record) is remembered by the page itself
@@ -15,6 +18,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
+import type { Plan } from "@capann/contract";
+import { CancelPremiumDialog, formatPlanDate } from "../content/cancel-dialog";
 import { usePremiumAccount } from "../content/premium-panel";
 import { PREMIUM_ENABLED, premiumActive } from "../shared/features";
 import {
@@ -23,7 +28,13 @@ import {
   useCapannSettings,
 } from "../shared/settings";
 import type { CountdownSeconds } from "../shared/settings";
-import type { ContentToBackgroundMessage, CopyPreference } from "../shared/types";
+import type {
+  AccountSummary,
+  BackgroundToContentMessage,
+  CancelDialogResponse,
+  ContentToBackgroundMessage,
+  CopyPreference,
+} from "../shared/types";
 import { Segmented } from "./segmented";
 
 const MUTED: CSSProperties = { margin: 0, color: "var(--text-muted)", fontSize: 11 };
@@ -67,8 +78,21 @@ export function SettingsPanel() {
           />
         </div>
       </section>
-      {PREMIUM_ENABLED && <LinkSettings />}
+      {PREMIUM_ENABLED && <PremiumSettings />}
     </div>
+  );
+}
+
+/** Shown only with Premium: without it, there is no link to keep and nothing to cancel. */
+function PremiumSettings() {
+  // Re-checked when Settings opens and on focus, so a plan changed elsewhere shows.
+  const { account, setAccount } = usePremiumAccount(true);
+  if (!account || !premiumActive(account)) return null;
+  return (
+    <>
+      <LinkSettings account={account} setAccount={setAccount} />
+      {account.plan && <PlanSettings plan={account.plan} />}
+    </>
   );
 }
 
@@ -78,11 +102,13 @@ const COPY_CHOICES: { id: CopyPreference; label: string }[] = [
   { id: "never", label: "Never" },
 ];
 
-/** Shown only with Premium: without it, stopping a recording makes no link. */
-function LinkSettings() {
-  const { account, setAccount } = usePremiumAccount(false);
-  if (!account || !premiumActive(account)) return null;
-
+function LinkSettings({
+  account,
+  setAccount,
+}: {
+  account: AccountSummary;
+  setAccount: (account: AccountSummary) => void;
+}) {
   const changeCopy = (preference: CopyPreference) => {
     // Shown at once; the worker saves it, and the account follows storage.
     setAccount({ ...account, copyPreference: preference });
@@ -113,6 +139,85 @@ function LinkSettings() {
           onChange={changeCopy}
         />
       </div>
+    </section>
+  );
+}
+
+function planWords(plan: Plan): string {
+  const date = formatPlanDate(plan.endsAt);
+  if (plan.kind === "days") return `Pay-per-day, ends on ${date}.`;
+  return plan.renews
+    ? `Monthly, renews on ${date}.`
+    : `Monthly, ends on ${date}. You won't be charged again.`;
+}
+
+/**
+ * What Premium is paid for, and Cancel Premium while there is something to
+ * cancel. The question goes to the page beside the panel; when that page
+ * can't show it (a chrome:// tab, a tab opened before Capann, or a recording
+ * of it), it opens over this panel instead.
+ */
+function PlanSettings({ plan }: { plan: Plan }) {
+  const [asking, setAsking] = useState<"page" | "panel" | null>(null);
+  const cancellable = plan.kind === "days" || plan.renews;
+
+  // The page's dialog closed (either answer): the note goes.
+  useEffect(() => {
+    const onMessage = (message: ContentToBackgroundMessage) => {
+      if (message?.kind === "cancel-dialog-closed") setAsking((now) => (now === "page" ? null : now));
+      return false;
+    };
+    chrome.runtime.onMessage.addListener(onMessage);
+    return () => chrome.runtime.onMessage.removeListener(onMessage);
+  }, []);
+
+  const ask = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    let shown = false;
+    if (tab?.id !== undefined) {
+      try {
+        const reply = (await chrome.tabs.sendMessage(tab.id, {
+          kind: "premium-cancel-confirm",
+          plan,
+        } satisfies BackgroundToContentMessage)) as CancelDialogResponse | undefined;
+        shown = reply?.shown === true;
+      } catch {
+        // No Capann on that page.
+      }
+    }
+    setAsking(shown ? "page" : "panel");
+  };
+
+  return (
+    <section aria-labelledby="settings-premium" style={{ display: "grid", gap: 8 }}>
+      <h2 id="settings-premium" style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>
+        Premium
+      </h2>
+      <p aria-live="polite" style={{ margin: 0, fontSize: 12 }}>
+        {planWords(plan)}
+      </p>
+      {cancellable && (
+        <button
+          type="button"
+          onClick={() => void ask()}
+          style={{
+            justifySelf: "start",
+            padding: 0,
+            border: 0,
+            background: "none",
+            color: "var(--text-muted)",
+            fontSize: 12,
+            textDecoration: "underline",
+            textUnderlineOffset: 3,
+          }}
+        >
+          Cancel Premium
+        </button>
+      )}
+      <p role="status" style={{ ...MUTED, display: asking === "page" ? undefined : "none" }}>
+        {asking === "page" ? "Answer on the page." : ""}
+      </p>
+      {asking === "panel" && <CancelPremiumDialog plan={plan} onClose={() => setAsking(null)} />}
     </section>
   );
 }

@@ -14,6 +14,8 @@
 import { createRoot } from 'react-dom/client';
 import { OverlayApp } from './OverlayApp';
 import { RecordingChip } from './recording-chip';
+import { registerCancelDialog } from './cancel-dialog';
+import { PREMIUM_ENABLED } from '../shared/features';
 import { createContext } from 'react';
 
 export const ShadowRootContext = createContext<ShadowRoot | null>(null);
@@ -59,4 +61,8 @@ if (!document.getElementById('capann-host')) {
   const chipContainer = document.createElement('div');
   chipShadow.append(chipContainer);
   createRoot(chipContainer).render(<RecordingChip />);
+
+  // Premium: "Are you sure you want to cancel?", asked from the side panel's
+  // Settings. Its own host, made only while it is open (cancel-dialog.tsx).
+  if (PREMIUM_ENABLED) registerCancelDialog();
 }

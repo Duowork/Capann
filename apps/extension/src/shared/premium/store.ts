@@ -53,6 +53,8 @@ export async function saveSession(session: SessionResponse): Promise<StoredSessi
     token: session.token,
     email: session.email,
     paid: session.paid,
+    // Sessions saved by an older build have none until the next refresh.
+    plan: session.plan ?? null,
     expiresAt: session.expiresAt,
     checkedAt: Date.now(),
   };
@@ -82,6 +84,7 @@ export async function accountSummary(): Promise<AccountSummary> {
     signedIn: session !== null,
     email: session?.email ?? null,
     paid: session?.paid ?? false,
+    plan: session?.plan ?? null,
     expiresAt: session?.expiresAt ?? null,
     copyPreference: prefs.copyPreference,
   };
