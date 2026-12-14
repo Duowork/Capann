@@ -57,7 +57,6 @@ export const API_ROUTES = {
   session: "/api/auth/session",
   checkout: "/api/checkout",
   dayCheckout: "/api/checkout/days",
-  monthlyCheckout: "/api/checkout/monthly",
   bachsWebhook: "/api/webhooks/bachs",
   upload: "/api/upload",
   multipart: "/api/upload/multipart",
@@ -91,10 +90,19 @@ export const WEBSITE_PATHS: Record<MagicLinkPurpose, string> = {
 /** Website page checkout returns to after a payment. The API sends it to Bachs. */
 export const UPGRADED_PATH = "/upgraded";
 
+/**
+ * Where a sign-in link goes after signing in. `checkout`: the website's
+ * monthly checkout. The link is the usual `/verify?token=…` with
+ * `&next=checkout`, and its email says it's for checkout.
+ */
+export type MagicLinkNext = "checkout";
+
 /** `POST /api/auth/magic-link` */
 export interface MagicLinkRequest {
   email: string;
   purpose?: MagicLinkPurpose;
+  /** Only with the `login` purpose. */
+  next?: MagicLinkNext;
 }
 /** 202. The same answer whatever the address, so emails can't be probed. */
 export interface MagicLinkResponse {
@@ -116,8 +124,12 @@ export interface SessionResponse {
 }
 
 /**
- * `POST /api/checkout`. `ALREADY_PAID` (409) when the address already has
- * Premium: refresh the session instead of paying twice.
+ * `POST /api/checkout`, with a session: the monthly subscription for the
+ * signed-in address. The extension's Upgrade uses it, and the website's
+ * `/verify?…&next=checkout` with the session it has just exchanged.
+ * `ALREADY_PAID` (409) when the address already has a subscription, so nobody
+ * pays twice: refresh the session instead. Days bought once don't count, so
+ * they can be followed by a subscription.
  */
 export interface CheckoutResponse {
   /** Bachs' hosted checkout, for this customer only. It expires after an hour. */
@@ -131,17 +143,6 @@ export interface CheckoutResponse {
 export interface DayCheckoutRequest {
   /** A whole number within `PAY_PER_DAY`'s limits. */
   days: number;
-}
-
-/**
- * `POST /api/checkout/monthly`, answered with a `CheckoutResponse`: the
- * website's monthly checkout when Capann isn't signed in. Needs no session.
- * Bachs needs an email to start a subscription, so the visitor types it, and
- * Premium goes to that address. The address isn't proven, so the answer never
- * says whether it already has Premium (no `ALREADY_PAID`).
- */
-export interface MonthlyCheckoutRequest {
-  email: string;
 }
 
 // ── Links and uploads ─────────────────────────────────────────────────────
@@ -204,6 +205,7 @@ export type ApiErrorCode =
   | "INVALID_PART"
   | "INVALID_PARTS"
   | "INVALID_PURPOSE"
+  | "INVALID_NEXT"
   | "UPLOAD_INCOMPLETE"
   // 401
   | "INVALID_SIGNATURE"
@@ -270,7 +272,7 @@ export type RefreshReply = { ok: true; signedIn: boolean; paid: boolean } | Exte
  * Reply to `capann-checkout`, the website's "Get Premium": a monthly checkout
  * for the address Capann is signed in with (`POST /api/checkout`).
  * `signed-out`: no session here, so the website asks for an email instead.
- * `already-paid`: Premium is already active for it, so there is nothing to buy.
+ * `already-paid`: it already has a subscription, so there is nothing to buy.
  */
 export type CheckoutReply =
   | { ok: true; status: "checkout"; url: string }
