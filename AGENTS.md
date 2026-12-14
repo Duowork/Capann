@@ -187,15 +187,15 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 **Pricing.** Premium is $10/month (`PREMIUM_MONTHLY_USD` in `@capann/contract`, the Bachs
 subscription). **Pay-per-day** (`PAY_PER_DAY`) is the same Premium for 2–30 days
 at $0.50 a day, paid once: monthly stays the discount, and at 30 days the website
-offers the subscription instead. Only the website sells it (`POST /api/checkout/days`).
-It asks Capann first (`capann-day-checkout`): a signed-in Premium build checks out
-its own address, and one with a subscription is refused (`already-paid`; days wait
-until it ends), shown as a note. Otherwise there is no sign-in: Premium goes to the
-email typed at Bachs' checkout, and the extension gets it by signing in with that
-address. If that address turns out to have a subscription, the webhook refunds the
-payment (Bachs keeps its fee) and `/upgraded?checkout_id=…` says so. The website's
-button is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live
-Bachs keys and a Premium listing in the Web Store.
+offers the subscription instead. Only the website sells it (`POST /api/checkout/days`,
+which takes a session). An address with a subscription can't buy days until it
+ends, and is told so before paying anything, so nothing is ever refunded. The
+website asks Capann first (`capann-day-checkout`): a signed-in Premium build checks
+out its own address, and one with a subscription is refused (`already-paid`), shown
+as a note. Otherwise the card asks for an email and sends a checkout link, as for
+the monthly plan below, with the days (`&days=N`). The website's button is a
+placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs keys and
+a Premium listing in the Web Store.
 
 **Cancelling.** The side panel's Settings tab says what is paid for (the session's
 `plan`) and offers **Cancel Premium**. It asks "Are you sure you want to cancel?" over
@@ -744,23 +744,21 @@ response shape, error code, route path, and limit the two agree on.
 - **Identity**: no accounts. A user is an email address proven by short-lived HS256 tokens
   with a purpose claim (`login`, `links`, `session`, `upload`); each route accepts only its purposes.
 - **State**: KV `sub:<email>` (the address's subscriptions and days by id, written by the
-  Bachs webhook and by Cancel), KV `daypass:<checkout id>` (what became of each
-  Pay-per-day purchase, for `/upgraded`), R2 `recordings/<uuid>.<ext>`
+  Bachs webhook and by Cancel), R2 `recordings/<uuid>.<ext>`
   plus an `owners/<sha256(email)>/` index, and a `RateLimiter` Durable Object for
   rate limits (3 emails per address, 10 per IP, per 15 min) and single-use login links.
 - **Retention**: R2 lifecycle deletes both prefixes after 7 days (`apps/api/r2-lifecycle.json`);
   the Worker also refuses anything older than 7 days, because lifecycle deletion lags.
 - **Uploads re-check KV**, not the session's `paid` claim, which can be 30 days stale.
 - **Clients**: the extension (see below) and the website: `/verify`,
-  `/view-my-links` (with `/verify?…&next=checkout`, the monthly checkout link),
+  `/view-my-links` (with `/verify?…&next=checkout`, the checkout link, `&days=N` for days),
   and `/upgraded` (`apps/website/src/pages/`), and the pricing section's Pay-per-day.
 - **Bachs** (docs.bachs.io; append `.md` to a page) is isolated in `apps/api/src/bachs.ts`:
-  checkout sessions, cancelling at the period's end, refunds, webhook signature, and
-  the six events it needs (`customer.subscription.created/updated/deleted`, `invoice.paid`,
-  `checkout.completed` for Pay-per-day, and `refund.failed`). Access follows the
-  subscription's status, or lasts the days bought. Days bought by an address that already
-  subscribes are refunded (`receiveDayPass`); a refund Bachs refuses or fails gives the days.
-  Webhooks can repeat or arrive out of order: keep the rules in `applySubscriptionEvent`
+  checkout sessions, cancelling at the period's end, webhook signature, and the five
+  events it needs (`customer.subscription.created/updated/deleted`, `invoice.paid`, and
+  `checkout.completed` for Pay-per-day). Access follows the subscription's status, or lasts
+  the days bought. Days go to the address the checkout was made for (`capann_email` in its
+  metadata), which was checked for a subscription first. Webhooks can repeat or arrive out of order: keep the rules in `applySubscriptionEvent`
   (older events ignored, ended is final, only `BACHS_PRODUCT_ID` starts Premium) and
   `applyDayPass` (each checkout counts once, days add up, no grace period). Checkout always
   sends the price from the contract and `customer_bears_fee: false`; never rely on the

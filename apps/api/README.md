@@ -38,13 +38,12 @@ All bodies are JSON unless noted. Errors are
 
 | Method & path | Auth | Body → Response |
 |---|---|---|
-| `POST /api/auth/magic-link` | — | `{ email, purpose?: "login" \| "links", next?: "checkout" }` → `202 { sent: true }`. Emails `/verify?token=` (login) or `/view-my-links?token=` (links); `next: "checkout"` (login only, else `400 INVALID_NEXT`) adds `&next=checkout`, a checkout link. Rate limited: 3 per email and 10 per IP per 15 min → `429` + `Retry-After` |
+| `POST /api/auth/magic-link` | — | `{ email, purpose?: "login" \| "links", next?: "checkout", days? }` → `202 { sent: true }`. Emails `/verify?token=` (login) or `/view-my-links?token=` (links); `next: "checkout"` (login only, else `400 INVALID_NEXT`) adds `&next=checkout`, a checkout link, and `days` (2–30, only with it, else `400 INVALID_DAYS`) adds `&days=N`, one for Pay-per-day. Rate limited: 3 per email and 10 per IP per 15 min → `429` + `Retry-After` |
 | `POST /api/auth/verify` | — | `{ token }` (login link token, single use) → `{ token, email, paid, plan, expiresAt }` (30-day session). `plan`: `{ kind: "monthly", endsAt, renews }`, `{ kind: "days", endsAt }`, or `null` |
 | `GET /api/auth/session` | session | → same shape, `paid` and `plan` re-read from KV, **same expiry**. Call after checkout |
 | `POST /api/plan/cancel` | session | → `{ paid, plan }` what is left. Cancels the subscription at the end of its paid month (Bachs charges nothing more) and ends days at once, without a refund. `409 NOTHING_TO_CANCEL`, `502 CANCEL_FAILED` (nothing changed); 10 per address per 15 min |
 | `POST /api/checkout` | session | → `{ url }` a new Bachs checkout for the signed-in email. `409 ALREADY_PAID` when the address has a subscription (days bought once don't count); 10 per 15 min |
-| `POST /api/checkout/days` | session (optional) | `{ days }` (2–30, whole) → `{ url }` a new Bachs checkout for Pay-per-day, paid once. Without a session Bachs asks for the buyer's email, which gets Premium (10 per IP per 15 min). With one the days go to the signed-in address, and `409 ALREADY_PAID` when it has a subscription (10 per address per 15 min). `400 INVALID_DAYS` |
-| `GET /api/checkout/days/status?checkout_id=` | — | → `{ status }`: `pending` (not heard of), `added`, or `refunded` (the address already subscribed). For `/upgraded`, which Bachs returns the buyer to with the id. `400 INVALID_CHECKOUT_ID` |
+| `POST /api/checkout/days` | session | `{ days }` (2–30, whole) → `{ url }` a new Bachs checkout for Pay-per-day, paid once, for the signed-in address. `409 ALREADY_PAID` when it has a subscription: days can be bought once it ends. `400 INVALID_DAYS`; 10 per address per 15 min, with `/api/checkout` |
 | `POST /api/webhooks/bachs` | Bachs signature | Bachs event → `{ received, applied }` |
 | `POST /api/upload` | session + paid | raw video body, `Content-Type: video/webm` or `video/mp4`, `Content-Length` required, ≤ `MAX_UPLOAD_BYTES` → `201 { id, url, size, uploadedAt, expiresAt }` |
 | `POST /api/upload/multipart` | session + paid | `{ contentType }` → `201 { uploadToken, partSize, maxParts, expiresAt }` |
@@ -126,12 +125,10 @@ Then set up Bachs (below), and verify your sending domain in Resend so
    Subscriptions bill USD cards only, so a naira price on it has no effect.
    Checkout also sends `customer_bears_fee: false`, so Bachs' fee (5% + $0.40 on a
    US card, 1.5% more on others) comes out of the price instead of being added to it.
-2. Create an API key with the `payments:write` and `refunds:write` permissions:
-   `BACHS_API_KEY`. Its prefix decides whether the Worker talks to the sandbox or
-   to live. Bachs doesn't say which permission cancelling a subscription needs; a
-   missing one is a 403, logged as `[capann] cancel …`, and Cancel answers
-   `CANCEL_FAILED`. Without `refunds:write`, refunds are refused and the buyer gets
-   the days instead (logged as `[capann] refund …`).
+2. Create an API key with the `payments:write` permission: `BACHS_API_KEY`. Its
+   prefix decides whether the Worker talks to the sandbox or to live. Bachs
+   doesn't say which permission cancelling a subscription needs; a missing one is
+   a 403, logged as `[capann] cancel …`, and Cancel answers `CANCEL_FAILED`.
 3. Add a webhook endpoint for `https://<worker>/api/webhooks/bachs` with these
    events. Its signing secret is `BACHS_WEBHOOK_SECRET`.
 
@@ -141,8 +138,7 @@ Then set up Bachs (below), and verify your sending domain in Resend so
 | `customer.subscription.updated` | Follows `status`: `trialing`, `active`, and `past_due` give access; `unpaid` and `paused` don't. Records `cancel_at_period_end` (cancelled in Capann or in Bachs' portal, or undone there) |
 | `customer.subscription.deleted` | Ends Premium at once, for good |
 | `invoice.paid` | Extends a known subscription. Bachs promises no other event for a renewal |
-| `checkout.completed` | Adds the days bought with Pay-per-day, after any access already paid for. They end on time, without a grace period. If the address has a subscription, the payment is refunded instead (Bachs keeps its fee), unless Bachs refuses the refund |
-| `refund.failed` | A refund for days failed: the buyer gets the days after all |
+| `checkout.completed` | Adds the days bought with Pay-per-day to the address the checkout was made for, after any access already paid for. They end on time, without a grace period |
 
 A refund doesn't end access: cancel the subscription as well. Days bought once run out on their own.
 
