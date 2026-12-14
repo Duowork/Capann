@@ -187,9 +187,12 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 **Pricing.** Premium is $10/month (`PREMIUM_MONTHLY_USD` in `@capann/contract`, the Bachs
 subscription). **Pay-per-day** (`PAY_PER_DAY`) is the same Premium for 2–30 days
 at $0.50 a day, paid once: monthly stays the discount, and at 30 days the website
-offers the subscription instead. Only the website sells it, without a sign-in
-(`POST /api/checkout/days`): Premium goes to the email typed at Bachs' checkout,
-and the extension gets it by signing in with that address. The website's button
+offers the subscription instead. Only the website sells it (`POST /api/checkout/days`).
+It asks Capann first (`capann-day-checkout`): a signed-in Premium build checks out
+its own address, and one with a subscription is refused (`already-paid`; days wait
+until it ends), shown as a note. Otherwise there is no sign-in: Premium goes to the
+email typed at Bachs' checkout, and the extension gets it by signing in with that
+address. The website's button
 is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs
 keys and a Premium listing in the Web Store.
 
