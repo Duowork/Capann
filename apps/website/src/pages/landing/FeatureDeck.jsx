@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import { CursorClick, ImageSquare, PencilSimple, ShareNetwork, VideoCamera } from '@phosphor-icons/react'
-import TextLink from '../../components/ui/TextLink.jsx'
 import FeatureScene from './FeatureScene.jsx'
 import { clamp01, prefersReducedMotion } from './motion.js'
 import annotationScene from './scenes/annotation.svg?raw'
@@ -46,25 +45,30 @@ const PANELS = [
     // The camera bubble's face, served by Vite.
     scene: recordingScene.replace('/images/cam-person.jpg', camPerson),
     pairs: [
-      ['Record the tab', 'With a camera bubble, your microphone, and the tab’s own audio.'],
+      ['Record the tab', 'Up to 3 minutes, with a camera bubble, your microphone, and the tab’s own audio.'],
       ['Draw while you record', 'Turn on Mark screen and your marks appear in the video. It saves to your device.'],
     ],
   },
   {
-    // The deck only names Premium; the Premium panel further down explains it.
     title: 'Sharing',
     icon: ShareNetwork,
     scene: sharingScene,
     tall: true,
     premium: true,
-    line: 'Links instead of files, marks that follow the page, and styled screenshots.',
+    pairs: [
+      ['Link sharing', 'Stop recording and the link is copied. Anyone can watch for seven days.'],
+      ['Longer recordings', 'Free recordings stop at 3 minutes. Premium ones keep going.'],
+      ['Marks that scroll', 'Marks move with the page, so they stay on what you pointed at.'],
+      ['Styled screenshots', 'Add a background, padding, rounded corners, a shadow, and a border.'],
+      ['Video playback', 'Watch any recording from your list of links.'],
+    ],
   },
 ]
 
 // Where the deck stacks: wide and tall enough for a whole 540px panel under the nav.
 const DESK = '(min-width: 1024px) and (min-height: 720px)'
 
-function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs, line }) {
+function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs }) {
   const classes = premium ? 'lp-panel lp-panel--premium' : 'lp-panel'
   return (
     <article className={classes}>
@@ -75,23 +79,14 @@ function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs, l
           <Icon aria-hidden="true" />
           <span className={premium ? 'lp-tier lp-tier--premium' : 'lp-tier'}>{premium ? 'Premium' : 'Free'}</span>
         </div>
-        {pairs ? (
-          <dl className="lp-pairs">
-            {pairs.map(([term, detail]) => (
-              <div key={term}>
-                <dt>{term}</dt>
-                <dd>{detail}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <>
-            <p className="lp-panel__one">{line}</p>
-            <TextLink href="#premium" className="lp-panel__more">
-              See Premium
-            </TextLink>
-          </>
-        )}
+        <dl className="lp-pairs">
+          {pairs.map(([term, detail]) => (
+            <div key={term}>
+              <dt>{term}</dt>
+              <dd>{detail}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
       <FeatureScene svg={scene} tall={tall} />
     </article>

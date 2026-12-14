@@ -76,18 +76,19 @@
   ],
   "free": [
     "Mark up any page you need to explain",
-    "Record the tab with your voice and camera, saved to your device",
+    "Record the tab with your voice and camera for up to 3 minutes, saved to your device",
     "Screenshots with your marks, to drop into chat"
   ],
   "premiumAdds": [
     "Send recordings as a link instead of a file",
     "Marks that follow the page as you scroll",
-    "Styled screenshots, on a background of your choice"
+    "Styled screenshots, on a background of your choice",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {
       "q": "How long can a recording be?",
-      "a": "As long as you need. Short ones are easier for your team to watch."
+      "a": "Up to 3 minutes free, and longer with Premium. Short ones are easier for your team to watch."
     },
     {
       "q": "Where do recordings go?",

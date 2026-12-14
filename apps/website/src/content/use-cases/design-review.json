@@ -74,12 +74,13 @@
   "free": [
     "Mark up the live build, as many times as you like",
     "Area screenshots with your marks, copied or saved",
-    "Record the tab with your voice and camera, saved to your device"
+    "Record the tab with your voice and camera for up to 3 minutes, saved to your device"
   ],
   "premiumAdds": [
     "Styled screenshots, on a background of your choice",
     "Marks that follow the page as you scroll",
-    "Send recordings as a link instead of a file"
+    "Send recordings as a link instead of a file",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {

@@ -74,12 +74,13 @@
   "free": [
     "Point, spotlight and draw on any page during a call",
     "Comment right next to the number",
-    "Record the tab with your voice and camera, saved to your device"
+    "Record the tab with your voice and camera for up to 3 minutes, saved to your device"
   ],
   "premiumAdds": [
     "Send recordings as a link instead of a file",
     "Marks that follow the page as you scroll",
-    "Styled screenshots for decks and reports"
+    "Styled screenshots for decks and reports",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {

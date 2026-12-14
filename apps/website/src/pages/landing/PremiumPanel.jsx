@@ -36,7 +36,7 @@ export default function PremiumPanel() {
         <h2 className="lp-prem__h" id="prem-h">
           Why go Premium?
         </h2>
-        <p className="lp-prem__s">Annotating, screenshots, and recording are free. Premium is for when your work leaves your screen.</p>
+        <p className="lp-prem__s">Annotating, screenshots, and recordings up to 3 minutes are free. Premium is for when your work leaves your screen.</p>
         <p className="lp-prem__l">
           {MONTHLY_LABEL} a month, or {formatUsd(PAY_PER_DAY.usd)} a day for {PAY_PER_DAY.minDays} days or more.{' '}
           <TextLink href="#pricing">See pricing</TextLink>

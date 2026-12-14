@@ -15,12 +15,12 @@ const QUESTIONS = [
   {
     id: 'free',
     title: 'Is Capann free?',
-    content: 'Yes. Every annotation tool, the laser pointer, spotlight, and zoom lens, PNG and area screenshots, keyboard shortcuts, and recording the tab to your device are free.',
+    content: 'Yes. Every annotation tool, the laser pointer, spotlight, and zoom lens, PNG and area screenshots, keyboard shortcuts, and tab recordings of up to 3 minutes, saved to your device, are free. Premium records for longer.',
   },
   {
     id: 'subscription',
     title: 'Is Premium a subscription?',
-    content: 'Premium monthly is a $10 subscription. Pay-per-day gives you the same Premium for 2 to 30 days at $0.50 a day, with no subscription. Annotating, screenshots, and recording stay free either way.',
+    content: 'Premium monthly is a $10 subscription. Pay-per-day gives you the same Premium for 2 to 30 days at $0.50 a day, with no subscription. Annotating, screenshots, and recordings of up to 3 minutes stay free either way.',
   },
   {
     id: 'cheaper',

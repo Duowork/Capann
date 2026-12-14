@@ -82,12 +82,13 @@
   "free": [
     "Mark up the bug on the live page",
     "Area screenshots with your marks, copied or saved",
-    "Record the tab and save it to your device"
+    "Record the tab for up to 3 minutes and save it to your device"
   ],
   "premiumAdds": [
     "Paste a link into the ticket instead of attaching a file",
     "Styled screenshots for release notes",
-    "Marks that follow the page as you scroll"
+    "Marks that follow the page as you scroll",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {

@@ -82,12 +82,13 @@
   "free": [
     "Teach on any page, slide or diagram in Chrome",
     "Highlight, circle and point as you go",
-    "Record the tab with your voice and camera, saved to your device"
+    "Record the tab with your voice and camera for up to 3 minutes, saved to your device"
   ],
   "premiumAdds": [
     "Send recordings as a link instead of a file, for your class",
     "Styled screenshots, on a background of your choice for handouts",
-    "Marks that follow the page as you scroll"
+    "Marks that follow the page as you scroll",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {

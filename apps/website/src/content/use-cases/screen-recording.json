@@ -80,11 +80,12 @@
     }
   ],
   "free": [
-    "Record the tab with camera, microphone and marks",
+    "Record the tab with camera, microphone and marks, for up to 3 minutes",
     "Pause and carry on in the same video",
     "Saved to your device, yours to keep"
   ],
   "premiumAdds": [
+    "Recordings longer than 3 minutes",
     "Send recordings as a link instead of a file",
     "Marks that follow the page as you scroll",
     "Styled screenshots, on a background of your choice"

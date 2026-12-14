@@ -61,12 +61,13 @@
   "free": [
     "Area screenshots with numbers and arrows",
     "Copy to the clipboard or save to your device",
-    "Record a short how-to video, saved to your device"
+    "Record a how-to video of up to 3 minutes, saved to your device"
   ],
   "premiumAdds": [
     "Styled screenshots, on a background of your choice",
     "Send recordings as a link instead of a file",
-    "Marks that follow the page as you scroll"
+    "Marks that follow the page as you scroll",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {

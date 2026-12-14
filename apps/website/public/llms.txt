@@ -1,9 +1,9 @@
 # Capann
 
-> Browser extension for visual annotation and tab recording. Annotate, screenshot and record any webpage free; Premium ($10/month) shares recordings as links.
+> Browser extension for visual annotation and tab recording. Annotate, screenshot and record any webpage free (recordings up to 3 minutes); Premium ($10/month) records for longer and shares recordings as links.
 
-- **Product:** Capann: draw, highlight, arrows, shapes, text and comment bubbles, select/move/resize, laser pointer, spotlight, zoom lens, eraser, persistent per-tab annotations, PNG and area screenshots, and recording the current tab with camera, microphone and tab audio to a local video file (all free). Premium adds shareable recording links with one-click playback, marks that scroll with the page, and screenshot styling (background, padding, corners, shadow, border).
-- **Pricing:** Free ($0) for annotation, screenshots and recording. Premium is $10 a month (subscription), or Pay-per-day: $0.50 a day for 2 to 30 days, paid once (monthly is cheaper from 21 days).
+- **Product:** Capann: draw, highlight, arrows, shapes, text and comment bubbles, select/move/resize, laser pointer, spotlight, zoom lens, eraser, persistent per-tab annotations, PNG and area screenshots, and recording the current tab with camera, microphone and tab audio to a local video file (all free; recordings up to 3 minutes). Premium adds recordings longer than 3 minutes, shareable recording links with one-click playback, marks that scroll with the page, and screenshot styling (background, padding, corners, shadow, border).
+- **Pricing:** Free ($0) for annotation, screenshots and recordings up to 3 minutes. Premium is $10 a month (subscription), or Pay-per-day: $0.50 a day for 2 to 30 days, paid once (monthly is cheaper from 21 days).
 - **Sharing:** Shareable recording links expire after seven days. Downloaded video files never expire. Recipients watch without installing Capann or creating an account.
 - **Annotations** float above the webpage and never permanently modify the underlying page.
 - **Browsers:** Chromium browsers: Chrome, Edge, Brave.

@@ -20,7 +20,7 @@ const FREE_FEATURES = [
   'Select, move, resize, and erase marks',
   'PNG and area screenshots',
   'Record the tab with camera, mic, and tab audio',
-  'Recordings saved to your device',
+  'Recordings up to 3 minutes, saved to your device',
   'Keyboard shortcuts',
 ]
 
@@ -32,6 +32,7 @@ const DAY_FEATURES = [
 
 const PREMIUM_FEATURES = [
   'Everything in Free',
+  'Recordings longer than 3 minutes',
   'Recordings as links, copied when you stop',
   'Anyone can watch, no account needed',
   'Play back any link in one click',
