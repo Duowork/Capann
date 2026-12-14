@@ -40,7 +40,7 @@ export default function SiteFooter({ gap = true }) {
         </div>
         <div className="cp-footer__bottom">
           <span>© {YEAR} Capann</span>
-          <span>Built by Duowork</span>
+          <span>A Duowork product</span>
         </div>
       </div>
     </footer>
