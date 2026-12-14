@@ -57,6 +57,8 @@ export const API_ROUTES = {
   session: "/api/auth/session",
   checkout: "/api/checkout",
   dayCheckout: "/api/checkout/days",
+  dayCheckoutStatus: "/api/checkout/days/status",
+  cancelPlan: "/api/plan/cancel",
   bachsWebhook: "/api/webhooks/bachs",
   upload: "/api/upload",
   multipart: "/api/upload/multipart",
@@ -114,13 +116,38 @@ export interface VerifyRequest {
   token: string;
 }
 
+/**
+ * What Premium is paid for now. A subscription comes first: days bought before
+ * it are still counted, but don't show. `endsAt` is when the paid time ends.
+ * - `monthly`: the subscription. `renews` false means it was cancelled: nothing
+ *   more is charged, and Premium ends at `endsAt`.
+ * - `days`: bought once with Pay-per-day. They never renew.
+ */
+export type Plan =
+  | { kind: "monthly"; endsAt: string; renews: boolean }
+  | { kind: "days"; endsAt: string };
+
 /** `POST /api/auth/verify` and `GET /api/auth/session`: a 30-day session. */
 export interface SessionResponse {
   token: string;
   email: string;
-  /** Whether the subscription was active when this token was issued. */
+  /** Whether Premium was paid for when this token was issued. */
   paid: boolean;
+  /** What it was paid for then, or null when it wasn't. */
+  plan: Plan | null;
   expiresAt: string;
+}
+
+/**
+ * `POST /api/plan/cancel`, with a session: stops Premium for the signed-in
+ * address (Capann's Settings). A subscription is cancelled at the end of the
+ * paid month: nothing more is charged, and Premium lasts until then. Days end
+ * at once, without a refund. `NOTHING_TO_CANCEL` (409) when there is neither.
+ * Answers with what is left.
+ */
+export interface CancelPlanResponse {
+  paid: boolean;
+  plan: Plan | null;
 }
 
 /**
@@ -146,6 +173,20 @@ export interface CheckoutResponse {
 export interface DayCheckoutRequest {
   /** A whole number within `PAY_PER_DAY`'s limits. */
   days: number;
+}
+
+/**
+ * `GET /api/checkout/days/status?checkout_id=<id>`: what became of a
+ * Pay-per-day purchase, for the page checkout returns to (Bachs adds
+ * `?checkout_id=` to `/upgraded`). No session: the id is the buyer's own.
+ * - `pending`: not heard of yet. The webhook can come after the buyer, and a
+ *   monthly checkout never shows up here.
+ * - `added`: the days are Premium.
+ * - `refunded`: the address already had a subscription, so the payment was
+ *   refunded instead (days would only have waited for it to end).
+ */
+export interface DayCheckoutStatusResponse {
+  status: "pending" | "added" | "refunded";
 }
 
 // ── Links and uploads ─────────────────────────────────────────────────────
@@ -209,6 +250,7 @@ export type ApiErrorCode =
   | "INVALID_PARTS"
   | "INVALID_PURPOSE"
   | "INVALID_NEXT"
+  | "INVALID_CHECKOUT_ID"
   | "UPLOAD_INCOMPLETE"
   // 401
   | "INVALID_SIGNATURE"
@@ -221,6 +263,7 @@ export type ApiErrorCode =
   | "PAYMENT_REQUIRED"
   // 404, 405, 409, 410, 411
   | "ALREADY_PAID"
+  | "NOTHING_TO_CANCEL"
   | "NOT_FOUND"
   | "METHOD_NOT_ALLOWED"
   | "UPLOAD_NOT_FOUND"
@@ -237,6 +280,7 @@ export type ApiErrorCode =
   // 5xx
   | "CHECKOUT_FAILED"
   | "CHECKOUT_NOT_CONFIGURED"
+  | "CANCEL_FAILED"
   | "INTERNAL"
   | "UPLOAD_FAILED"
   | "EMAIL_FAILED";

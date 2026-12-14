@@ -5,10 +5,12 @@
  * - Webhooks: /guides/webhooks/overview (signature, envelope, retries)
  * - Which event means what: /guides/subscriptions/lifecycle
  * - Checkout: /guides/checkout/checkout-sessions
+ * - Cancelling: /api-reference/subscriptions/cancel-subscription
+ * - Refunds: /guides/refunds, /api-reference/refunds/create-refund
  *
  * The webhook endpoint in Bachs needs these events: `checkout.completed`,
- * `invoice.paid`, and `customer.subscription.created`, `.updated`, and
- * `.deleted`. Anything else is acknowledged and ignored.
+ * `invoice.paid`, `customer.subscription.created`, `.updated`, and `.deleted`,
+ * and `refund.failed`. Anything else is acknowledged and ignored.
  */
 
 import { PAY_PER_DAY, PREMIUM_MONTHLY_USD, UPGRADED_PATH } from "@capann/contract";
@@ -89,6 +91,7 @@ interface BachsEvent {
     product_id?: unknown;
     status?: unknown;
     current_period_end?: unknown;
+    cancel_at_period_end?: unknown;
     // invoice.paid
     subscription?: { subscription_id?: unknown } | null;
     period_end?: unknown;
@@ -97,6 +100,7 @@ interface BachsEvent {
     payment_status?: unknown;
     customer_details?: { email?: unknown } | null;
     metadata?: Record<string, unknown> | null;
+    charge?: { id?: unknown } | null;
   };
 }
 
@@ -108,7 +112,7 @@ interface BachsEvent {
 export function parseBachsEvent(body: unknown, productId: string): SubscriptionEvent | null {
   const { type, created_at: createdAt, data } = (body ?? {}) as BachsEvent;
 
-  let change: Pick<SubscriptionEvent, "state" | "starts">;
+  let change: Pick<SubscriptionEvent, "state" | "starts" | "cancelling">;
   let id: unknown;
   let periodEnd: unknown;
   switch (type) {
@@ -120,6 +124,8 @@ export function parseBachsEvent(body: unknown, productId: string): SubscriptionE
         state: STATES[String(status)] ?? "inactive",
         // The Bachs account may sell other products: they don't start Premium.
         starts: data?.product_id === productId,
+        // Cancelled at the period's end, in Capann or in Bachs' portal (where it can be undone).
+        cancelling: data?.cancel_at_period_end === true,
       };
       id = data?.subscription_id;
       periodEnd = data?.current_period_end;
@@ -167,7 +173,23 @@ export function parseDayPass(body: unknown): DayPass | null {
   const at = Date.parse(String(createdAt));
   if (!email || typeof checkoutId !== "string" || !checkoutId || !(days > 0) || Number.isNaN(at))
     throw new Error(`Unreadable Bachs event: ${type}`);
-  return { email, checkoutId, days, at };
+  const chargeId = data.charge?.id;
+  return { email, checkoutId, days, at, ...(typeof chargeId === "string" && chargeId ? { chargeId } : {}) };
+}
+
+/** Refunds this API makes are referenced by the checkout they give back. */
+const REFUND_PREFIX = "capann-days-";
+
+/**
+ * The checkout whose refund failed, from `refund.failed` for a refund this API
+ * made (`refundDayPass`), or null for any other event.
+ */
+export function parseFailedRefund(body: unknown): string | null {
+  const { type, data } = (body ?? {}) as { type?: unknown; data?: { reference?: unknown } };
+  const reference = data?.reference;
+  if (type !== "refund.failed" || typeof reference !== "string" || !reference.startsWith(REFUND_PREFIX))
+    return null;
+  return reference.slice(REFUND_PREFIX.length) || null;
 }
 
 // ── Checkout ──────────────────────────────────────────────────────────────
@@ -213,6 +235,74 @@ export function createDayCheckout(env: Env, days: number, email?: string): Promi
     ...(email ? { customer: { email } } : {}),
     metadata: { [DAYS_KEY]: String(days) },
   });
+}
+
+/** A request to Bachs' API. Throws when it can't be made or its answer can't be read. */
+async function callBachs(
+  env: Env,
+  method: string,
+  path: string,
+  body: object,
+): Promise<{ response: Response; body: { error_code?: unknown; detail?: unknown } }> {
+  const response = await fetch(`${apiUrl(env)}${path}`, {
+    method,
+    headers: { authorization: `Bearer ${env.BACHS_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(CHECKOUT_TIMEOUT_MS),
+  });
+  const text = await response.text();
+  return { response, body: text ? JSON.parse(text) : {} };
+}
+
+const describe = ({ response, body }: Awaited<ReturnType<typeof callBachs>>) =>
+  `${response.status} ${body.error_code} ${body.detail} request=${response.headers.get("x-request-id")}`;
+
+/**
+ * Cancels a subscription at the end of its paid period: Bachs charges nothing
+ * more, and sends `customer.subscription.deleted` when the period ends. One
+ * already cancelled, or unknown to Bachs, counts as done.
+ */
+export async function cancelSubscription(env: Env, subscriptionId: string): Promise<void> {
+  const failed = new HttpError(502, "CANCEL_FAILED", "We couldn't cancel. Try again shortly.");
+  if (!env.BACHS_API_KEY) throw failed;
+  let answer: Awaited<ReturnType<typeof callBachs>>;
+  try {
+    answer = await callBachs(env, "DELETE", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+      cancel_at_period_end: true,
+      reason: "Cancelled in Capann",
+    });
+  } catch (error) {
+    console.error("[capann] cancel: no readable answer from Bachs", error);
+    throw failed;
+  }
+  if (answer.response.ok) return;
+  console.error(`[capann] cancel ${subscriptionId}: ${describe(answer)}`);
+  // 400: already cancelled. 404: not Bachs' any more (a sandbox reset, say).
+  if (answer.response.status === 400 || answer.response.status === 404) return;
+  throw failed;
+}
+
+/**
+ * Refunds a day pass in full (Bachs keeps its fee on the payment). True once
+ * Bachs has the refund, including one asked for before: the checkout is its
+ * reference and idempotency key, so a repeated webhook can't refund twice.
+ * False when Bachs refuses it (not enough balance, say): the caller gives the
+ * days instead. Throws when Bachs can't be reached, so the webhook is retried.
+ */
+export async function refundDayPass(env: Env, chargeId: string, checkoutId: string): Promise<boolean> {
+  const reference = `${REFUND_PREFIX}${checkoutId}`;
+  const answer = await callBachs(env, "POST", "/v1/refunds", {
+    charge_id: chargeId,
+    reference,
+    idempotency_key: reference,
+    reason: "Days bought during a Premium subscription",
+  });
+  const { status } = answer.response;
+  // 409: the same refund again, or still being made.
+  if (answer.response.ok || status === 409) return true;
+  console.error(`[capann] refund for ${checkoutId}: ${describe(answer)}`);
+  if (status === 429 || status >= 500) throw new Error(`Bachs refund failed: ${status}`);
+  return false;
 }
 
 /** Creates a hosted checkout for one product at a fixed price and returns its URL. */

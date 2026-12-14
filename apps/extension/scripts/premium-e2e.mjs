@@ -59,6 +59,7 @@ const {
   shareErrorCode,
   startCheckout,
   startDayCheckout,
+  cancelPlan,
   uploadRecording,
 } = client;
 
@@ -166,6 +167,11 @@ try {
 } catch (error) {
   ok(error instanceof ApiError && error.code === "ALREADY_PAID", "days while subscribed -> ALREADY_PAID", error.code);
 }
+ok(session.plan?.kind === "monthly" && session.plan.renews === true, "the session says what is paid for", JSON.stringify(session.plan));
+const cancelled = await cancelPlan(API, session.token);
+ok(cancelled.paid && cancelled.plan?.kind === "monthly" && cancelled.plan.renews === false, "cancelPlan keeps the paid month", JSON.stringify(cancelled));
+session = await getSession(API, session.token);
+ok(session.paid && session.plan?.renews === false, "getSession after cancelling: paid until it ends");
 
 // ── Single upload ──
 const small = video(300_000, 2);

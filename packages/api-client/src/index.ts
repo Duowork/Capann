@@ -22,8 +22,10 @@ import { API_ROUTES } from "@capann/contract";
 import type {
   ApiErrorBody,
   ApiErrorCode,
+  CancelPlanResponse,
   CheckoutResponse,
   DayCheckoutRequest,
+  DayCheckoutStatusResponse,
   LinkListResponse,
   MagicLinkPurpose,
   MagicLinkRequest,
@@ -114,11 +116,17 @@ export interface RequestOptions {
 export async function apiFetch<T>(
   apiUrl: string,
   path: string,
-  init: { method?: RequestMethod; token?: string; json?: object } & RequestOptions = {},
+  init: {
+    method?: RequestMethod;
+    token?: string;
+    json?: object;
+    query?: Record<string, string>;
+  } & RequestOptions = {},
 ): Promise<T> {
   const response = await api<T>({
     baseURL: apiUrl,
     path,
+    query: init.query,
     method: init.method ?? "GET",
     headers: { Authorization: init.token ? `Bearer ${init.token}` : undefined },
     body: init.json,
@@ -203,6 +211,31 @@ export function getSession(
   options: RequestOptions = {},
 ): Promise<SessionResponse> {
   return apiFetch(apiUrl, API_ROUTES.session, { ...options, token });
+}
+
+/**
+ * Stops Premium for the signed-in email (Capann's Settings): the subscription
+ * at the end of its paid month, days at once. `NOTHING_TO_CANCEL` when there
+ * is neither. Answers with what is left.
+ */
+export function cancelPlan(
+  apiUrl: string,
+  token: string,
+  options: RequestOptions = {},
+): Promise<CancelPlanResponse> {
+  return apiFetch(apiUrl, API_ROUTES.cancelPlan, { ...options, method: "POST", token });
+}
+
+/** What became of a Pay-per-day purchase: the website's `/upgraded?checkout_id=…`. */
+export function getDayCheckoutStatus(
+  apiUrl: string,
+  checkoutId: string,
+  options: RequestOptions = {},
+): Promise<DayCheckoutStatusResponse> {
+  return apiFetch(apiUrl, API_ROUTES.dayCheckoutStatus, {
+    ...options,
+    query: { checkout_id: checkoutId },
+  });
 }
 
 /** Bachs checkout URL for the signed-in email. */

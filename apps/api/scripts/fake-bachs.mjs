@@ -1,6 +1,7 @@
 // A stand-in for Bachs in the end-to-end tests (this API's and the
-// extension's): it answers the Worker's checkout request and sends webhooks
-// signed the way Bachs documents. The values match .dev.vars.example.
+// extension's): it answers the Worker's checkout, cancel, and refund requests
+// and sends webhooks signed the way Bachs documents. The values match
+// .dev.vars.example.
 import { createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -13,29 +14,38 @@ const PORT = 8798;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Starts the checkout API. `requests` collects what the Worker sent; set
- * `failNext` to make the next request fail.
+ * Starts the API. `requests` collects what the Worker sent; set `failNext` to
+ * make the next request fail, `refuseRefund` to refuse the next refund.
  */
 export async function startFakeBachs() {
-  const fake = { requests: [], failNext: false, close: () => server.close() };
+  const fake = { requests: [], failNext: false, refuseRefund: false, close: () => server.close() };
   const server = createServer(async (request, response) => {
     let text = "";
     for await (const chunk of request) text += chunk;
-    fake.requests.push({
-      path: `${request.method} ${request.url}`,
-      authorization: request.headers.authorization,
-      body: JSON.parse(text),
-    });
+    const path = `${request.method} ${request.url}`;
+    const body = text ? JSON.parse(text) : null;
+    fake.requests.push({ path, authorization: request.headers.authorization, body });
+    const answer = (status, json) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(json));
+    };
     const failed = fake.failNext || request.headers.authorization !== `Bearer ${API_KEY}`;
     fake.failNext = false;
-    response.writeHead(failed ? 401 : 201, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify(
-        failed
-          ? { detail: "Invalid API key", error_code: "UNAUTHORIZED" }
-          : { checkout_id: "chk_test", checkout_url: CHECKOUT_URL, status: "open" },
-      ),
-    );
+    if (failed) return answer(401, { detail: "Invalid API key", error_code: "UNAUTHORIZED" });
+    if (path.startsWith("DELETE /v1/subscriptions/"))
+      return answer(200, {
+        subscription_id: decodeURIComponent(path.slice("DELETE /v1/subscriptions/".length)),
+        status: "active",
+        cancel_at_period_end: body?.cancel_at_period_end === true,
+      });
+    if (path === "POST /v1/refunds") {
+      const refused = fake.refuseRefund;
+      fake.refuseRefund = false;
+      return refused
+        ? answer(400, { detail: "Not enough balance for this refund", error_code: "INSUFFICIENT_BALANCE" })
+        : answer(201, { refund_id: "rf_test", charge_id: body.charge_id, reference: body.reference, status: "processing" });
+    }
+    return answer(201, { checkout_id: "chk_test", checkout_url: CHECKOUT_URL, status: "open" });
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -56,7 +66,7 @@ const envelope = (type, at, data) => ({
 /** `customer.subscription.<change>`. `at` is when it happened, in milliseconds. */
 export function subscriptionEvent(
   change,
-  { email, id = "sub_test", status = "active", product = PRODUCT_ID, at = Date.now(), days = 30 },
+  { email, id = "sub_test", status = "active", product = PRODUCT_ID, at = Date.now(), days = 30, cancelling = false },
 ) {
   return envelope(`customer.subscription.${change}`, at, {
     subscription_id: id,
@@ -64,7 +74,7 @@ export function subscriptionEvent(
     product_id: product,
     status,
     current_period_end: new Date(Date.now() + days * DAY_MS).toISOString(),
-    cancel_at_period_end: false,
+    cancel_at_period_end: cancelling,
     metadata: {},
   });
 }
@@ -83,6 +93,7 @@ export function invoicePaid({ email, id = "sub_test", at = Date.now(), days = 30
 /**
  * `checkout.completed` for a one-time payment by someone who typed their email
  * at checkout: Bachs has no customer for them, only `customer_details`.
+ * The charge is `ch_<checkout id>`.
  */
 export function checkoutCompleted({ email, id, metadata = {}, status = "paid", at = Date.now() }) {
   return envelope("checkout.completed", at, {
@@ -94,6 +105,22 @@ export function checkoutCompleted({ email, id, metadata = {}, status = "paid", a
     customer_details: { email, name: "Tester" },
     subscription: null,
     metadata,
+    charge: status === "paid" ? { id: `ch_${id}`, amount: "2.50", currency: "USD", status: "succeeded" } : null,
+  });
+}
+
+/** `refund.failed` for the refund the Worker made for a checkout, or for any `reference`. */
+export function refundFailed({ checkoutId, reference = `capann-days-${checkoutId}`, at = Date.now() }) {
+  return envelope("refund.failed", at, {
+    refund_id: "rf_test",
+    charge_id: `ch_${checkoutId}`,
+    reference,
+    status: "failed",
+    requested_amount: "2.50",
+    refunded_amount: null,
+    refund_fee_amount: "0.00",
+    fee_bearer: "org",
+    reason: "Days bought during a Premium subscription",
   });
 }
 

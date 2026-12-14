@@ -4,7 +4,7 @@ import { WEBSITE_PATHS } from "@capann/contract";
 import type { MagicLinkResponse, SessionResponse } from "@capann/contract";
 import { HttpError, json, readJson } from "../http";
 import { claimOnce, hit } from "../rate-limiter";
-import { isPaid } from "../subscriptions";
+import { currentPlan } from "../subscriptions";
 import { issueToken, nowSeconds, requireBearer, verifyToken } from "../tokens";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -60,12 +60,14 @@ export async function magicLink(request: Request, env: Env): Promise<Response> {
 }
 
 async function sessionResponse(env: Env, email: string, expiresAt?: number): Promise<Response> {
-  const paid = await isPaid(env, email);
+  const plan = await currentPlan(env, email);
+  const paid = plan !== null;
   const { token, claims } = await issueToken(env, "session", email, { paid }, expiresAt);
   return json({
     token,
     email,
     paid,
+    plan,
     expiresAt: new Date(claims.exp * 1000).toISOString(),
   } satisfies SessionResponse);
 }

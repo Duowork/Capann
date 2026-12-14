@@ -7,7 +7,7 @@
 // Magic links are read from the dev server's log (EMAIL_TRANSPORT=console).
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { CHECKOUT_URL, ONE_TIME_PRODUCT_ID, PRODUCT_ID, WEBHOOK_SECRET, checkoutCompleted, deliver, invoicePaid, startFakeBachs, subscriptionEvent } from "./fake-bachs.mjs";
+import { CHECKOUT_URL, ONE_TIME_PRODUCT_ID, PRODUCT_ID, WEBHOOK_SECRET, checkoutCompleted, deliver, invoicePaid, refundFailed, startFakeBachs, subscriptionEvent } from "./fake-bachs.mjs";
 
 const BASE = "http://127.0.0.1:8799";
 const LOG = process.env.CAPANN_DEV_LOG ?? new URL("../.wrangler-dev.log", import.meta.url).pathname;
@@ -320,6 +320,79 @@ ok(r.status === 201, "days bought once include links", r.status);
 let limited;
 for (let i = 0; i < 10 && limited?.status !== 429; i++) limited = await call("POST", "/api/checkout/days", { json: { days: 5 } });
 ok(limited.status === 429 && Number(limited.headers.get("retry-after")) > 0, "day checkouts are limited per visitor");
+
+// --- What the session says is paid for, and Cancel in Capann's Settings
+const current = async () => (await call("GET", "/api/auth/session", { token: session })).data;
+const purchase = async (id) => (await call("GET", `/api/checkout/days/status?checkout_id=${id}`)).data.status;
+let now = await current();
+ok(now.paid && now.plan?.kind === "days" && Date.parse(now.plan.endsAt) > Date.now(), "the session says days are paid for", JSON.stringify(now.plan));
+ok((await purchase("chk_second")) === "added", "a purchase's days show as added");
+ok((await purchase("chk_unknown")) === "pending", "a purchase not heard of yet is pending");
+r = await call("GET", "/api/checkout/days/status?checkout_id=bad%20id");
+ok(r.status === 400 && r.data.error.code === "INVALID_CHECKOUT_ID", "a malformed checkout id is refused");
+
+// Subscribed, then days bought without Capann: the payment goes back.
+const TP = Date.now();
+await webhook(subscriptionEvent("created", { email, id: "sub_plan", at: TP }));
+now = await current();
+ok(now.plan?.kind === "monthly" && now.plan.renews === true, "the subscription comes first in the plan", JSON.stringify(now.plan));
+r = await webhook(pass("chk_during", 0));
+const refund = bachs.requests.at(-1);
+ok(r.data.applied && refund.path === "POST /v1/refunds" && refund.body.charge_id === "ch_chk_during"
+  && refund.body.reference === "capann-days-chk_during" && refund.body.idempotency_key === refund.body.reference,
+  "days bought during a subscription are refunded", JSON.stringify(refund.body));
+ok((await purchase("chk_during")) === "refunded", "and /upgraded can say so");
+let asked = bachs.requests.length;
+r = await webhook(pass("chk_during", 0));
+ok(r.data.applied === false && bachs.requests.length === asked, "the same payment again isn't refunded twice");
+r = await webhook(refundFailed({ checkoutId: "chk_during" }));
+ok(r.data.applied === true && (await purchase("chk_during")) === "added", "a refund that fails gives the days instead");
+r = await webhook(refundFailed({ checkoutId: "chk_during" }));
+ok(r.status === 200 && r.data.applied === false, "the same failure again adds nothing");
+r = await webhook(refundFailed({ checkoutId: "x", reference: "someone-elses-refund" }));
+ok(r.status === 200 && r.data.applied === false, "refunds this API didn't make are ignored");
+bachs.refuseRefund = true;
+r = await webhook(pass("chk_refused", 0));
+ok(r.data.applied === true && (await purchase("chk_refused")) === "added", "a refund Bachs refuses gives the days instead");
+
+// Cancel: the subscription at the end of the month, the days now.
+bachs.failNext = true;
+r = await call("POST", "/api/plan/cancel", { token: session });
+ok(r.status === 502 && r.data.error.code === "CANCEL_FAILED" && (await current()).plan?.renews === true,
+  "Bachs failing leaves Premium as it was", r.status);
+r = await call("POST", "/api/plan/cancel", { token: session });
+const cancelled = bachs.requests.at(-1);
+ok(r.status === 200 && r.data.paid && r.data.plan?.kind === "monthly" && r.data.plan.renews === false
+  && r.data.plan.endsAt === now.plan.endsAt, "cancel keeps the month paid for", JSON.stringify(r.data));
+ok(cancelled.path === "DELETE /v1/subscriptions/sub_plan" && cancelled.body.cancel_at_period_end === true,
+  "Bachs is asked to cancel at the period's end", JSON.stringify(cancelled));
+ok((await current()).plan?.renews === false, "the session says it won't renew");
+r = await call("POST", "/api/checkout/days", { token: session, json: { days: 5 } });
+ok(r.status === 409, "days still wait for the cancelled subscription to end");
+r = await call("POST", "/api/plan/cancel", { token: session });
+ok(r.status === 409 && r.data.error.code === "NOTHING_TO_CANCEL", "nothing left to cancel");
+r = await call("POST", "/api/plan/cancel");
+ok(r.status === 401, "cancel needs a session");
+
+await webhook(subscriptionEvent("updated", { email, id: "sub_plan", at: TP + 10, cancelling: true }));
+ok((await current()).plan?.renews === false, "Bachs' own event agrees");
+await webhook(subscriptionEvent("updated", { email, id: "sub_plan", at: TP + 20 }));
+ok((await current()).plan?.renews === true, "undone in Bachs' portal, it renews again");
+await webhook(invoicePaid({ email, id: "sub_plan", at: TP + 30 }));
+ok((await current()).plan?.renews === true, "an invoice doesn't change that");
+await webhook(subscriptionEvent("deleted", { email, id: "sub_plan", at: TP + 40 }));
+now = await current();
+ok(!now.paid && now.plan === null, "when it ends, so does Premium: cancelled days don't come back", JSON.stringify(now.plan));
+
+// Days only: they end at once, and Bachs isn't asked.
+await webhook(pass("chk_last", 0));
+ok((await current()).plan?.kind === "days", "days bought again");
+asked = bachs.requests.length;
+r = await call("POST", "/api/plan/cancel", { token: session });
+ok(r.status === 200 && r.data.paid === false && r.data.plan === null && bachs.requests.length === asked,
+  "cancelling days ends them now", JSON.stringify(r.data));
+r = await call("POST", "/api/upload", { token: session, body: tinyWebm, headers: { "content-type": "video/webm" } });
+ok(r.status === 402, "no links after cancelling days", r.status);
 
 // --- CORS
 res = await fetch(`${BASE}/api/links/list`, { method: "OPTIONS", headers: { origin: "http://localhost:5173", "access-control-request-method": "GET" } });
