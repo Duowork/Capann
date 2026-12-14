@@ -6,7 +6,7 @@ import { isCurrentLink } from './links.js'
  * home page (the browser scrolls to it, smoothly unless motion is reduced) and
  * a route back to it elsewhere (LandingPage scrolls to it on arrival). A route
  * is marked `aria-current="page"` on its own page. An external link opens a
- * new tab and says so.
+ * new tab and says so; a `mailto:` link opens the mail app in place.
  *
  * `children` replace the label (the phone menu adds its numbers).
  */
@@ -30,6 +30,14 @@ export default function FrameLink({ link, className, onNavigate, children }) {
       <Link to={link.to} aria-current={isCurrentLink(link, pathname) ? 'page' : undefined} onClick={onNavigate} className={className}>
         {content}
       </Link>
+    )
+  }
+  // An email address opens the visitor's mail app, not a page or a tab.
+  if (link.href.startsWith('mailto:')) {
+    return (
+      <a href={link.href} onClick={onNavigate} className={className}>
+        {content}
+      </a>
     )
   }
   return (
