@@ -192,9 +192,18 @@ It asks Capann first (`capann-day-checkout`): a signed-in Premium build checks o
 its own address, and one with a subscription is refused (`already-paid`; days wait
 until it ends), shown as a note. Otherwise there is no sign-in: Premium goes to the
 email typed at Bachs' checkout, and the extension gets it by signing in with that
-address. The website's button
-is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs
-keys and a Premium listing in the Web Store.
+address. If that address turns out to have a subscription, the webhook refunds the
+payment (Bachs keeps its fee) and `/upgraded?checkout_id=…` says so. The website's
+button is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live
+Bachs keys and a Premium listing in the Web Store.
+
+**Cancelling.** The side panel's Settings tab says what is paid for (the session's
+`plan`) and offers **Cancel Premium**. It asks "Are you sure you want to cancel?" over
+the page beside the panel (`content/cancel-dialog.tsx`, its own `#capann-dialog-host`),
+or over the panel itself when the page can't show it. "Yes, I'm sure" calls
+`POST /api/plan/cancel`: the subscription is cancelled at the end of the paid month
+(nothing more is charged), and days end at once, without a refund. Bachs' API can't
+undo a cancellation; its customer portal can.
 
 The monthly plan sells in two places, both through `POST /api/checkout`, which takes
 a session and refuses an address that already has a subscription (`ALREADY_PAID`;
@@ -284,6 +293,7 @@ meant to appear in the recording.
 | Screenshot tool | `captureTab`: local host style | `overlayVisible` |
 | Zoom lens snapshot | `captureTab`: local host style (a brief blink, also in an annotated recording) | `overlayVisible` |
 | Recording chip | never hidden — separate `#capann-recording-host` | — |
+| Cancel dialog | not in a capture at all: never shown while its tab is recorded, closed on `recording-prepare-hide` (before the stream ID is minted); separate `#capann-dialog-host`, made only while open | — |
 
 `captureTab` in `OverlayApp.tsx` is the one implementation of the one-shot
 hide: hide the host synchronously, wait two frames, capture, restore. Captures
@@ -355,6 +365,9 @@ src/content/               Content script injected into tabs (React, Shadow DOM)
   premium-panel.tsx        Premium pieces: account row (sign-in, upgrade; also in the
                            side panel), share card, "Save a copy?" dialog, Mark
                            screen's scroll nudge, free-build teaser
+  cancel-dialog.tsx        "Are you sure you want to cancel?" over the page (its own
+                           host), asked from the side panel's Settings; the side panel
+                           shows the same dialog when the page can't
   remembered.ts            The panel's last choices (tool, color, size, options,
                            record toggles, camera bubble size) across pages and restarts
   shell.tsx                Shared draggable panel shell: header, Back/Close, positioning
@@ -609,7 +622,7 @@ The drag position is owned by `OverlayApp`, not the shell. Each view mounts a di
 7. **Actions**: "Clear" (ghost, hairline border) and "Save PNG" (`--accent-mint` fill, dark text `#0A2E1B`). On a screenshot: "Style" and "Copy" (ghost) and "Save" (mint); the timer/mask add-ons are hidden there. Style is absent in the free build and shows a lock without Premium.
 8. **Scroll nudge** (premium build, no Premium): after the page scrolls with marks on screen, a one-time note under the controls offers Premium (Upgrade when signed in, otherwise the Record view's sign-in); "Not now" hides it for the page. Never shown during an annotated recording.
 
-**Side panel** (`src/sidepanel/`, every build): an extension page with the same tokens. In the premium build a tab bar separates **Screenshot** (frame style; sign-in and upgrade without Premium), **Links** (links with playback), **Recordings** (this session's saved recordings: "Saving video…", then Show in folder, or "Moved or deleted"), and **Settings** (the countdown; Keep a copy with Premium); the free build shows Recordings and Settings. Whoever opens it names the tab: `open-side-panel` / `premium-open-links` → `openSidePanel` (background/side-panel.ts) writes the section to `chrome.storage.session`, which the panel follows. **Settings** uses a step slider: a track with a dot per step, a thumb that snaps, and the steps labelled underneath (drag, click, arrows, Home/End).
+**Side panel** (`src/sidepanel/`, every build): an extension page with the same tokens. In the premium build a tab bar separates **Screenshot** (frame style; sign-in and upgrade without Premium), **Links** (links with playback), **Recordings** (this session's saved recordings: "Saving video…", then Show in folder, or "Moved or deleted"), and **Settings** (the countdown; with Premium, Keep a copy and what is paid for, with Cancel Premium); the free build shows Recordings and Settings. Whoever opens it names the tab: `open-side-panel` / `premium-open-links` → `openSidePanel` (background/side-panel.ts) writes the section to `chrome.storage.session`, which the panel follows. **Settings** uses a step slider: a track with a dot per step, a thumb that snaps, and the steps labelled underneath (drag, click, arrows, Home/End).
 
 **Panel footer**: every panel view ends with "Settings" (muted text with a gear) on a hairline, which opens the side panel's Settings tab. It is left out of the Annotate view during an annotated recording, where the panel is in the video.
 
@@ -730,8 +743,9 @@ response shape, error code, route path, and limit the two agree on.
 
 - **Identity**: no accounts. A user is an email address proven by short-lived HS256 tokens
   with a purpose claim (`login`, `links`, `session`, `upload`); each route accepts only its purposes.
-- **State**: KV `sub:<email>` (the address's subscriptions by id, written only by the
-  Bachs webhook), R2 `recordings/<uuid>.<ext>`
+- **State**: KV `sub:<email>` (the address's subscriptions and days by id, written by the
+  Bachs webhook and by Cancel), KV `daypass:<checkout id>` (what became of each
+  Pay-per-day purchase, for `/upgraded`), R2 `recordings/<uuid>.<ext>`
   plus an `owners/<sha256(email)>/` index, and a `RateLimiter` Durable Object for
   rate limits (3 emails per address, 10 per IP, per 15 min) and single-use login links.
 - **Retention**: R2 lifecycle deletes both prefixes after 7 days (`apps/api/r2-lifecycle.json`);
@@ -741,9 +755,11 @@ response shape, error code, route path, and limit the two agree on.
   `/view-my-links` (with `/verify?…&next=checkout`, the monthly checkout link),
   and `/upgraded` (`apps/website/src/pages/`), and the pricing section's Pay-per-day.
 - **Bachs** (docs.bachs.io; append `.md` to a page) is isolated in `apps/api/src/bachs.ts`:
-  checkout sessions, webhook signature, and the five events it needs
-  (`customer.subscription.created/updated/deleted`, `invoice.paid`, and `checkout.completed`
-  for Pay-per-day). Access follows the subscription's status, or lasts the days bought.
+  checkout sessions, cancelling at the period's end, refunds, webhook signature, and
+  the six events it needs (`customer.subscription.created/updated/deleted`, `invoice.paid`,
+  `checkout.completed` for Pay-per-day, and `refund.failed`). Access follows the
+  subscription's status, or lasts the days bought. Days bought by an address that already
+  subscribes are refunded (`receiveDayPass`); a refund Bachs refuses or fails gives the days.
   Webhooks can repeat or arrive out of order: keep the rules in `applySubscriptionEvent`
   (older events ignored, ended is final, only `BACHS_PRODUCT_ID` starts Premium) and
   `applyDayPass` (each checkout counts once, days add up, no grace period). Checkout always
