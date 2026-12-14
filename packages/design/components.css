@@ -17,6 +17,7 @@
  *     replaced capann.css's `cp-plan`.
  *   - The Dialog's notice variant (`cp-dialog--notice`) came with Phase 6's reference/samples-playground.css.
  *   - The nav's current link has no violet dot under it: its brighter text is enough.
+ *   - A selected tab's icon takes the tab's text colour: only its underline is violet.
  *
  * Needs tokens.css. The `is-hover` / `is-focus` / `is-disabled` classes show those states in the dev-only
  * component sheet (/foundations/components). */
@@ -115,7 +116,6 @@
   .cp-tab::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--indicator); transform: scaleX(0); transition: transform var(--duration-base) var(--ease-out); }
   .cp-tab:hover, .cp-tab.is-hover { color: var(--text-primary); }
   .cp-tab[aria-selected="true"] { color: var(--text-primary); }
-  .cp-tab[aria-selected="true"] svg { color: var(--indicator); }
   .cp-tab[aria-selected="true"]::after { transform: scaleX(1); }
   .cp-tab:focus-visible, .cp-tab.is-focus { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   .cp-tabpanel { padding-top: 24px; font: 300 15px/1.6 var(--font-sans); color: var(--text-body); max-width: 62ch; }
