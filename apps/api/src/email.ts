@@ -1,4 +1,5 @@
-import type { MagicLinkPurpose } from "@capann/contract";
+import { PREMIUM_MONTHLY_USD } from "@capann/contract";
+import type { MagicLinkNext, MagicLinkPurpose } from "@capann/contract";
 import type { Env } from "./env";
 import { HttpError } from "./http";
 
@@ -18,7 +19,10 @@ export function normalizeEmail(input: unknown): string | null {
 
 
 
-const COPY: Record<MagicLinkPurpose, { subject: string; heading: string; action: string; note: string }> = {
+/** What an email is for: a link's purpose, or a sign-in link that goes on to checkout. */
+type EmailKind = MagicLinkPurpose | MagicLinkNext;
+
+const COPY: Record<EmailKind, { subject: string; heading: string; action: string; note: string }> = {
   login: {
     subject: "Your Capann sign-in link",
     heading: "Sign in to Capann",
@@ -30,6 +34,12 @@ const COPY: Record<MagicLinkPurpose, { subject: string; heading: string; action:
     heading: "View your Capann links",
     action: "View my links",
     note: "This link shows your recordings from the last 7 days and expires in 15 minutes.",
+  },
+  checkout: {
+    subject: "Your Capann Premium checkout link",
+    heading: "Continue to checkout",
+    action: "Continue to checkout",
+    note: `This link opens checkout for Capann Premium, $${PREMIUM_MONTHLY_USD} a month, and works once, for 15 minutes.`,
   },
 };
 
@@ -44,7 +54,7 @@ function escapeHtml(text: string): string {
 export async function sendMagicLink(
   env: Env,
   to: string,
-  kind: MagicLinkPurpose,
+  kind: EmailKind,
   link: string,
 ): Promise<void> {
   const copy = COPY[kind];

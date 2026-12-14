@@ -1,22 +1,51 @@
-import { startMonthlyCheckout } from '@capann/api-client'
+import { requestCheckoutLink, startDayCheckout } from '@capann/api-client'
 import { API_URL } from './config.js'
-import { checkoutFromExtension, findExtension } from './extension.js'
+import { checkoutFromExtension, dayCheckoutFromExtension, findExtension } from './extension.js'
 
-// The monthly subscription from the website. Bachs needs the buyer's email to
-// start a subscription, and the website has no sign-in, so the address comes
-// from Capann when it is signed in in this browser, or else from the visitor.
+// Checkout from the website, which has no sign-in. When Capann is signed in in
+// this browser, it makes the checkout with its session: Premium goes to the
+// address it has proven, and the answer can say that address already pays.
+//
+// Without it, the monthly subscription needs an email first (Bachs needs one to
+// start a subscription, and checkout a session for it): the visitor gets a
+// checkout link by email (`/verify?token=…&next=checkout`), and /verify opens
+// checkout with the session it exchanges. Days open Bachs' checkout straight
+// away, and it asks for the email that gets them.
 
 /** Capann asks the API, which asks Bachs: give it more than a ping. */
 const CHECKOUT_TIMEOUT_MS = 20000
+
+/** @typedef {import('@capann/contract').CheckoutReply} CheckoutReply */
+
+/**
+ * A checkout through Capann, for the address it is signed in with, or null
+ * when there is none: no Premium build signed in here, an older one that
+ * doesn't know the request, or it couldn't make one.
+ *
+ * @param {(id: string) => Promise<CheckoutReply>} ask
+ * @returns {Promise<{ status: 'checkout', url: string } | { status: 'already-paid' } | null>}
+ */
+async function checkoutThroughCapann(ask) {
+  const extension = await findExtension()
+  if (extension.status !== 'premium') return null
+  try {
+    const reply = await ask(extension.id)
+    if (reply.ok && reply.status === 'checkout') return { status: 'checkout', url: reply.url }
+    if (reply.ok && reply.status === 'already-paid') return { status: 'already-paid' }
+  } catch (error) {
+    // Capann didn't answer in time. Checking out without it still works.
+    console.warn('[capann] checkout through the extension failed', error)
+  }
+  return null
+}
 
 /**
  * The monthly checkout through Capann, for the address it is signed in with.
  *
  * Resolves with one of:
  * - `{ status: 'checkout', url }` — Bachs' checkout for that address.
- * - `{ status: 'already-paid' }` — Premium is already active there: nothing to buy.
- * - `{ status: 'needs-email' }` — no Premium build signed in here, an older one
- *   that doesn't know the request, or it couldn't make one: ask the visitor.
+ * - `{ status: 'already-paid' }` — it already has a subscription: nothing to buy.
+ * - `{ status: 'needs-email' }` — Capann can't make one here: ask the visitor.
  *
  * @returns {Promise<
  *   | { status: 'checkout', url: string }
@@ -25,28 +54,39 @@ const CHECKOUT_TIMEOUT_MS = 20000
  * >}
  */
 export async function monthlyCheckoutThroughCapann() {
-  const extension = await findExtension()
-  if (extension.status !== 'premium') return { status: 'needs-email' }
-  try {
-    const reply = await checkoutFromExtension(extension.id, CHECKOUT_TIMEOUT_MS)
-    if (reply.ok && reply.status === 'checkout') return { status: 'checkout', url: reply.url }
-    if (reply.ok && reply.status === 'already-paid') return { status: 'already-paid' }
-  } catch (error) {
-    // Capann didn't answer in time. The visitor's own address still works.
-    console.warn('[capann] checkout through the extension failed', error)
-  }
-  return { status: 'needs-email' }
+  const outcome = await checkoutThroughCapann((id) => checkoutFromExtension(id, CHECKOUT_TIMEOUT_MS))
+  return outcome ?? { status: 'needs-email' }
 }
 
 /**
- * The monthly checkout for an address the visitor typed. Premium goes to it,
- * and using it means signing in to Capann with it.
+ * Pay-per-day. Through Capann when it is signed in here, so the days go to its
+ * address; otherwise Bachs' checkout asks for the email. Rejects with an
+ * ApiError when checkout didn't open.
+ *
+ * Resolves with one of:
+ * - `{ status: 'checkout', url }` — Bachs' checkout.
+ * - `{ status: 'already-paid' }` — Capann's address has a subscription: days
+ *   can only be bought once it has ended.
+ *
+ * @param {number} days
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<{ status: 'checkout', url: string } | { status: 'already-paid' }>}
+ */
+export async function dayCheckout(days, signal) {
+  const outcome = await checkoutThroughCapann((id) => dayCheckoutFromExtension(id, days, CHECKOUT_TIMEOUT_MS))
+  if (outcome) return outcome
+  const { url } = await startDayCheckout(API_URL, days, { signal })
+  return { status: 'checkout', url }
+}
+
+/**
+ * Emails the visitor a checkout link: a sign-in link that goes on to checkout.
+ * The API answers the same whatever the address.
  *
  * @param {string} email
  * @param {AbortSignal} [signal]
- * @returns {Promise<string>} Bachs' checkout URL
+ * @returns {Promise<void>}
  */
-export async function monthlyCheckoutForEmail(email, signal) {
-  const { url } = await startMonthlyCheckout(API_URL, email, { signal })
-  return url
+export async function emailCheckoutLink(email, signal) {
+  await requestCheckoutLink(API_URL, email, { signal })
 }

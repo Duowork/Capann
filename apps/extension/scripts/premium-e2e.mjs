@@ -58,6 +58,7 @@ const {
   requestMagicLink,
   shareErrorCode,
   startCheckout,
+  startDayCheckout,
   uploadRecording,
 } = client;
 
@@ -146,6 +147,8 @@ try {
 }
 const checkout = await startCheckout(API, session.token);
 ok(checkout.url === CHECKOUT_URL, "startCheckout returns the Bachs URL");
+ok((await startDayCheckout(API, 5)).url === CHECKOUT_URL, "startDayCheckout without a session");
+ok((await startDayCheckout(API, 5, { token: session.token })).url === CHECKOUT_URL, "startDayCheckout with a session");
 
 // ── Pay, refresh ──
 ok((await deliver(API, subscriptionEvent("created", { email }))).ok, "activation webhook");
@@ -156,6 +159,12 @@ try {
   ok(false, "second checkout refused");
 } catch (error) {
   ok(error instanceof ApiError && error.code === "ALREADY_PAID", "second checkout -> ALREADY_PAID", error.code);
+}
+try {
+  await startDayCheckout(API, 5, { token: session.token });
+  ok(false, "days refused while subscribed");
+} catch (error) {
+  ok(error instanceof ApiError && error.code === "ALREADY_PAID", "days while subscribed -> ALREADY_PAID", error.code);
 }
 
 // ── Single upload ──

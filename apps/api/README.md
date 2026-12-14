@@ -38,11 +38,11 @@ All bodies are JSON unless noted. Errors are
 
 | Method & path | Auth | Body → Response |
 |---|---|---|
-| `POST /api/auth/magic-link` | — | `{ email, purpose?: "login" \| "links" }` → `202 { sent: true }`. Emails `/verify?token=` (login) or `/view-my-links?token=` (links). Rate limited: 3 per email and 10 per IP per 15 min → `429` + `Retry-After` |
+| `POST /api/auth/magic-link` | — | `{ email, purpose?: "login" \| "links", next?: "checkout" }` → `202 { sent: true }`. Emails `/verify?token=` (login) or `/view-my-links?token=` (links); `next: "checkout"` (login only, else `400 INVALID_NEXT`) adds `&next=checkout`, a checkout link. Rate limited: 3 per email and 10 per IP per 15 min → `429` + `Retry-After` |
 | `POST /api/auth/verify` | — | `{ token }` (login link token, single use) → `{ token, email, paid, expiresAt }` (30-day session) |
 | `GET /api/auth/session` | session | → same shape, `paid` re-read from KV, **same expiry**. Call after checkout |
-| `POST /api/checkout` | session | → `{ url }` a new Bachs checkout for the signed-in email. `409 ALREADY_PAID` when Premium is active; 10 per 15 min |
-| `POST /api/checkout/days` | — | `{ days }` (2–30, whole) → `{ url }` a new Bachs checkout for Pay-per-day, paid once. Bachs asks for the buyer's email, which gets Premium. `400 INVALID_DAYS`; 10 per IP per 15 min |
+| `POST /api/checkout` | session | → `{ url }` a new Bachs checkout for the signed-in email. `409 ALREADY_PAID` when the address has a subscription (days bought once don't count); 10 per 15 min |
+| `POST /api/checkout/days` | session (optional) | `{ days }` (2–30, whole) → `{ url }` a new Bachs checkout for Pay-per-day, paid once. Without a session Bachs asks for the buyer's email, which gets Premium (10 per IP per 15 min). With one the days go to the signed-in address, and `409 ALREADY_PAID` when it has a subscription (10 per address per 15 min). `400 INVALID_DAYS` |
 | `POST /api/webhooks/bachs` | Bachs signature | Bachs event → `{ received, applied }` |
 | `POST /api/upload` | session + paid | raw video body, `Content-Type: video/webm` or `video/mp4`, `Content-Length` required, ≤ `MAX_UPLOAD_BYTES` → `201 { id, url, size, uploadedAt, expiresAt }` |
 | `POST /api/upload/multipart` | session + paid | `{ contentType }` → `201 { uploadToken, partSize, maxParts, expiresAt }` |

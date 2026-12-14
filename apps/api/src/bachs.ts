@@ -204,11 +204,13 @@ export function createCheckout(env: Env, email: string): Promise<string> {
 }
 
 /**
- * A checkout for a number of days, paid once. Bachs asks for the buyer's email.
- * The days are one item at their total, because Bachs sells nothing under $1.
+ * A checkout for a number of days, paid once. Without an email Bachs asks for
+ * the buyer's. The days are one item at their total, because Bachs sells
+ * nothing under $1.
  */
-export function createDayCheckout(env: Env, days: number): Promise<string> {
+export function createDayCheckout(env: Env, days: number, email?: string): Promise<string> {
   return openCheckout(env, env.BACHS_ONE_TIME_PRODUCT_ID, days * PAY_PER_DAY.usd, {
+    ...(email ? { customer: { email } } : {}),
     metadata: { [DAYS_KEY]: String(days) },
   });
 }

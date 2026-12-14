@@ -26,8 +26,10 @@ function tooMany(retryAfterSeconds: number): HttpError {
 }
 
 /**
- * POST /api/auth/magic-link  { email, purpose?: "login" | "links" }
+ * POST /api/auth/magic-link  { email, purpose?: "login" | "links", next?: "checkout" }
  * Emails a 15-minute link: /verify for sign-in, /view-my-links for recovery.
+ * A sign-in link with `next: "checkout"` (the website's monthly checkout) is
+ * the same link with `&next=checkout`, in an email that says it's for checkout.
  */
 export async function magicLink(request: Request, env: Env): Promise<Response> {
   const body = await readJson(request);
@@ -37,6 +39,9 @@ export async function magicLink(request: Request, env: Env): Promise<Response> {
   const purpose = body.purpose ?? "login";
   if (purpose !== "login" && purpose !== "links")
     throw new HttpError(400, "INVALID_PURPOSE", 'purpose must be "login" or "links".');
+  const next = body.next;
+  if (next !== undefined && (next !== "checkout" || purpose !== "login"))
+    throw new HttpError(400, "INVALID_NEXT", 'next can only be "checkout", on a sign-in link.');
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
   const byIp = await hit(env, `magic:ip:${ip}`, IP_LIMIT, WINDOW_MS);
@@ -47,7 +52,8 @@ export async function magicLink(request: Request, env: Env): Promise<Response> {
   const { token } = await issueToken(env, purpose, email, {});
   const link = new URL(WEBSITE_PATHS[purpose], env.SITE_URL);
   link.searchParams.set("token", token);
-  await sendMagicLink(env, email, purpose, link.toString());
+  if (next) link.searchParams.set("next", next);
+  await sendMagicLink(env, email, next ?? purpose, link.toString());
 
   // Same response whatever the address, so this can't be used to probe emails.
   return json({ sent: true } satisfies MagicLinkResponse, 202);

@@ -68,6 +68,18 @@ export async function isPaid(env: Env, email: string): Promise<boolean> {
   );
 }
 
+/**
+ * Whether the address has a subscription that still gives access: the one
+ * thing a new subscription would pay for twice. Days bought once don't count,
+ * so someone with days left can still subscribe.
+ */
+export async function isSubscribed(env: Env, email: string): Promise<boolean> {
+  const now = nowSeconds();
+  return Object.values(await load(env, email)).some(
+    ({ state, periodEnd, days }) => !days && state === "active" && periodEnd + GRACE_SECONDS > now,
+  );
+}
+
 /** KV takes one write per second to a key, and checkout sends several events at once. */
 const WRITE_ATTEMPTS = 4;
 const WRITE_RETRY_MS = 1100;

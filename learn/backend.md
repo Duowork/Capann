@@ -103,18 +103,21 @@ used to probe which emails are customers.
 `POST /api/checkout` (session) asks Bachs for a checkout for the signed-in email
 and returns its URL. Requiring a session means the paid address is one the user
 has proven they own — the same address the webhook will mark paid. An address
-that already has Premium gets `ALREADY_PAID` instead, so nobody pays twice.
+that already has a subscription gets `ALREADY_PAID` instead, so nobody pays twice.
+Days bought once (Pay-per-day) don't count, so someone with days left can still
+subscribe.
 
-The website sells the same subscription. It has no sign-in, and Bachs won't open
-a subscription checkout without the buyer's email, so it asks the extension first
-(`capann-checkout`): a signed-in Premium build calls `POST /api/checkout` with its
-session and hands back the URL (or says `signed-out` or `already-paid`). Otherwise
-the visitor types an email and the website calls `POST /api/checkout/monthly`,
-which needs no session, like Pay-per-day. That address isn't proven, so the route
-gives the same answer whether or not it already has Premium (no `ALREADY_PAID`):
-nobody can use it to find out who subscribes. The cost is that someone who already
-pays could subscribe twice from there; signed in to Capann, they can't. Both
-website routes share one limit per visitor.
+The website sells the same subscription through the same route. It has no
+sign-in, and Bachs won't open a subscription checkout without the buyer's email,
+so it asks the extension first (`capann-checkout`): a signed-in Premium build calls
+`POST /api/checkout` with its session and hands back the URL (or says `signed-out`
+or `already-paid`). Otherwise the visitor types an email and gets a checkout link:
+`POST /api/auth/magic-link { email, next: "checkout" }` sends an ordinary sign-in
+token, linked as `/verify?token=…&next=checkout`, in an email that says it's for
+checkout. `/verify` exchanges it on click (as for sign-in) and calls
+`POST /api/checkout` with the session. Only someone who can read the address sees
+whether it already subscribes, so the answer can say so: nobody can use it to find
+out who subscribes, and nobody pays twice.
 
 Bachs then calls `POST /api/webhooks/bachs`. The Worker verifies the HMAC
 signature over the timestamp and the **raw** body (parsing first would change the
@@ -142,9 +145,18 @@ period's end; then access stops at once.
 ### Pay-per-day
 
 The website sells 2 to 30 days, paid once (`PAY_PER_DAY` in the contract). It has
-no sign-in, so `POST /api/checkout/days` takes only the number of days, and Bachs
-asks for the buyer's email. That address isn't proven, which is fine: paying can
-only give Premium away, and using it still takes a sign-in email to that address.
+no sign-in, so `POST /api/checkout/days` takes the number of days and, optionally,
+a session. The website asks the extension first (`capann-day-checkout`, a message
+of its own so a build that doesn't know it can't open the monthly checkout by
+mistake): a signed-in Premium build calls the route with its session, the
+checkout is for that address, and an address with a subscription gets
+`ALREADY_PAID` (days bought during it would only wait for it to end; the
+website shows a note, not an error). A bad session is a 401, never taken for
+none. Without Capann (none, signed out, an older build, or its request failed)
+the website calls the route without a session, and Bachs asks for the buyer's
+email. That address isn't proven, which is fine: paying can only give Premium
+away, and using it still takes a sign-in email to that address. It also can't
+be checked for a subscription before paying.
 
 The Worker writes the number of days into the checkout's metadata, and Bachs sends
 it back in `checkout.completed`. The days go into `sub:<email>` under the checkout's
@@ -212,7 +224,7 @@ breaks a promise: storage grows forever, or links outlive their countdown.
 | One client emailing thousands of addresses | 10 magic-link emails per IP per 15 min |
 | Replaying a login link | Single use, 15-minute lifetime |
 | Forged or replayed webhook marking an email paid | HMAC signature over the timestamp and raw body, five-minute limit |
-| Creating checkouts endlessly | Monthly needs a session, 10 per address per 15 min; Pay-per-day allows 10 per IP per 15 min |
+| Creating checkouts endlessly | Monthly needs a session, 10 per address per 15 min; Pay-per-day allows 10 per address with a session, otherwise 10 per IP, per 15 min |
 | Guessing someone's links | Random v4 UUIDs; no listing without a token |
 | Serving arbitrary content from our domain | Upload allowlist (`video/webm`, `video/mp4`), `nosniff` |
 | Unknown websites calling the API | CORS only for `SITE_URL` and `ALLOWED_ORIGINS` |

@@ -1,6 +1,5 @@
 import { PAY_PER_DAY } from "@capann/contract";
 import type { CheckoutResponse } from "@capann/contract";
-import { normalizeEmail } from "../email";
 import {
   createCheckout,
   createDayCheckout,
@@ -9,9 +8,9 @@ import {
   verifyBachsSignature,
 } from "../bachs";
 import type { Env } from "../env";
-import { HttpError, json, readJson } from "../http";
+import { bearerToken, HttpError, json, readJson } from "../http";
 import { hit } from "../rate-limiter";
-import { applyDayPass, applySubscriptionEvent, isPaid } from "../subscriptions";
+import { applyDayPass, applySubscriptionEvent, isSubscribed } from "../subscriptions";
 import { requireBearer } from "../tokens";
 
 /** Each checkout is a request to Bachs, so one account or visitor can't make them endlessly. */
@@ -31,20 +30,19 @@ async function limitCheckouts(env: Env, who: string): Promise<void> {
     });
 }
 
-/** The website's checkouts have no account to count against, so they count per visitor. */
-const visitor = (request: Request): string =>
-  `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
-
 /**
  * POST /api/checkout  (Bearer session)
- * Creates a Bachs checkout for the signed-in email; the extension opens it in a
- * tab. Requiring a session ties the payment to an address the user has proven
- * they own, which is the address the webhook will mark as paid.
+ * Creates a Bachs checkout for the signed-in email. The extension's Upgrade
+ * opens it in a tab; the website's `/verify?…&next=checkout` opens it with the
+ * session it has just exchanged from an emailed link. Requiring a session ties
+ * the payment to an address the user has proven they own, which is the address
+ * the webhook will mark as paid, and lets the answer say it already pays.
  */
 export async function checkout(request: Request, env: Env): Promise<Response> {
   const { sub: email } = await requireBearer(request, env, ["session"] as const);
-  // A second subscription would bill the same person twice.
-  if (await isPaid(env, email))
+  // A second subscription would bill the same person twice. Days bought once
+  // don't count: a subscription can follow them.
+  if (await isSubscribed(env, email))
     throw new HttpError(409, "ALREADY_PAID", "Premium is already active for this email.");
 
   await limitCheckouts(env, email);
@@ -52,10 +50,13 @@ export async function checkout(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * POST /api/checkout/days  { days }
- * Creates a Bachs checkout for Pay-per-day. The website has no sign-in, so there
- * is no session: Premium goes to the email typed at checkout, and using it still
- * means signing in with that address.
+ * POST /api/checkout/days  { days }  (Bearer session optional)
+ * Creates a Bachs checkout for Pay-per-day. The website has no sign-in, so it
+ * usually comes without a session: Premium goes to the email typed at
+ * checkout, and using it still means signing in with that address. When Capann
+ * is signed in it asks with its session instead (`capann-day-checkout`): the days
+ * go to that address, and one with a subscription is refused, because days
+ * bought during it would only wait for it to end.
  */
 export async function dayCheckout(request: Request, env: Env): Promise<Response> {
   const { days } = await readJson(request);
@@ -63,25 +64,20 @@ export async function dayCheckout(request: Request, env: Env): Promise<Response>
   if (typeof days !== "number" || !Number.isInteger(days) || days < minDays || days > maxDays)
     throw new HttpError(400, "INVALID_DAYS", `Choose from ${minDays} to ${maxDays} days.`);
 
-  await limitCheckouts(env, visitor(request));
-  return json({ url: await createDayCheckout(env, days) } satisfies CheckoutResponse);
-}
+  if (!bearerToken(request)) {
+    await limitCheckouts(env, `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
+    return json({ url: await createDayCheckout(env, days) } satisfies CheckoutResponse);
+  }
 
-/**
- * POST /api/checkout/monthly  { email }
- * The website's monthly checkout when Capann isn't signed in in that browser
- * (otherwise the extension uses `/api/checkout`). Bachs needs an email to start
- * a subscription, so the visitor types one, and Premium goes to that address.
- * It isn't proven, so the answer is the same whether or not it already has
- * Premium: nobody can use this to find out who has it.
- */
-export async function monthlyCheckout(request: Request, env: Env): Promise<Response> {
-  const body = await readJson(request);
-  const email = normalizeEmail(body.email);
-  if (!email) throw new HttpError(400, "INVALID_EMAIL", "Enter a valid email address.");
-
-  await limitCheckouts(env, visitor(request));
-  return json({ url: await createCheckout(env, email) } satisfies CheckoutResponse);
+  const { sub: email } = await requireBearer(request, env, ["session"] as const);
+  if (await isSubscribed(env, email))
+    throw new HttpError(
+      409,
+      "ALREADY_PAID",
+      "Your monthly subscription is active. Days can be bought once it ends.",
+    );
+  await limitCheckouts(env, email);
+  return json({ url: await createDayCheckout(env, days, email) } satisfies CheckoutResponse);
 }
 
 const MAX_WEBHOOK_BYTES = 256 * 1024;

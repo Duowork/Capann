@@ -61,6 +61,26 @@ ok(days > 29.9 && days <= 30, "session lasts 30 days", days.toFixed(3));
 r = await call("POST", "/api/auth/verify", { json: { token: loginToken } });
 ok(r.status === 401 && r.data.error.code === "TOKEN_USED", "login link is single-use");
 
+// --- Checkout links: the website's monthly checkout for an address it can't sign in
+const buyer = `buyer-${randomUUID().slice(0, 8)}@example.com`;
+r = await call("POST", "/api/auth/magic-link", { json: { email: buyer, next: "elsewhere" } });
+ok(r.status === 400 && r.data.error.code === "INVALID_NEXT", "unknown next refused");
+r = await call("POST", "/api/auth/magic-link", { json: { email: buyer, purpose: "links", next: "checkout" } });
+ok(r.status === 400 && r.data.error.code === "INVALID_NEXT", "next only on a sign-in link");
+r = await call("POST", "/api/auth/magic-link", { json: { email: buyer, next: "checkout" } });
+ok(r.status === 202 && r.data.sent === true, "checkout link: the same answer as any sign-in link");
+let checkoutLink;
+for (let i = 0; i < 40 && !checkoutLink; i++) {
+  checkoutLink = readFileSync(LOG, "utf8").split("\n").find((l) => l.includes(`checkout link for ${buyer}`))?.split(": ").at(-1).trim();
+  if (!checkoutLink) await sleep(250);
+}
+const checkoutUrl = new URL(checkoutLink ?? "http://invalid/");
+ok(checkoutUrl.origin === "http://localhost:5173" && checkoutUrl.pathname === "/verify" && checkoutUrl.searchParams.get("next") === "checkout", "checkout link is /verify with next=checkout", checkoutLink);
+r = await call("POST", "/api/auth/verify", { json: { token: checkoutUrl.searchParams.get("token") } });
+ok(r.status === 200 && r.data.email === buyer && r.data.paid === false, "checkout link's token is an ordinary sign-in token");
+r = await call("POST", "/api/checkout", { token: r.data.token });
+ok(r.status === 200 && r.data.url === CHECKOUT_URL && bachs.requests.at(-1).body.customer.email === buyer, "its session opens checkout for that address");
+
 r = await call("POST", "/api/auth/verify", { json: { token: session } });
 ok(r.status === 401 && r.data.error.code === "WRONG_TOKEN", "session token rejected as login token");
 
@@ -128,6 +148,8 @@ const burst = await Promise.all([
 ok(burst.every((b) => b.status === 200) && (await paid()), "checkout's events together -> paid");
 r = await call("POST", "/api/checkout", { token: session });
 ok(r.status === 409 && r.data.error.code === "ALREADY_PAID", "checkout refused when already paid");
+r = await call("POST", "/api/checkout/days", { token: session, json: { days: 5 } });
+ok(r.status === 409 && r.data.error.code === "ALREADY_PAID", "days through Capann refused during a subscription", r.data.error?.message);
 
 r = await webhook(subscriptionEvent("updated", { email, at: T + 10, status: "past_due" }));
 ok(r.data.applied && (await paid()), "past_due keeps access while Bachs retries");
@@ -254,6 +276,13 @@ ok(r.data.applied === false && (await paid()), "the old subscription's events ca
 // --- Pay-per-day: bought without a session, for the email typed at checkout
 await webhook(subscriptionEvent("deleted", { email, id: "sub_again", at: T + 130 }));
 ok(!(await paid()), "no subscription left before buying days");
+r = await call("POST", "/api/checkout/days", { token: "not-a-token", json: { days: 5 } });
+ok(r.status === 401 && r.data.error.code === "INVALID_TOKEN", "a bad session isn't taken for none");
+r = await call("POST", "/api/checkout/days", { token: session, json: { days: 5 } });
+const forCapann = bachs.requests.at(-1).body;
+ok(r.status === 200 && r.data.url === CHECKOUT_URL && forCapann.customer?.email === normalized
+  && forCapann.product_cart[0].product_id === ONE_TIME_PRODUCT_ID && forCapann.product_cart[0].pricing.amount === "2.50",
+  "through Capann, days are for its address");
 for (const bad of [1, 31, 5.5, "7", undefined]) {
   r = await call("POST", "/api/checkout/days", { json: { days: bad } });
   ok(r.status === 400 && r.data.error.code === "INVALID_DAYS", `${JSON.stringify(bad)} days refused`, r.data.error?.message);
@@ -282,33 +311,15 @@ ok(r.data.applied && !(await paid()), "5 days bought 5.1 days ago are over, with
 const second = pass("chk_second", 5.05, { email: email.toUpperCase() });
 r = await webhook(second);
 ok(r.data.applied && (await paid()), "days bought early are added after the first ones");
+r = await call("POST", "/api/checkout", { token: session });
+ok(r.status === 200 && r.data.url === CHECKOUT_URL, "days left don't block subscribing");
 r = await webhook(second);
 ok(r.status === 200 && r.data.applied === false, "the same payment twice adds days once");
 r = await call("POST", "/api/upload", { token: session, body: tinyWebm, headers: { "content-type": "video/webm" } });
 ok(r.status === 201, "days bought once include links", r.status);
-// --- Monthly from the website: no session, for the email typed there
-for (const bad of ["", "not-an-email", 7, undefined]) {
-  r = await call("POST", "/api/checkout/monthly", { json: { email: bad } });
-  ok(r.status === 400 && r.data.error.code === "INVALID_EMAIL", `monthly checkout refuses ${JSON.stringify(bad)}`, r.data.error?.message);
-}
-const visitorEmail = `Visitor+${randomUUID().slice(0, 8)}@Example.com`;
-r = await call("POST", "/api/checkout/monthly", { json: { email: visitorEmail } });
-const monthly = bachs.requests.at(-1).body;
-ok(r.status === 200 && r.data.url === CHECKOUT_URL && monthly.customer?.email === visitorEmail.toLowerCase()
-  && monthly.product_cart[0].product_id === PRODUCT_ID && monthly.product_cart[0].pricing.price_type === "fixed"
-  && monthly.product_cart[0].pricing.amount === "10.00" && monthly.billing_currency === "USD"
-  && monthly.customer_bears_fee === false && !("metadata" in monthly), "monthly checkout is for the typed email and the Premium product");
-r = await call("POST", "/api/checkout/monthly", { json: { email: email.toUpperCase() } });
-ok(await paid() && r.status === 200 && r.data.url === CHECKOUT_URL, "an address with Premium gets the same answer, so nobody can probe it");
-bachs.failNext = true;
-r = await call("POST", "/api/checkout/monthly", { json: { email: visitorEmail } });
-ok(r.status === 502 && r.data.error.code === "CHECKOUT_FAILED", "Bachs error -> 502");
-
 let limited;
 for (let i = 0; i < 10 && limited?.status !== 429; i++) limited = await call("POST", "/api/checkout/days", { json: { days: 5 } });
-ok(limited.status === 429 && Number(limited.headers.get("retry-after")) > 0, "the website's checkouts are limited per visitor");
-r = await call("POST", "/api/checkout/monthly", { json: { email: visitorEmail } });
-ok(r.status === 429, "monthly and day checkouts share the limit");
+ok(limited.status === 429 && Number(limited.headers.get("retry-after")) > 0, "day checkouts are limited per visitor");
 
 // --- CORS
 res = await fetch(`${BASE}/api/links/list`, { method: "OPTIONS", headers: { origin: "http://localhost:5173", "access-control-request-method": "GET" } });

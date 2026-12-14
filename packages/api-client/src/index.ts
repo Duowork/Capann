@@ -24,7 +24,6 @@ import type {
   ApiErrorCode,
   CheckoutResponse,
   DayCheckoutRequest,
-  MonthlyCheckoutRequest,
   LinkListResponse,
   MagicLinkPurpose,
   MagicLinkRequest,
@@ -167,6 +166,23 @@ export function requestMagicLink(
   });
 }
 
+/**
+ * Emails a sign-in link that goes on to the monthly checkout
+ * (`/verify?token=…&next=checkout`). The website's pricing uses it when Capann
+ * isn't signed in in the browser.
+ */
+export function requestCheckoutLink(
+  apiUrl: string,
+  email: string,
+  options: RequestOptions = {},
+): Promise<MagicLinkResponse> {
+  return apiFetch(apiUrl, API_ROUTES.magicLink, {
+    ...options,
+    method: "POST",
+    json: { email, purpose: "login", next: "checkout" } satisfies MagicLinkRequest,
+  });
+}
+
 /** Exchanges a login link's token (once) for a 30-day session. The website's `/verify` uses it. */
 export function exchangeLoginToken(
   apiUrl: string,
@@ -198,32 +214,20 @@ export function startCheckout(
   return apiFetch(apiUrl, API_ROUTES.checkout, { ...options, method: "POST", token });
 }
 
-/** Bachs checkout URL for a number of days, paid once. The website's Pay-per-day uses it. */
+/**
+ * Bachs checkout URL for a number of days, paid once. The website's Pay-per-day
+ * calls it without a session (Bachs asks for the email); Capann, signed in,
+ * passes its session so the days go to that address.
+ */
 export function startDayCheckout(
   apiUrl: string,
   days: number,
-  options: RequestOptions = {},
+  options: RequestOptions & { token?: string } = {},
 ): Promise<CheckoutResponse> {
   return apiFetch(apiUrl, API_ROUTES.dayCheckout, {
     ...options,
     method: "POST",
     json: { days } satisfies DayCheckoutRequest,
-  });
-}
-
-/**
- * Bachs checkout URL for the monthly subscription, for an email typed on the
- * website when Capann isn't signed in there. Premium goes to that address.
- */
-export function startMonthlyCheckout(
-  apiUrl: string,
-  email: string,
-  options: RequestOptions = {},
-): Promise<CheckoutResponse> {
-  return apiFetch(apiUrl, API_ROUTES.monthlyCheckout, {
-    ...options,
-    method: "POST",
-    json: { email } satisfies MonthlyCheckoutRequest,
   });
 }
 
