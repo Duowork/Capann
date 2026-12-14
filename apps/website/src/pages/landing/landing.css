@@ -17,7 +17,7 @@
  *     when it lands on top.
  *   - The Statement's marks are fitted to Sora's lines so they clear their letters and each other (the ring
  *     is redrawn as a rounded loop), with a little more space after "problem" and "record".
- *   - The Premium pill on the deck's Sharing panel is mint, not outlined.
+ *   - The Premium pill (`lp-tier--premium`) is mint, not outlined, here and on the use case pages.
  *
  * The scenes' colours are the drawn pages' own, fixed in both themes; everything around them uses tokens. */
 
@@ -119,9 +119,8 @@
   .lp-panel__title { margin: 0; font: 500 24px/1.25 var(--font-sans); letter-spacing: -0.015em; color: var(--text-primary); }
   .lp-panel__top svg { font-size: 24px; color: var(--text-primary); }
   .lp-tier { margin-left: auto; font: 400 14px/1 var(--font-sans); color: var(--text-muted); }
-  .lp-tier--premium { padding: 6px 12px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-full); color: var(--text-primary); font-weight: 500; }
-  /* The feature deck's Premium card: the pill in mint. */
-  .lp-panel__top .lp-tier--premium { border-color: transparent; background: var(--mint); color: var(--on-mint); }
+  /* Mint, not outlined: the deck's Sharing panel and the use case pages' Premium steps. */
+  .lp-tier--premium { padding: 6px 12px; border-radius: var(--radius-full); background: var(--mint); color: var(--on-mint); font-weight: 500; }
   .lp-pairs { display: grid; gap: 18px; margin: 32px 0 0; }
   .lp-pairs dt { font: 500 15px/1.45 var(--font-sans); color: var(--text-primary); }
   .lp-pairs dd { margin: 3px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); }
