@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { CursorClick, ImageSquare, PencilSimple, ShareNetwork, VideoCamera } from '@phosphor-icons/react'
+import { Crown, CursorClick, ImageSquare, PencilSimple, VideoCamera } from '@phosphor-icons/react'
+import TextLink from '../../components/ui/TextLink.jsx'
 import FeatureScene from './FeatureScene.jsx'
 import { clamp01, prefersReducedMotion } from './motion.js'
 import annotationScene from './scenes/annotation.svg?raw'
@@ -50,16 +51,17 @@ const PANELS = [
     ],
   },
   {
-    title: 'Sharing',
-    icon: ShareNetwork,
+    // The Premium panel: its pill is the title, and "See pricing" follows the list.
+    title: 'Premium',
+    icon: Crown,
     scene: sharingScene,
     tall: true,
     premium: true,
     pairs: [
-      ['Link sharing', 'Stop recording and the link is copied. Anyone can watch for seven days.'],
-      ['Longer recordings', 'Free recordings stop at 3 minutes. Premium ones keep going.'],
-      ['Marks that scroll', 'Marks move with the page, so they stay on what you pointed at.'],
-      ['Styled screenshots', 'Add a background, padding, rounded corners, a shadow, and a border.'],
+      ['Link sharing', 'Stop recording and the link is copied.'],
+      ['Longer recordings', 'Keep going past the free 3 minutes.'],
+      ['Marks that scroll', 'They move with the page as you scroll.'],
+      ['Styled screenshots', 'Backgrounds, padding, corners, and shadows.'],
       ['Video playback', 'Watch any recording from your list of links.'],
     ],
   },
@@ -75,9 +77,11 @@ function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs })
       <div>
         <div className="lp-panel__top">
           <span className="lp-panel__num">{index + 1}</span>
-          <h3 className="lp-panel__title">{title}</h3>
+          <h3 className="lp-panel__title">
+            {premium ? <span className="lp-tier lp-tier--premium">{title}</span> : title}
+          </h3>
           <Icon aria-hidden="true" />
-          <span className={premium ? 'lp-tier lp-tier--premium' : 'lp-tier'}>{premium ? 'Premium' : 'Free'}</span>
+          {!premium && <span className="lp-tier">Free</span>}
         </div>
         <dl className="lp-pairs">
           {pairs.map(([term, detail]) => (
@@ -87,6 +91,11 @@ function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs })
             </div>
           ))}
         </dl>
+        {premium && (
+          <p className="lp-panel__more">
+            <TextLink href="#pricing">See pricing</TextLink>
+          </p>
+        )}
       </div>
       <FeatureScene svg={scene} tall={tall} />
     </article>

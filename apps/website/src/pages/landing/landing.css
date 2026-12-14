@@ -11,7 +11,9 @@
  *   - With reduced motion the Statement's marks are drawn from the start, in CSS too, and the deck is a
  *     plain column (the reference kept the panels sticky; the brief says no stacking).
  *   - A scene's SVG is injected into `.lp-fx__art` (`display: contents`), so `.lp-fx .fx` still fills the frame.
- *   - The Sharing panel lists Premium's features like the other panels (the reference had one line and a link).
+ *   - The last panel is the Premium panel: its mint pill is the title (no "Sharing"), with a crown, and it
+ *     lists Premium's features like the other panels, then "See pricing" (the reference had one line and
+ *     a link to #premium).
  *   - The tall shot (`lp-shot--tall`) is in components.css, with ProductShot.
  *   - No laser dots: none after the Statement's underline, and none on a deck panel's first feature
  *     when it lands on top.
@@ -126,6 +128,8 @@
   .lp-pairs { display: grid; gap: 18px; margin: 32px 0 0; }
   .lp-pairs dt { font: 500 15px/1.45 var(--font-sans); color: var(--text-primary); }
   .lp-pairs dd { margin: 3px 0 0; font: 400 14px/1.5 var(--font-sans); color: var(--text-muted); }
+  /* The Premium panel's "See pricing", under its list. */
+  .lp-panel__more { margin: 24px 0 0; }
   @media (min-width: 1024px) and (min-height: 720px) {
     .lp-deck { gap: 24px; }
     .lp-panel { position: sticky; height: 540px; transform: scale(calc(1 - 0.06 * var(--p))); }
