@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { CursorClick, ImageSquare, PencilSimple, ShareNetwork, VideoCamera } from '@phosphor-icons/react'
 import TextLink from '../../components/ui/TextLink.jsx'
 import FeatureScene from './FeatureScene.jsx'
@@ -64,8 +64,8 @@ const PANELS = [
 // Where the deck stacks: wide and tall enough for a whole 540px panel under the nav.
 const DESK = '(min-width: 1024px) and (min-height: 720px)'
 
-function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs, line, landed }) {
-  const classes = ['lp-panel', premium && 'lp-panel--premium', landed && 'is-landed'].filter(Boolean).join(' ')
+function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs, line }) {
+  const classes = premium ? 'lp-panel lp-panel--premium' : 'lp-panel'
   return (
     <article className={classes}>
       <div>
@@ -102,40 +102,28 @@ function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs, l
  * "Free to annotate and record. Premium to share.": five flat panels that stack
  * like a deck as you scroll, at 1024px wide and 720px tall or more. Each panel
  * is sticky 14px lower than the last; as the next one slides over, the one
- * under it gets `--p` from 0 to 1, which shrinks it to 0.94 and dims it. When a
- * panel lands on top, the laser points at its first feature once. Below that
- * size, or with reduced motion, it's a plain column.
+ * under it gets `--p` from 0 to 1, which shrinks it to 0.94 and dims it. Below
+ * that size, or with reduced motion, it's a plain column.
  */
 export default function FeatureDeck() {
   const deckRef = useRef(null)
-  // Which panels have landed on top (bit per panel); each points only once.
-  const [landed, setLanded] = useState(0)
 
   useEffect(() => {
     const panels = [...deckRef.current.children]
     const desk = window.matchMedia(DESK)
-    let landedNow = 0
     let frame = 0
     const update = () => {
       frame = 0
       const stack = desk.matches && !prefersReducedMotion()
       panels.forEach((panel, index) => {
         let covered = 0
-        const top = panel.getBoundingClientRect().top
         if (stack && index < panels.length - 1) {
+          const { top } = panel.getBoundingClientRect()
           // The panel's own height: its scale (top-anchored) doesn't feed back.
           const height = panel.offsetHeight
           covered = clamp01((top + height - panels[index + 1].getBoundingClientRect().top) / height)
         }
         panel.style.setProperty('--p', covered.toFixed(3))
-        const bit = 1 << index
-        if (!stack || covered >= 0.05 || landedNow & bit) return
-        // Landed: at its sticky position, still on screen.
-        const stickyTop = parseFloat(getComputedStyle(panel).top)
-        if (top > 0 && top <= stickyTop + 2) {
-          landedNow |= bit
-          setLanded(landedNow)
-        }
       })
     }
     const schedule = () => {
@@ -159,7 +147,7 @@ export default function FeatureDeck() {
         </h2>
         <div ref={deckRef} className="lp-deck">
           {PANELS.map((panel, index) => (
-            <FeaturePanel key={panel.title} index={index} landed={Boolean(landed & (1 << index))} {...panel} />
+            <FeaturePanel key={panel.title} index={index} {...panel} />
           ))}
         </div>
       </div>

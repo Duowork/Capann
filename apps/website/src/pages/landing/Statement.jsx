@@ -3,10 +3,9 @@ import { prefersReducedMotion } from './motion.js'
 
 /**
  * One large paragraph, marked the way Capann marks a page: "circle the problem"
- * circled, "point at the detail" underlined with the laser landing on it, and
- * "record" in corner brackets. The marks draw in once, when 60% of the
- * paragraph is in view, and never move again. With reduced motion they are
- * drawn from the start.
+ * circled, "point at the detail" underlined, and "record" in corner brackets.
+ * The marks draw in once, when 60% of the paragraph is in view, and never move
+ * again. With reduced motion they are drawn from the start.
  */
 export default function Statement() {
   const ref = useRef(null)
@@ -32,10 +31,11 @@ export default function Statement() {
           <br className="lp-br-sm" /> With Capann you{' '}
           <span className="lp-mark lp-mark--circle">
             circle the problem
-            <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            {/* About the phrase's own proportions, so the round ends clear its first and last letters. */}
+            <svg viewBox="0 0 330 40" preserveAspectRatio="none" aria-hidden="true">
               <path
                 className="lp-ink"
-                d="M58 3 C 30 1, 4 7, 3 20 C 2 33, 40 39, 70 37 C 94 35, 99 24, 96 14 C 92 4, 70 2, 44 5"
+                d="M120 3 C 70 1.5, 22 2, 10 9 C 2 14, 2 27, 10 32 C 22 38.8, 90 38.8, 170 38.4 C 250 38, 305 37.4, 318 31 C 328 26, 328 13, 318 8 C 300 2, 230 2.5, 160 3.5 C 135 4, 112 4.5, 98 6"
               />
             </svg>
           </span>
@@ -45,7 +45,6 @@ export default function Statement() {
             <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
               <path className="lp-ink" d="M1 6 C 30 3, 70 8, 99 4" />
             </svg>
-            <span className="lp-laser" aria-hidden="true" />
           </span>
           , and{' '}
           <span className="lp-mark lp-mark--frame">
