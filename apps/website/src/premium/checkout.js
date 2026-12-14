@@ -1,4 +1,4 @@
-import { requestCheckoutLink, startDayCheckout } from '@capann/api-client'
+import { getDayCheckoutStatus, requestCheckoutLink, startDayCheckout } from '@capann/api-client'
 import { API_URL } from './config.js'
 import { checkoutFromExtension, dayCheckoutFromExtension, findExtension } from './extension.js'
 
@@ -77,6 +77,19 @@ export async function dayCheckout(days, signal) {
   if (outcome) return outcome
   const { url } = await startDayCheckout(API_URL, days, { signal })
   return { status: 'checkout', url }
+}
+
+/**
+ * What became of a Pay-per-day purchase, for `/upgraded?checkout_id=…` (Bachs
+ * adds the id): `pending` until its payment arrives (a monthly checkout stays
+ * pending), then `added`, or `refunded` when the address already subscribes.
+ *
+ * @param {string} checkoutId
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<'pending' | 'added' | 'refunded'>}
+ */
+export async function dayPurchaseStatus(checkoutId, signal) {
+  return (await getDayCheckoutStatus(API_URL, checkoutId, { signal })).status
 }
 
 /**
