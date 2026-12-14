@@ -1,10 +1,13 @@
-import { startMonthlyCheckout } from '@capann/api-client'
+import { requestCheckoutLink } from '@capann/api-client'
 import { API_URL } from './config.js'
 import { checkoutFromExtension, findExtension } from './extension.js'
 
 // The monthly subscription from the website. Bachs needs the buyer's email to
-// start a subscription, and the website has no sign-in, so the address comes
-// from Capann when it is signed in in this browser, or else from the visitor.
+// start a subscription, and checkout needs a session for that address (so the
+// answer can say it already pays). The website has no sign-in, so the session
+// is Capann's when it is signed in in this browser; otherwise the visitor gets
+// a checkout link by email (`/verify?token=…&next=checkout`), and /verify opens
+// checkout with the session it exchanges.
 
 /** Capann asks the API, which asks Bachs: give it more than a ping. */
 const CHECKOUT_TIMEOUT_MS = 20000
@@ -14,7 +17,7 @@ const CHECKOUT_TIMEOUT_MS = 20000
  *
  * Resolves with one of:
  * - `{ status: 'checkout', url }` — Bachs' checkout for that address.
- * - `{ status: 'already-paid' }` — Premium is already active there: nothing to buy.
+ * - `{ status: 'already-paid' }` — it already has a subscription: nothing to buy.
  * - `{ status: 'needs-email' }` — no Premium build signed in here, an older one
  *   that doesn't know the request, or it couldn't make one: ask the visitor.
  *
@@ -39,14 +42,13 @@ export async function monthlyCheckoutThroughCapann() {
 }
 
 /**
- * The monthly checkout for an address the visitor typed. Premium goes to it,
- * and using it means signing in to Capann with it.
+ * Emails the visitor a checkout link: a sign-in link that goes on to checkout.
+ * The API answers the same whatever the address.
  *
  * @param {string} email
  * @param {AbortSignal} [signal]
- * @returns {Promise<string>} Bachs' checkout URL
+ * @returns {Promise<void>}
  */
-export async function monthlyCheckoutForEmail(email, signal) {
-  const { url } = await startMonthlyCheckout(API_URL, email, { signal })
-  return url
+export async function emailCheckoutLink(email, signal) {
+  await requestCheckoutLink(API_URL, email, { signal })
 }

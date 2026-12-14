@@ -17,8 +17,10 @@ import {
   RetryButton,
   StatusLine,
 } from '../premium/PremiumLayout.jsx'
+import CheckoutLink from './verify/CheckoutLink.jsx'
 
-// /verify?token=… — the sign-in link the extension emails.
+// /verify?token=… — the sign-in link the extension emails. With `&next=checkout`
+// it is the pricing section's checkout link instead (verify/CheckoutLink.jsx).
 //
 // The token is single-use, so it is exchanged only when the visitor clicks
 // Continue (email scanners open links and would spend it on page load), and
@@ -71,10 +73,13 @@ function InstallNotice({ extension }) {
 }
 
 export default function VerifyPage() {
-  usePrivatePage('Sign in to Capann')
-
   const [searchParams] = useSearchParams()
   const token = (searchParams.get('token') || '').trim()
+  return searchParams.get('next') === 'checkout' ? <CheckoutLink token={token} /> : <SignIn token={token} />
+}
+
+function SignIn({ token }) {
+  usePrivatePage('Sign in to Capann')
 
   // null while looking; otherwise the result of findExtension().
   const [extension, setExtension] = useState(null)
