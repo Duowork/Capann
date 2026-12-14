@@ -17,6 +17,7 @@ import {
   getSession,
   requestMagicLink,
   startCheckout,
+  startDayCheckout,
 } from "@capann/api-client";
 import type { CheckoutReply, PingReply, RefreshReply, SessionReply } from "@capann/contract";
 import {
@@ -83,15 +84,19 @@ export async function shareRequestForStop(): Promise<ShareRequest | undefined> {
 }
 
 /**
- * The website's "Get Premium": a monthly checkout for the signed-in address,
- * which the website then opens in its own tab. Signed out (or the session ran
- * out), the website asks for an email instead.
+ * The website's "Get Premium" (no `days`) or Pay-per-day (`days`): a checkout
+ * for the signed-in address, which the website then opens in its own tab.
+ * Signed out (or the session ran out), the website goes on without Capann: an
+ * emailed checkout link for the subscription, Bachs' own email field for days.
  */
-async function checkoutForWebsite(): Promise<CheckoutReply> {
+async function checkoutForWebsite(days?: number): Promise<CheckoutReply> {
   const session = await loadSession();
   if (!session) return { ok: true, status: "signed-out" };
   try {
-    const { url } = await startCheckout(API_URL, session.token);
+    const { url } =
+      days === undefined
+        ? await startCheckout(API_URL, session.token)
+        : await startDayCheckout(API_URL, days, { token: session.token });
     return { ok: true, status: "checkout", url };
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
@@ -240,10 +245,10 @@ export function handlePremiumMessage(
 
 /**
  * The website hands over a session after `/verify` (see the website notes in
- * `learn/backend.md`), and its pricing asks for a monthly checkout
- * (`capann-checkout`). Only the configured site origin is accepted, and the
- * token is checked with the server before it is stored, so a page can't plant
- * an arbitrary string.
+ * `learn/backend.md`), and its pricing asks for a checkout: monthly
+ * (`capann-checkout`) or days (`capann-day-checkout`). Only the configured site
+ * origin is accepted, and the token is checked with the server before it is
+ * stored, so a page can't plant an arbitrary string.
  */
 export function registerWebsiteMessaging(): void {
   chrome.runtime.onMessageExternal.addListener(
@@ -291,6 +296,11 @@ export function registerWebsiteMessaging(): void {
       }
       if (message.kind === "capann-checkout") {
         void checkoutForWebsite().then(sendResponse);
+        return true;
+      }
+      if (message.kind === "capann-day-checkout" && typeof message.days === "number") {
+        // The API checks the range.
+        void checkoutForWebsite(message.days).then(sendResponse);
         return true;
       }
       sendResponse({ ok: false, error: "Unknown request." });
