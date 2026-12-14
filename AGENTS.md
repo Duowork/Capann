@@ -102,8 +102,8 @@ code and differ only in `capann.config.json`:
   it), so Stop saves locally and the Links tab says why. It is a build flag,
   not an edition: it is never in `capann.config.json`, so no branch builds or
   ships it by default, and the build refuses it with `--edition=free`.
-- Annotation, screenshots, and instant tab recording are free in every
-  edition. Premium is a **paid account in the premium build** and adds the
+- Annotation, screenshots, and instant tab recording (up to 3 minutes a
+  recording) are free in every edition. Premium is a **paid account in the premium build** and adds the
   features in [Premium Features](#premium-features). Links are built across the
   extension, `apps/api/`, and the website's `/verify`, `/view-my-links`, and
   `/upgraded` pages (`apps/website/`). `src/shared/features.ts` derives
@@ -161,13 +161,13 @@ code and differ only in `capann.config.json`:
 - **Countdown**: Start dims the page and counts down on the toolbar's glass (`countdown.tsx`) before anything is captured: 5 seconds by default, or 3 or 10 from Settings. Cancel or `Esc` stops it. The capture sequence only begins at zero, so the countdown is never in the video and the stream ID is minted after it. The countdown is also when Capann gets ready (`record-arm`): the camera, microphone, and encoder start then, so recording begins about 0.2 s after zero instead of seconds after it
 - **Settings**: "Settings" at the bottom of every panel view opens the side panel's Settings tab (every build). It holds the countdown, a three-step slider (3s / 5s / 10s), and with Premium **Keep a copy** (Ask / Always / Never: whether a recording that becomes a link is also saved to Downloads); annotation settings will join them. The countdown is saved in `chrome.storage.local` (`capann_settings`, `src/shared/settings.ts`) and Keep a copy in Premium's prefs (`capann_prefs`, written by the worker); the page follows changes live. Settings are choices made once: what a control was last set to is remembered instead (below)
 - **Remembered choices**: the panel opens the way it was left, on any page and after a restart: Mark screen's tool (never Screenshot), color, size, arrow head, fill, font, and zoom lens; the Record view's camera, microphone, and tab audio toggles; and the camera bubble's size. `src/content/remembered.ts` (`useRememberedChoices`, one `chrome.storage.local` key, `capann_remembered`) applies them when the page loads and again whenever the panel opens with no recording running, so a choice made in another tab carries over; nothing is written before the first load, so a page's defaults never overwrite them. Mark screen (Annotate screen) during a recording, the timer, and the mask are not remembered
-- **Recording chip**: A separate in-page chip that stays visible for the whole recording (elapsed time, pause/resume, stop & save, discard, camera preview); intentionally recorded
+- **Recording chip**: A separate in-page chip that stays visible for the whole recording (elapsed time, pause/resume, stop & save, discard, camera preview); intentionally recorded. On a free recording its time turns red for the last 30 seconds and never reads past the limit
 - **Audio**: Optional microphone mixed with captured tab audio, with tab audio routed back to speakers so the presenter still hears it
 - **Overlay hiding**: `#capann-host` (annotations + panel) is hidden for the duration of a capture; `#capann-recording-host` stays visible
 - **Status reporting**: The chip and the Chrome action badge/title show recording or paused state
 - **Non-blocking degradation**: Missing camera, microphone, or tab audio never blocks recording; unavailable inputs are reported in the Record view
 - **Explicit grant flow**: A visible extension page obtains camera/microphone permission, since offscreen documents cannot prompt
-- **Free in every edition**: recording is not gated. Premium adds links with playback to it (see [Premium Features](#premium-features))
+- **Free in every edition, up to 3 minutes**: without Premium a recording stops and is saved after 3 minutes of recorded time (pauses aside; `FREE_RECORDING_MINUTES` in `@capann/contract`). The Record view says so under Start, and after a recording stopped there, "It stopped at 3 minutes, the free limit." with a nudge to record past it. Premium has no limit and adds links with playback (see [Premium Features](#premium-features))
 - **Premium links**: a paid user's stop uploads the recording and copies its link instead of downloading; see [Premium Share Links](#premium-share-links)
 
 ### Premium Features
@@ -182,7 +182,7 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 | **Session playback**: **Play** on a link opens it in an HTML5 player: a modal in the side panel, its own page on the website (`/view-my-links?play=<id>`; no public watch page) | — | side panel Links tab (`src/sidepanel/player-dialog.tsx`), website `/view-my-links` (`apps/website/src/premium/RecordingPlayer.jsx`) |
 | **Scrolling marks**: annotations scroll with the page | Marks stay fixed on screen; after scrolling with marks, a one-time nudge in Mark screen (premium build only) | `page-space.ts`, the document space in `OverlayApp.tsx` |
 | **Screenshot styling**: background, padding, corners, shadow, border | Plain screenshot, no frame | `screenshot-style.ts`, `style-panel.tsx` |
-| **Longer recordings** (announced, not built): the website says free recordings stop at 3 minutes and Premium records for longer | No limit today: the extension doesn't stop a recording | not built; the website's copy (`apps/website/AGENTS.md`) |
+| **Longer recordings**: no time limit | A recording stops and is saved after 3 minutes of recorded time | `FREE_RECORDING_LIMIT_MS` (`features.ts`), the worker's start (`recordsWithoutLimit`), `recorder.ts` (`armLimit`) |
 | **Browser AI** (future): page description, annotated page description, playback transcripts, playback summary with a call to action | — | not built |
 
 **Pricing.** Premium is $10/month (`PREMIUM_MONTHLY_USD` in `@capann/contract`, the Bachs
@@ -496,6 +496,19 @@ for other devices, a failed start, and a 20 s TTL also release the armed
 media, so the camera never stays on.
 
 Minting before the recorder is ready is the main source of intermittent failures.
+
+**The free limit.** Before anything else, `startRecording` reads the cached
+account (`recordsWithoutLimit`, the same `paid` claim a stop uses to share) and,
+without Premium, puts `limitMs` (3 minutes) on `offscreen-start`; it is read
+first because nothing may wait between minting the stream ID and handing it
+over. The recorder enforces it with one timeout for the time left, cleared on
+pause and set again on resume (a single timeout isn't throttled like a
+repeating timer in the hidden document, and the time is checked again when it
+fires). At the limit it stops like a stop without a share request: the file is
+finished and saved locally, and the `saving` status has `limitReached`. The
+`recording` and `paused` statuses carry `limitMs` for the chip. A recording that
+ends at the limit never becomes a link, even if a stop with a share request
+arrives after it.
 
 - `record-prewarm` creates the offscreen document and waits for its `offscreen-ready` signal before enabling Start.
 - The worker refuses concurrent starts (`startInFlight`), ignores status from stale sessions, and closes the offscreen document on any startup failure so a timed-out start cannot leave the tab muted or a recorder running.
