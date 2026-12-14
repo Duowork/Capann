@@ -214,11 +214,15 @@ export function startCheckout(
   return apiFetch(apiUrl, API_ROUTES.checkout, { ...options, method: "POST", token });
 }
 
-/** Bachs checkout URL for a number of days, paid once. The website's Pay-per-day uses it. */
+/**
+ * Bachs checkout URL for a number of days, paid once. The website's Pay-per-day
+ * calls it without a session (Bachs asks for the email); Capann, signed in,
+ * passes its session so the days go to that address.
+ */
 export function startDayCheckout(
   apiUrl: string,
   days: number,
-  options: RequestOptions = {},
+  options: RequestOptions & { token?: string } = {},
 ): Promise<CheckoutResponse> {
   return apiFetch(apiUrl, API_ROUTES.dayCheckout, {
     ...options,

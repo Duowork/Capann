@@ -148,6 +148,8 @@ const burst = await Promise.all([
 ok(burst.every((b) => b.status === 200) && (await paid()), "checkout's events together -> paid");
 r = await call("POST", "/api/checkout", { token: session });
 ok(r.status === 409 && r.data.error.code === "ALREADY_PAID", "checkout refused when already paid");
+r = await call("POST", "/api/checkout/days", { token: session, json: { days: 5 } });
+ok(r.status === 409 && r.data.error.code === "ALREADY_PAID", "days through Capann refused during a subscription", r.data.error?.message);
 
 r = await webhook(subscriptionEvent("updated", { email, at: T + 10, status: "past_due" }));
 ok(r.data.applied && (await paid()), "past_due keeps access while Bachs retries");
@@ -274,6 +276,13 @@ ok(r.data.applied === false && (await paid()), "the old subscription's events ca
 // --- Pay-per-day: bought without a session, for the email typed at checkout
 await webhook(subscriptionEvent("deleted", { email, id: "sub_again", at: T + 130 }));
 ok(!(await paid()), "no subscription left before buying days");
+r = await call("POST", "/api/checkout/days", { token: "not-a-token", json: { days: 5 } });
+ok(r.status === 401 && r.data.error.code === "INVALID_TOKEN", "a bad session isn't taken for none");
+r = await call("POST", "/api/checkout/days", { token: session, json: { days: 5 } });
+const forCapann = bachs.requests.at(-1).body;
+ok(r.status === 200 && r.data.url === CHECKOUT_URL && forCapann.customer?.email === normalized
+  && forCapann.product_cart[0].product_id === ONE_TIME_PRODUCT_ID && forCapann.product_cart[0].pricing.amount === "2.50",
+  "through Capann, days are for its address");
 for (const bad of [1, 31, 5.5, "7", undefined]) {
   r = await call("POST", "/api/checkout/days", { json: { days: bad } });
   ok(r.status === 400 && r.data.error.code === "INVALID_DAYS", `${JSON.stringify(bad)} days refused`, r.data.error?.message);

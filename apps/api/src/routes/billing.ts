@@ -8,7 +8,7 @@ import {
   verifyBachsSignature,
 } from "../bachs";
 import type { Env } from "../env";
-import { HttpError, json, readJson } from "../http";
+import { bearerToken, HttpError, json, readJson } from "../http";
 import { hit } from "../rate-limiter";
 import { applyDayPass, applySubscriptionEvent, isSubscribed } from "../subscriptions";
 import { requireBearer } from "../tokens";
@@ -50,10 +50,13 @@ export async function checkout(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * POST /api/checkout/days  { days }
- * Creates a Bachs checkout for Pay-per-day. The website has no sign-in, so there
- * is no session: Premium goes to the email typed at checkout, and using it still
- * means signing in with that address.
+ * POST /api/checkout/days  { days }  (Bearer session optional)
+ * Creates a Bachs checkout for Pay-per-day. The website has no sign-in, so it
+ * usually comes without a session: Premium goes to the email typed at
+ * checkout, and using it still means signing in with that address. When Capann
+ * is signed in it asks with its session instead (`capann-day-checkout`): the days
+ * go to that address, and one with a subscription is refused, because days
+ * bought during it would only wait for it to end.
  */
 export async function dayCheckout(request: Request, env: Env): Promise<Response> {
   const { days } = await readJson(request);
@@ -61,8 +64,20 @@ export async function dayCheckout(request: Request, env: Env): Promise<Response>
   if (typeof days !== "number" || !Number.isInteger(days) || days < minDays || days > maxDays)
     throw new HttpError(400, "INVALID_DAYS", `Choose from ${minDays} to ${maxDays} days.`);
 
-  await limitCheckouts(env, `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
-  return json({ url: await createDayCheckout(env, days) } satisfies CheckoutResponse);
+  if (!bearerToken(request)) {
+    await limitCheckouts(env, `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
+    return json({ url: await createDayCheckout(env, days) } satisfies CheckoutResponse);
+  }
+
+  const { sub: email } = await requireBearer(request, env, ["session"] as const);
+  if (await isSubscribed(env, email))
+    throw new HttpError(
+      409,
+      "ALREADY_PAID",
+      "Your monthly subscription is active. Days can be bought once it ends.",
+    );
+  await limitCheckouts(env, email);
+  return json({ url: await createDayCheckout(env, days, email) } satisfies CheckoutResponse);
 }
 
 const MAX_WEBHOOK_BYTES = 256 * 1024;
