@@ -20,7 +20,8 @@ import {
 import CheckoutLink from './verify/CheckoutLink.jsx'
 
 // /verify?token=… — the sign-in link the extension emails. With `&next=checkout`
-// it is the pricing section's checkout link instead (verify/CheckoutLink.jsx).
+// (and `&days=N` for Pay-per-day) it is the pricing section's checkout link
+// instead (verify/CheckoutLink.jsx).
 //
 // The token is single-use, so it is exchanged only when the visitor clicks
 // Continue (email scanners open links and would spend it on page load), and
@@ -75,7 +76,11 @@ function InstallNotice({ extension }) {
 export default function VerifyPage() {
   const [searchParams] = useSearchParams()
   const token = (searchParams.get('token') || '').trim()
-  return searchParams.get('next') === 'checkout' ? <CheckoutLink token={token} /> : <SignIn token={token} />
+  return searchParams.get('next') === 'checkout' ? (
+    <CheckoutLink token={token} days={searchParams.get('days')} />
+  ) : (
+    <SignIn token={token} />
+  )
 }
 
 function SignIn({ token }) {

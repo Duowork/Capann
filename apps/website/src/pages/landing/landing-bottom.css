@@ -16,7 +16,7 @@
  *     scroll container can lose its scroll-margin (apps/website/AGENTS.md).
  *   - Free mode's counter follows the card at the row's start, and the last card at the row's end, so it
  *     stays in step with previous/next on wide windows too (UseCaseRail.jsx).
- *   - Not in the reference: the monthly checkout's email field (`lp-email`, MonthlyCheckout.jsx), shown when
+ *   - Not in the reference: the checkout's email field (`lp-email`, EmailCheckout.jsx), shown when
  *     Capann isn't signed in in the browser, and the "Check your email" note after it (`lp-sent`, styled like
  *     `lp-month`). The field is built from the tokens, with the height and pill shape of the button under it;
  *     its outline is `text-muted`, so the field stands out from the card at 3:1.
