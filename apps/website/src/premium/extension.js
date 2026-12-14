@@ -145,3 +145,17 @@ export function refreshExtension(id, timeoutMs) {
 export function checkoutFromExtension(id, timeoutMs) {
   return sendToExtension(id, { kind: 'capann-checkout' }, timeoutMs)
 }
+
+/**
+ * Asks Capann for a Pay-per-day checkout for the address it is signed in with
+ * (the pricing section's Pay button). A Capann that doesn't know the request
+ * answers "Unknown request.", never the monthly checkout.
+ *
+ * @param {string} id
+ * @param {number} days
+ * @param {number} timeoutMs
+ * @returns {Promise<CheckoutReply>}
+ */
+export function dayCheckoutFromExtension(id, days, timeoutMs) {
+  return sendToExtension(id, { kind: 'capann-day-checkout', days }, timeoutMs)
+}
