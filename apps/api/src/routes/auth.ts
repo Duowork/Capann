@@ -5,6 +5,7 @@ import type { MagicLinkResponse, SessionResponse } from "@capann/contract";
 import { HttpError, json, readJson } from "../http";
 import { claimOnce, hit } from "../rate-limiter";
 import { currentPlan } from "../subscriptions";
+import { checkDays } from "./billing";
 import { issueToken, nowSeconds, requireBearer, verifyToken } from "../tokens";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -26,10 +27,11 @@ function tooMany(retryAfterSeconds: number): HttpError {
 }
 
 /**
- * POST /api/auth/magic-link  { email, purpose?: "login" | "links", next?: "checkout" }
+ * POST /api/auth/magic-link  { email, purpose?: "login" | "links", next?: "checkout", days? }
  * Emails a 15-minute link: /verify for sign-in, /view-my-links for recovery.
- * A sign-in link with `next: "checkout"` (the website's monthly checkout) is
- * the same link with `&next=checkout`, in an email that says it's for checkout.
+ * A sign-in link with `next: "checkout"` (the website's checkout) is the same
+ * link with `&next=checkout`, in an email that says it's for checkout: the
+ * monthly subscription, or with `days`, Pay-per-day (`&days=N`).
  */
 export async function magicLink(request: Request, env: Env): Promise<Response> {
   const body = await readJson(request);
@@ -42,6 +44,9 @@ export async function magicLink(request: Request, env: Env): Promise<Response> {
   const next = body.next;
   if (next !== undefined && (next !== "checkout" || purpose !== "login"))
     throw new HttpError(400, "INVALID_NEXT", 'next can only be "checkout", on a sign-in link.');
+  const days = body.days === undefined ? undefined : checkDays(body.days);
+  if (days !== undefined && next !== "checkout")
+    throw new HttpError(400, "INVALID_DAYS", "Days only go with a checkout link.");
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
   const byIp = await hit(env, `magic:ip:${ip}`, IP_LIMIT, WINDOW_MS);
@@ -53,7 +58,8 @@ export async function magicLink(request: Request, env: Env): Promise<Response> {
   const link = new URL(WEBSITE_PATHS[purpose], env.SITE_URL);
   link.searchParams.set("token", token);
   if (next) link.searchParams.set("next", next);
-  await sendMagicLink(env, email, next ?? purpose, link.toString());
+  if (days !== undefined) link.searchParams.set("days", String(days));
+  await sendMagicLink(env, email, next ?? purpose, link.toString(), days);
 
   // Same response whatever the address, so this can't be used to probe emails.
   return json({ sent: true } satisfies MagicLinkResponse, 202);

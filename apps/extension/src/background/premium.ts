@@ -87,8 +87,8 @@ export async function shareRequestForStop(): Promise<ShareRequest | undefined> {
 /**
  * The website's "Get Premium" (no `days`) or Pay-per-day (`days`): a checkout
  * for the signed-in address, which the website then opens in its own tab.
- * Signed out (or the session ran out), the website goes on without Capann: an
- * emailed checkout link for the subscription, Bachs' own email field for days.
+ * Signed out (or the session ran out), the website goes on without Capann: it
+ * emails a checkout link, for days as for the subscription.
  */
 async function checkoutForWebsite(days?: number): Promise<CheckoutReply> {
   const session = await loadSession();
@@ -97,7 +97,7 @@ async function checkoutForWebsite(days?: number): Promise<CheckoutReply> {
     const { url } =
       days === undefined
         ? await startCheckout(API_URL, session.token)
-        : await startDayCheckout(API_URL, days, { token: session.token });
+        : await startDayCheckout(API_URL, session.token, days);
     return { ok: true, status: "checkout", url };
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {

@@ -7,7 +7,7 @@
 // Magic links are read from the dev server's log (EMAIL_TRANSPORT=console).
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { CHECKOUT_URL, ONE_TIME_PRODUCT_ID, PRODUCT_ID, WEBHOOK_SECRET, checkoutCompleted, deliver, invoicePaid, refundFailed, startFakeBachs, subscriptionEvent } from "./fake-bachs.mjs";
+import { CHECKOUT_URL, ONE_TIME_PRODUCT_ID, PRODUCT_ID, WEBHOOK_SECRET, checkoutCompleted, deliver, invoicePaid, startFakeBachs, subscriptionEvent } from "./fake-bachs.mjs";
 
 const BASE = "http://127.0.0.1:8799";
 const LOG = process.env.CAPANN_DEV_LOG ?? new URL("../.wrangler-dev.log", import.meta.url).pathname;
@@ -61,7 +61,7 @@ ok(days > 29.9 && days <= 30, "session lasts 30 days", days.toFixed(3));
 r = await call("POST", "/api/auth/verify", { json: { token: loginToken } });
 ok(r.status === 401 && r.data.error.code === "TOKEN_USED", "login link is single-use");
 
-// --- Checkout links: the website's monthly checkout for an address it can't sign in
+// --- Checkout links: the website's checkout for an address it can't sign in
 const buyer = `buyer-${randomUUID().slice(0, 8)}@example.com`;
 r = await call("POST", "/api/auth/magic-link", { json: { email: buyer, next: "elsewhere" } });
 ok(r.status === 400 && r.data.error.code === "INVALID_NEXT", "unknown next refused");
@@ -80,6 +80,28 @@ r = await call("POST", "/api/auth/verify", { json: { token: checkoutUrl.searchPa
 ok(r.status === 200 && r.data.email === buyer && r.data.paid === false, "checkout link's token is an ordinary sign-in token");
 r = await call("POST", "/api/checkout", { token: r.data.token });
 ok(r.status === 200 && r.data.url === CHECKOUT_URL && bachs.requests.at(-1).body.customer.email === buyer, "its session opens checkout for that address");
+
+// Pay-per-day's: the same link with the days.
+const dayBuyer = `days-${randomUUID().slice(0, 8)}@example.com`;
+for (const bad of [{ days: 5 }, { next: "checkout", days: 31 }, { next: "checkout", days: "5" }]) {
+  r = await call("POST", "/api/auth/magic-link", { json: { email: dayBuyer, ...bad } });
+  ok(r.status === 400 && r.data.error.code === "INVALID_DAYS", `checkout link with ${JSON.stringify(bad)} refused`, r.data.error?.message);
+}
+r = await call("POST", "/api/auth/magic-link", { json: { email: dayBuyer, next: "checkout", days: 5 } });
+ok(r.status === 202 && r.data.sent === true, "days checkout link: the same answer");
+let dayLink;
+for (let i = 0; i < 40 && !dayLink; i++) {
+  dayLink = readFileSync(LOG, "utf8").split("\n").find((l) => l.includes(`checkout link for ${dayBuyer}`))?.split(": ").at(-1).trim();
+  if (!dayLink) await sleep(250);
+}
+const dayUrl = new URL(dayLink ?? "http://invalid/");
+ok(dayUrl.pathname === "/verify" && dayUrl.searchParams.get("next") === "checkout" && dayUrl.searchParams.get("days") === "5",
+  "days checkout link is /verify with next=checkout&days=5", dayLink);
+r = await call("POST", "/api/auth/verify", { json: { token: dayUrl.searchParams.get("token") } });
+r = await call("POST", "/api/checkout/days", { token: r.data.token, json: { days: 5 } });
+const dayOrder = bachs.requests.at(-1).body;
+ok(r.status === 200 && dayOrder.customer?.email === dayBuyer && dayOrder.metadata?.capann_email === dayBuyer,
+  "its session opens checkout for days, for that address", JSON.stringify(dayOrder.metadata));
 
 r = await call("POST", "/api/auth/verify", { json: { token: session } });
 ok(r.status === 401 && r.data.error.code === "WRONG_TOKEN", "session token rejected as login token");
@@ -273,42 +295,47 @@ ok(await paid(), "subscribing again starts a new one");
 r = await webhook(subscriptionEvent("deleted", { email, at: T + 120 }));
 ok(r.data.applied === false && (await paid()), "the old subscription's events can't end the new one");
 
-// --- Pay-per-day: bought without a session, for the email typed at checkout
+// --- Pay-per-day: for a signed-in address, and only once a subscription has ended
 await webhook(subscriptionEvent("deleted", { email, id: "sub_again", at: T + 130 }));
 ok(!(await paid()), "no subscription left before buying days");
+r = await call("POST", "/api/checkout/days", { json: { days: 5 } });
+ok(r.status === 401 && r.data.error.code === "MISSING_TOKEN", "days need a session: nobody pays for days they can't use");
 r = await call("POST", "/api/checkout/days", { token: "not-a-token", json: { days: 5 } });
-ok(r.status === 401 && r.data.error.code === "INVALID_TOKEN", "a bad session isn't taken for none");
+ok(r.status === 401 && r.data.error.code === "INVALID_TOKEN", "a bad session is refused");
 r = await call("POST", "/api/checkout/days", { token: session, json: { days: 5 } });
 const forCapann = bachs.requests.at(-1).body;
 ok(r.status === 200 && r.data.url === CHECKOUT_URL && forCapann.customer?.email === normalized
+  && forCapann.metadata?.capann_email === normalized
   && forCapann.product_cart[0].product_id === ONE_TIME_PRODUCT_ID && forCapann.product_cart[0].pricing.amount === "2.50",
-  "through Capann, days are for its address");
+  "days are for the signed-in address");
 for (const bad of [1, 31, 5.5, "7", undefined]) {
-  r = await call("POST", "/api/checkout/days", { json: { days: bad } });
+  r = await call("POST", "/api/checkout/days", { token: session, json: { days: bad } });
   ok(r.status === 400 && r.data.error.code === "INVALID_DAYS", `${JSON.stringify(bad)} days refused`, r.data.error?.message);
 }
 for (const [count, amount] of [[2, "1.00"], [7, "3.50"], [30, "15.00"]]) {
-  r = await call("POST", "/api/checkout/days", { json: { days: count } });
+  r = await call("POST", "/api/checkout/days", { token: session, json: { days: count } });
   const order = bachs.requests.at(-1).body;
   ok(r.status === 200 && r.data.url === CHECKOUT_URL && order.product_cart[0].product_id === ONE_TIME_PRODUCT_ID
     && order.product_cart[0].pricing.price_type === "fixed" && order.product_cart[0].pricing.amount === amount
-    && order.billing_currency === "USD" && order.customer_bears_fee === false && !("customer" in order), `${count} days cost $${amount}`);
+    && order.billing_currency === "USD" && order.customer_bears_fee === false && order.customer?.email === normalized,
+    `${count} days cost $${amount}`);
 }
 // The days Bachs is told are the days its webhook brings back.
 const { metadata } = bachs.requests.at(-1).body;
 const DAY = 86400000;
-const five = Object.fromEntries(Object.keys(metadata).map((key) => [key, "5"]));
+const five = { ...metadata, capann_days: "5" };
 const pass = (id, daysAgo, extra) => checkoutCompleted({ email, id, metadata: five, at: Date.now() - daysAgo * DAY, ...extra });
 r = await webhook(pass("chk_free", 0, { status: "no_payment_required" }));
 ok(r.data.applied === false && !(await paid()), "a checkout that took no payment gives no days");
 r = await webhook(pass("chk_other", 0, { metadata: {} }));
 ok(r.data.applied === false && !(await paid()), "a checkout for something else gives no days");
-r = await webhook(pass("chk_unreadable", 0, { email: "" }));
+r = await webhook(pass("chk_unreadable", 0, { email: "", metadata: { capann_days: "5" } }));
 ok(r.status === 500, "days without a readable buyer fail, so Bachs retries them");
 r = await webhook(pass("chk_first", 5.1));
 ok(r.data.applied && !(await paid()), "5 days bought 5.1 days ago are over, with no grace period");
 // Counted from the purchase these would be over too; they start when the first ones end.
-const second = pass("chk_second", 5.05, { email: email.toUpperCase() });
+// Whatever address was typed at checkout, they go to the one it was made for.
+const second = pass("chk_second", 5.05, { email: "someone-else@example.com" });
 r = await webhook(second);
 ok(r.data.applied && (await paid()), "days bought early are added after the first ones");
 r = await call("POST", "/api/checkout", { token: session });
@@ -318,42 +345,20 @@ ok(r.status === 200 && r.data.applied === false, "the same payment twice adds da
 r = await call("POST", "/api/upload", { token: session, body: tinyWebm, headers: { "content-type": "video/webm" } });
 ok(r.status === 201, "days bought once include links", r.status);
 let limited;
-for (let i = 0; i < 10 && limited?.status !== 429; i++) limited = await call("POST", "/api/checkout/days", { json: { days: 5 } });
-ok(limited.status === 429 && Number(limited.headers.get("retry-after")) > 0, "day checkouts are limited per visitor");
+for (let i = 0; i < 10 && limited?.status !== 429; i++) limited = await call("POST", "/api/checkout/days", { token: session, json: { days: 5 } });
+ok(limited.status === 429 && Number(limited.headers.get("retry-after")) > 0, "day checkouts are limited per address");
 
 // --- What the session says is paid for, and Cancel in Capann's Settings
 const current = async () => (await call("GET", "/api/auth/session", { token: session })).data;
-const purchase = async (id) => (await call("GET", `/api/checkout/days/status?checkout_id=${id}`)).data.status;
 let now = await current();
 ok(now.paid && now.plan?.kind === "days" && Date.parse(now.plan.endsAt) > Date.now(), "the session says days are paid for", JSON.stringify(now.plan));
-ok((await purchase("chk_second")) === "added", "a purchase's days show as added");
-ok((await purchase("chk_unknown")) === "pending", "a purchase not heard of yet is pending");
-r = await call("GET", "/api/checkout/days/status?checkout_id=bad%20id");
-ok(r.status === 400 && r.data.error.code === "INVALID_CHECKOUT_ID", "a malformed checkout id is refused");
 
-// Subscribed, then days bought without Capann: the payment goes back.
 const TP = Date.now();
 await webhook(subscriptionEvent("created", { email, id: "sub_plan", at: TP }));
 now = await current();
 ok(now.plan?.kind === "monthly" && now.plan.renews === true, "the subscription comes first in the plan", JSON.stringify(now.plan));
-r = await webhook(pass("chk_during", 0));
-const refund = bachs.requests.at(-1);
-ok(r.data.applied && refund.path === "POST /v1/refunds" && refund.body.charge_id === "ch_chk_during"
-  && refund.body.reference === "capann-days-chk_during" && refund.body.idempotency_key === refund.body.reference,
-  "days bought during a subscription are refunded", JSON.stringify(refund.body));
-ok((await purchase("chk_during")) === "refunded", "and /upgraded can say so");
-let asked = bachs.requests.length;
-r = await webhook(pass("chk_during", 0));
-ok(r.data.applied === false && bachs.requests.length === asked, "the same payment again isn't refunded twice");
-r = await webhook(refundFailed({ checkoutId: "chk_during" }));
-ok(r.data.applied === true && (await purchase("chk_during")) === "added", "a refund that fails gives the days instead");
-r = await webhook(refundFailed({ checkoutId: "chk_during" }));
-ok(r.status === 200 && r.data.applied === false, "the same failure again adds nothing");
-r = await webhook(refundFailed({ checkoutId: "x", reference: "someone-elses-refund" }));
-ok(r.status === 200 && r.data.applied === false, "refunds this API didn't make are ignored");
-bachs.refuseRefund = true;
-r = await webhook(pass("chk_refused", 0));
-ok(r.data.applied === true && (await purchase("chk_refused")) === "added", "a refund Bachs refuses gives the days instead");
+r = await call("POST", "/api/checkout/days", { token: session, json: { days: 5 } });
+ok(r.status === 409 && r.data.error.code === "ALREADY_PAID", "no checkout for days during a subscription", r.data.error?.message);
 
 // Cancel: the subscription at the end of the month, the days now.
 bachs.failNext = true;
@@ -387,7 +392,7 @@ ok(!now.paid && now.plan === null, "when it ends, so does Premium: cancelled day
 // Days only: they end at once, and Bachs isn't asked.
 await webhook(pass("chk_last", 0));
 ok((await current()).plan?.kind === "days", "days bought again");
-asked = bachs.requests.length;
+const asked = bachs.requests.length;
 r = await call("POST", "/api/plan/cancel", { token: session });
 ok(r.status === 200 && r.data.paid === false && r.data.plan === null && bachs.requests.length === asked,
   "cancelling days ends them now", JSON.stringify(r.data));

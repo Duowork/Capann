@@ -11,10 +11,6 @@ import { nowSeconds } from "./tokens";
  * A missing key means not paid. The Bachs webhook writes it, and so does
  * Cancel in Capann's Settings (`cancelPlan`).
  *
- * `daypass:<checkout id>` says what became of each Pay-per-day purchase (days
- * added, or refunded to someone who already subscribes), for the page checkout
- * returns to.
- *
  * KV is eventually consistent: a write can take up to ~60 seconds to be seen
  * in every location, so a brand-new subscriber may briefly read as unpaid.
  */
@@ -55,8 +51,6 @@ export interface DayPass {
   days: number;
   /** When it was paid, unix milliseconds. */
   at: number;
-  /** The payment, for a refund. */
-  chargeId?: string;
 }
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -231,36 +225,6 @@ async function write(
       await scheduler.wait(WRITE_RETRY_MS * attempt);
     }
   }
-}
-
-// ── What became of each Pay-per-day purchase ─────────────────────────────
-
-/** `added`: the days are Premium. `refunded`: the buyer already subscribed, so the payment went back. */
-export interface DayPassRecord {
-  status: "added" | "refunded";
-  email: string;
-  days: number;
-  at: number;
-}
-
-/** Kept a while after the days, for the page checkout returns to and a late refund failure. */
-const PASS_TTL_SECONDS = 45 * DAY_SECONDS;
-const passKey = (checkoutId: string) => `daypass:${checkoutId}`;
-
-export function dayPassRecord(env: Env, checkoutId: string): Promise<DayPassRecord | null> {
-  return env.SUBSCRIPTIONS.get<DayPassRecord>(passKey(checkoutId), "json");
-}
-
-export function recordDayPass(
-  env: Env,
-  { checkoutId, email, days, at }: DayPass,
-  status: DayPassRecord["status"],
-): Promise<void> {
-  return env.SUBSCRIPTIONS.put(
-    passKey(checkoutId),
-    JSON.stringify({ status, email, days, at } satisfies DayPassRecord),
-    { expirationTtl: PASS_TTL_SECONDS },
-  );
 }
 
 export async function requirePaid(env: Env, email: string): Promise<void> {

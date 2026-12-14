@@ -6,11 +6,10 @@
  * - Which event means what: /guides/subscriptions/lifecycle
  * - Checkout: /guides/checkout/checkout-sessions
  * - Cancelling: /api-reference/subscriptions/cancel-subscription
- * - Refunds: /guides/refunds, /api-reference/refunds/create-refund
  *
  * The webhook endpoint in Bachs needs these events: `checkout.completed`,
- * `invoice.paid`, `customer.subscription.created`, `.updated`, and `.deleted`,
- * and `refund.failed`. Anything else is acknowledged and ignored.
+ * `invoice.paid`, `customer.subscription.created`, `.updated`, and `.deleted`.
+ * Anything else is acknowledged and ignored.
  */
 
 import { PAY_PER_DAY, PREMIUM_MONTHLY_USD, UPGRADED_PATH } from "@capann/contract";
@@ -100,7 +99,6 @@ interface BachsEvent {
     payment_status?: unknown;
     customer_details?: { email?: unknown } | null;
     metadata?: Record<string, unknown> | null;
-    charge?: { id?: unknown } | null;
   };
 }
 
@@ -152,8 +150,9 @@ export function parseBachsEvent(body: unknown, productId: string): SubscriptionE
   return { ...change, email, subscriptionId: id, periodEnd: Math.floor(end / 1000), at };
 }
 
-/** Checkout metadata that says how many days were bought. Only `createDayCheckout` sets it. */
+/** Checkout metadata that says how many days were bought, and for whom. Only `createDayCheckout` sets it. */
 const DAYS_KEY = "capann_days";
+const EMAIL_KEY = "capann_email";
 
 /**
  * The days a completed checkout paid for, or null when it wasn't for days (a
@@ -167,29 +166,17 @@ export function parseDayPass(body: unknown): DayPass | null {
     return null;
 
   const days = Number(bought);
-  // A buyer who isn't a customer in Bachs yet is only in `customer_details`.
-  const email = normalizeEmail(data.customer?.email ?? data.customer_details?.email);
+  // The address the checkout was made for, which was checked for a
+  // subscription first, whatever was typed at checkout. A buyer who isn't a
+  // customer in Bachs yet is only in `customer_details`.
+  const email = normalizeEmail(
+    data.metadata?.[EMAIL_KEY] ?? data.customer?.email ?? data.customer_details?.email,
+  );
   const { checkout_id: checkoutId } = data;
   const at = Date.parse(String(createdAt));
   if (!email || typeof checkoutId !== "string" || !checkoutId || !(days > 0) || Number.isNaN(at))
     throw new Error(`Unreadable Bachs event: ${type}`);
-  const chargeId = data.charge?.id;
-  return { email, checkoutId, days, at, ...(typeof chargeId === "string" && chargeId ? { chargeId } : {}) };
-}
-
-/** Refunds this API makes are referenced by the checkout they give back. */
-const REFUND_PREFIX = "capann-days-";
-
-/**
- * The checkout whose refund failed, from `refund.failed` for a refund this API
- * made (`refundDayPass`), or null for any other event.
- */
-export function parseFailedRefund(body: unknown): string | null {
-  const { type, data } = (body ?? {}) as { type?: unknown; data?: { reference?: unknown } };
-  const reference = data?.reference;
-  if (type !== "refund.failed" || typeof reference !== "string" || !reference.startsWith(REFUND_PREFIX))
-    return null;
-  return reference.slice(REFUND_PREFIX.length) || null;
+  return { email, checkoutId, days, at };
 }
 
 // ── Checkout ──────────────────────────────────────────────────────────────
@@ -226,14 +213,14 @@ export function createCheckout(env: Env, email: string): Promise<string> {
 }
 
 /**
- * A checkout for a number of days, paid once. Without an email Bachs asks for
- * the buyer's. The days are one item at their total, because Bachs sells
- * nothing under $1.
+ * A checkout for a number of days, paid once, for an address already checked
+ * for a subscription. The days are one item at their total, because Bachs
+ * sells nothing under $1.
  */
-export function createDayCheckout(env: Env, days: number, email?: string): Promise<string> {
+export function createDayCheckout(env: Env, days: number, email: string): Promise<string> {
   return openCheckout(env, env.BACHS_ONE_TIME_PRODUCT_ID, days * PAY_PER_DAY.usd, {
-    ...(email ? { customer: { email } } : {}),
-    metadata: { [DAYS_KEY]: String(days) },
+    customer: { email },
+    metadata: { [DAYS_KEY]: String(days), [EMAIL_KEY]: email },
   });
 }
 
@@ -280,29 +267,6 @@ export async function cancelSubscription(env: Env, subscriptionId: string): Prom
   // 400: already cancelled. 404: not Bachs' any more (a sandbox reset, say).
   if (answer.response.status === 400 || answer.response.status === 404) return;
   throw failed;
-}
-
-/**
- * Refunds a day pass in full (Bachs keeps its fee on the payment). True once
- * Bachs has the refund, including one asked for before: the checkout is its
- * reference and idempotency key, so a repeated webhook can't refund twice.
- * False when Bachs refuses it (not enough balance, say): the caller gives the
- * days instead. Throws when Bachs can't be reached, so the webhook is retried.
- */
-export async function refundDayPass(env: Env, chargeId: string, checkoutId: string): Promise<boolean> {
-  const reference = `${REFUND_PREFIX}${checkoutId}`;
-  const answer = await callBachs(env, "POST", "/v1/refunds", {
-    charge_id: chargeId,
-    reference,
-    idempotency_key: reference,
-    reason: "Days bought during a Premium subscription",
-  });
-  const { status } = answer.response;
-  // 409: the same refund again, or still being made.
-  if (answer.response.ok || status === 409) return true;
-  console.error(`[capann] refund for ${checkoutId}: ${describe(answer)}`);
-  if (status === 429 || status >= 500) throw new Error(`Bachs refund failed: ${status}`);
-  return false;
 }
 
 /** Creates a hosted checkout for one product at a fixed price and returns its URL. */

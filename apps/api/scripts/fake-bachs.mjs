@@ -1,6 +1,6 @@
 // A stand-in for Bachs in the end-to-end tests (this API's and the
-// extension's): it answers the Worker's checkout, cancel, and refund requests
-// and sends webhooks signed the way Bachs documents. The values match
+// extension's): it answers the Worker's checkout and cancel requests and
+// sends webhooks signed the way Bachs documents. The values match
 // .dev.vars.example.
 import { createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -15,10 +15,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Starts the API. `requests` collects what the Worker sent; set `failNext` to
- * make the next request fail, `refuseRefund` to refuse the next refund.
+ * make the next request fail.
  */
 export async function startFakeBachs() {
-  const fake = { requests: [], failNext: false, refuseRefund: false, close: () => server.close() };
+  const fake = { requests: [], failNext: false, close: () => server.close() };
   const server = createServer(async (request, response) => {
     let text = "";
     for await (const chunk of request) text += chunk;
@@ -38,13 +38,6 @@ export async function startFakeBachs() {
         status: "active",
         cancel_at_period_end: body?.cancel_at_period_end === true,
       });
-    if (path === "POST /v1/refunds") {
-      const refused = fake.refuseRefund;
-      fake.refuseRefund = false;
-      return refused
-        ? answer(400, { detail: "Not enough balance for this refund", error_code: "INSUFFICIENT_BALANCE" })
-        : answer(201, { refund_id: "rf_test", charge_id: body.charge_id, reference: body.reference, status: "processing" });
-    }
     return answer(201, { checkout_id: "chk_test", checkout_url: CHECKOUT_URL, status: "open" });
   });
   await new Promise((resolve, reject) => {
@@ -91,9 +84,8 @@ export function invoicePaid({ email, id = "sub_test", at = Date.now(), days = 30
 }
 
 /**
- * `checkout.completed` for a one-time payment by someone who typed their email
- * at checkout: Bachs has no customer for them, only `customer_details`.
- * The charge is `ch_<checkout id>`.
+ * `checkout.completed` for a one-time payment, with the buyer only in
+ * `customer_details` (Bachs has no customer for them yet).
  */
 export function checkoutCompleted({ email, id, metadata = {}, status = "paid", at = Date.now() }) {
   return envelope("checkout.completed", at, {
@@ -105,22 +97,6 @@ export function checkoutCompleted({ email, id, metadata = {}, status = "paid", a
     customer_details: { email, name: "Tester" },
     subscription: null,
     metadata,
-    charge: status === "paid" ? { id: `ch_${id}`, amount: "2.50", currency: "USD", status: "succeeded" } : null,
-  });
-}
-
-/** `refund.failed` for the refund the Worker made for a checkout, or for any `reference`. */
-export function refundFailed({ checkoutId, reference = `capann-days-${checkoutId}`, at = Date.now() }) {
-  return envelope("refund.failed", at, {
-    refund_id: "rf_test",
-    charge_id: `ch_${checkoutId}`,
-    reference,
-    status: "failed",
-    requested_amount: "2.50",
-    refunded_amount: null,
-    refund_fee_amount: "0.00",
-    fee_bearer: "org",
-    reason: "Days bought during a Premium subscription",
   });
 }
 

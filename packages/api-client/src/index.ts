@@ -25,7 +25,6 @@ import type {
   CancelPlanResponse,
   CheckoutResponse,
   DayCheckoutRequest,
-  DayCheckoutStatusResponse,
   LinkListResponse,
   MagicLinkPurpose,
   MagicLinkRequest,
@@ -120,13 +119,11 @@ export async function apiFetch<T>(
     method?: RequestMethod;
     token?: string;
     json?: object;
-    query?: Record<string, string>;
   } & RequestOptions = {},
 ): Promise<T> {
   const response = await api<T>({
     baseURL: apiUrl,
     path,
-    query: init.query,
     method: init.method ?? "GET",
     headers: { Authorization: init.token ? `Bearer ${init.token}` : undefined },
     body: init.json,
@@ -175,19 +172,26 @@ export function requestMagicLink(
 }
 
 /**
- * Emails a sign-in link that goes on to the monthly checkout
- * (`/verify?token=…&next=checkout`). The website's pricing uses it when Capann
- * isn't signed in in the browser.
+ * Emails a sign-in link that goes on to checkout
+ * (`/verify?token=…&next=checkout`): the monthly subscription, or with `days`,
+ * Pay-per-day (`&days=N`). The website's pricing uses it when Capann isn't
+ * signed in in the browser.
  */
 export function requestCheckoutLink(
   apiUrl: string,
   email: string,
-  options: RequestOptions = {},
+  options: RequestOptions & { days?: number } = {},
 ): Promise<MagicLinkResponse> {
+  const { days, ...rest } = options;
   return apiFetch(apiUrl, API_ROUTES.magicLink, {
-    ...options,
+    ...rest,
     method: "POST",
-    json: { email, purpose: "login", next: "checkout" } satisfies MagicLinkRequest,
+    json: {
+      email,
+      purpose: "login",
+      next: "checkout",
+      ...(days === undefined ? {} : { days }),
+    } satisfies MagicLinkRequest,
   });
 }
 
@@ -226,18 +230,6 @@ export function cancelPlan(
   return apiFetch(apiUrl, API_ROUTES.cancelPlan, { ...options, method: "POST", token });
 }
 
-/** What became of a Pay-per-day purchase: the website's `/upgraded?checkout_id=…`. */
-export function getDayCheckoutStatus(
-  apiUrl: string,
-  checkoutId: string,
-  options: RequestOptions = {},
-): Promise<DayCheckoutStatusResponse> {
-  return apiFetch(apiUrl, API_ROUTES.dayCheckoutStatus, {
-    ...options,
-    query: { checkout_id: checkoutId },
-  });
-}
-
 /** Bachs checkout URL for the signed-in email. */
 export function startCheckout(
   apiUrl: string,
@@ -248,18 +240,20 @@ export function startCheckout(
 }
 
 /**
- * Bachs checkout URL for a number of days, paid once. The website's Pay-per-day
- * calls it without a session (Bachs asks for the email); Capann, signed in,
- * passes its session so the days go to that address.
+ * Bachs checkout URL for a number of days, paid once, for the signed-in email:
+ * Capann's own session, or the one the website's `/verify` exchanges from an
+ * emailed checkout link.
  */
 export function startDayCheckout(
   apiUrl: string,
+  token: string,
   days: number,
-  options: RequestOptions & { token?: string } = {},
+  options: RequestOptions = {},
 ): Promise<CheckoutResponse> {
   return apiFetch(apiUrl, API_ROUTES.dayCheckout, {
     ...options,
     method: "POST",
+    token,
     json: { days } satisfies DayCheckoutRequest,
   });
 }

@@ -57,7 +57,6 @@ export const API_ROUTES = {
   session: "/api/auth/session",
   checkout: "/api/checkout",
   dayCheckout: "/api/checkout/days",
-  dayCheckoutStatus: "/api/checkout/days/status",
   cancelPlan: "/api/plan/cancel",
   bachsWebhook: "/api/webhooks/bachs",
   upload: "/api/upload",
@@ -94,8 +93,8 @@ export const UPGRADED_PATH = "/upgraded";
 
 /**
  * Where a sign-in link goes after signing in. `checkout`: the website's
- * monthly checkout. The link is the usual `/verify?token=…` with
- * `&next=checkout`, and its email says it's for checkout.
+ * checkout. The link is the usual `/verify?token=…` with `&next=checkout`
+ * (and `&days=N` for Pay-per-day), and its email says it's for checkout.
  */
 export type MagicLinkNext = "checkout";
 
@@ -105,6 +104,11 @@ export interface MagicLinkRequest {
   purpose?: MagicLinkPurpose;
   /** Only with the `login` purpose. */
   next?: MagicLinkNext;
+  /**
+   * Only with `next: "checkout"`: the link opens checkout for these days
+   * (within `PAY_PER_DAY`'s limits) instead of the monthly subscription.
+   */
+  days?: number;
 }
 /** 202. The same answer whatever the address, so emails can't be probed. */
 export interface MagicLinkResponse {
@@ -164,29 +168,16 @@ export interface CheckoutResponse {
 }
 
 /**
- * `POST /api/checkout/days`, answered with a `CheckoutResponse`. The session is
- * optional. Without one Bachs asks for the buyer's email, and Premium goes to
- * that address. With one (Capann signed in, through `capann-checkout`) the days
- * go to the signed-in address, and `ALREADY_PAID` (409) means it has a
- * subscription: days can only be bought once it has ended.
+ * `POST /api/checkout/days`, with a session, answered with a
+ * `CheckoutResponse`: days for the signed-in address, paid once. Capann asks
+ * with its own session (`capann-day-checkout`), and the website's
+ * `/verify?…&next=checkout&days=N` with the one it has just exchanged.
+ * `ALREADY_PAID` (409) when the address has a subscription: days can only be
+ * bought once it has ended, so nobody pays for days they can't use yet.
  */
 export interface DayCheckoutRequest {
   /** A whole number within `PAY_PER_DAY`'s limits. */
   days: number;
-}
-
-/**
- * `GET /api/checkout/days/status?checkout_id=<id>`: what became of a
- * Pay-per-day purchase, for the page checkout returns to (Bachs adds
- * `?checkout_id=` to `/upgraded`). No session: the id is the buyer's own.
- * - `pending`: not heard of yet. The webhook can come after the buyer, and a
- *   monthly checkout never shows up here.
- * - `added`: the days are Premium.
- * - `refunded`: the address already had a subscription, so the payment was
- *   refunded instead (days would only have waited for it to end).
- */
-export interface DayCheckoutStatusResponse {
-  status: "pending" | "added" | "refunded";
 }
 
 // ── Links and uploads ─────────────────────────────────────────────────────
@@ -250,7 +241,6 @@ export type ApiErrorCode =
   | "INVALID_PARTS"
   | "INVALID_PURPOSE"
   | "INVALID_NEXT"
-  | "INVALID_CHECKOUT_ID"
   | "UPLOAD_INCOMPLETE"
   // 401
   | "INVALID_SIGNATURE"
@@ -325,7 +315,7 @@ export type RefreshReply = { ok: true; signedIn: boolean; paid: boolean } | Exte
  * monthly checkout.
  * `signed-out`: no session here, so the website goes on without Capann.
  * `already-paid`: the address already has a subscription, so there is nothing
- * to buy (days wait until it has ended).
+ * to buy (days can only be bought once it has ended).
  */
 export type CheckoutReply =
   | { ok: true; status: "checkout"; url: string }

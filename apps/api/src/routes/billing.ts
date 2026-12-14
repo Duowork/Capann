@@ -1,32 +1,23 @@
 import { PAY_PER_DAY } from "@capann/contract";
-import type {
-  CancelPlanResponse,
-  CheckoutResponse,
-  DayCheckoutStatusResponse,
-} from "@capann/contract";
+import type { CancelPlanResponse, CheckoutResponse } from "@capann/contract";
 import {
   cancelSubscription,
   createCheckout,
   createDayCheckout,
   parseBachsEvent,
   parseDayPass,
-  parseFailedRefund,
-  refundDayPass,
   verifyBachsSignature,
 } from "../bachs";
 import type { Env } from "../env";
-import { bearerToken, HttpError, json, readJson } from "../http";
+import { HttpError, json, readJson } from "../http";
 import { hit } from "../rate-limiter";
 import {
   applyDayPass,
   applySubscriptionEvent,
   cancelPlan,
   currentPlan,
-  dayPassRecord,
   isSubscribed,
-  recordDayPass,
 } from "../subscriptions";
-import type { DayPass } from "../subscriptions";
 import { requireBearer } from "../tokens";
 
 /** Each checkout is a request to Bachs, so one account or visitor can't make them endlessly. */
@@ -65,27 +56,25 @@ export async function checkout(request: Request, env: Env): Promise<Response> {
   return json({ url: await createCheckout(env, email) } satisfies CheckoutResponse);
 }
 
-/**
- * POST /api/checkout/days  { days }  (Bearer session optional)
- * Creates a Bachs checkout for Pay-per-day. The website has no sign-in, so it
- * usually comes without a session: Premium goes to the email typed at
- * checkout, and using it still means signing in with that address. When Capann
- * is signed in it asks with its session instead (`capann-day-checkout`): the days
- * go to that address, and one with a subscription is refused, because days
- * bought during it would only wait for it to end.
- */
-export async function dayCheckout(request: Request, env: Env): Promise<Response> {
-  const { days } = await readJson(request);
+/** Pay-per-day's limits, as the error the API sends for anything outside them. */
+export function checkDays(days: unknown): number {
   const { minDays, maxDays } = PAY_PER_DAY;
   if (typeof days !== "number" || !Number.isInteger(days) || days < minDays || days > maxDays)
     throw new HttpError(400, "INVALID_DAYS", `Choose from ${minDays} to ${maxDays} days.`);
+  return days;
+}
 
-  if (!bearerToken(request)) {
-    await limitCheckouts(env, `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
-    return json({ url: await createDayCheckout(env, days) } satisfies CheckoutResponse);
-  }
-
+/**
+ * POST /api/checkout/days  { days }  (Bearer session)
+ * Creates a Bachs checkout for Pay-per-day, for the signed-in address. Capann
+ * asks with its own session (`capann-day-checkout`); the website, which has no
+ * sign-in, with the one `/verify?…&next=checkout&days=N` exchanges from an
+ * emailed link. An address with a subscription is refused before anything is
+ * paid, because days bought during it would only wait for it to end.
+ */
+export async function dayCheckout(request: Request, env: Env): Promise<Response> {
   const { sub: email } = await requireBearer(request, env, ["session"] as const);
+  const days = checkDays((await readJson(request)).days);
   if (await isSubscribed(env, email))
     throw new HttpError(
       409,
@@ -94,19 +83,6 @@ export async function dayCheckout(request: Request, env: Env): Promise<Response>
     );
   await limitCheckouts(env, email);
   return json({ url: await createDayCheckout(env, days, email) } satisfies CheckoutResponse);
-}
-
-/**
- * GET /api/checkout/days/status?checkout_id=<id>
- * What became of a Pay-per-day purchase, for `/upgraded`, which Bachs returns
- * the buyer to with the checkout's id. Says nothing about who bought it.
- */
-export async function dayCheckoutStatus(url: URL, env: Env): Promise<Response> {
-  const id = url.searchParams.get("checkout_id") ?? "";
-  if (!/^[\w-]{1,128}$/.test(id))
-    throw new HttpError(400, "INVALID_CHECKOUT_ID", "This checkout id is not valid.");
-  const record = await dayPassRecord(env, id);
-  return json({ status: record?.status ?? "pending" } satisfies DayCheckoutStatusResponse);
 }
 
 /**
@@ -121,39 +97,6 @@ export async function cancel(request: Request, env: Env): Promise<Response> {
     throw new HttpError(409, "NOTHING_TO_CANCEL", "There's no Premium to cancel.");
   const plan = await currentPlan(env, email);
   return json({ paid: plan !== null, plan } satisfies CancelPlanResponse);
-}
-
-/**
- * Days bought once. Capann refuses them to an address with a subscription
- * before checkout, but without Capann signed in the buyer is only known once
- * they have paid: the days would just wait for the subscription to end, so the
- * payment goes back instead (`/upgraded` tells them). If Bachs refuses the
- * refund, they get the days after all.
- */
-async function receiveDayPass(env: Env, pass: DayPass): Promise<boolean> {
-  const known = await dayPassRecord(env, pass.checkoutId);
-  if (known?.status === "refunded") return false;
-  if (!known && pass.chargeId && (await isSubscribed(env, pass.email))) {
-    if (await refundDayPass(env, pass.chargeId, pass.checkoutId)) {
-      await recordDayPass(env, pass, "refunded");
-      return true;
-    }
-    console.error(`[capann] ${pass.checkoutId}: refund refused, adding the days instead`);
-  }
-  const applied = await applyDayPass(env, pass);
-  if (!known) await recordDayPass(env, pass, "added");
-  return applied;
-}
-
-/** A refund this API made failed after all: the buyer gets the days they paid for. */
-async function refundFailed(env: Env, checkoutId: string): Promise<boolean> {
-  const record = await dayPassRecord(env, checkoutId);
-  if (record?.status !== "refunded") return false;
-  console.error(`[capann] ${checkoutId}: refund failed, adding the days instead`);
-  const pass: DayPass = { checkoutId, email: record.email, days: record.days, at: record.at };
-  const applied = await applyDayPass(env, pass);
-  await recordDayPass(env, pass, "added");
-  return applied;
 }
 
 const MAX_WEBHOOK_BYTES = 256 * 1024;
@@ -186,9 +129,7 @@ export async function bachsWebhook(request: Request, env: Env): Promise<Response
   if (!env.BACHS_PRODUCT_ID) throw new Error("BACHS_PRODUCT_ID is not set");
 
   const pass = parseDayPass(body);
-  if (pass) return json({ received: true, applied: await receiveDayPass(env, pass) });
-  const unrefunded = parseFailedRefund(body);
-  if (unrefunded) return json({ received: true, applied: await refundFailed(env, unrefunded) });
+  if (pass) return json({ received: true, applied: await applyDayPass(env, pass) });
   const event = parseBachsEvent(body, env.BACHS_PRODUCT_ID);
   const applied = event ? await applySubscriptionEvent(env, event) : false;
   return json({ received: true, applied });
