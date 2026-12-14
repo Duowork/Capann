@@ -193,14 +193,16 @@ and the extension gets it by signing in with that address. The website's button
 is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs
 keys and a Premium listing in the Web Store.
 
-The monthly plan sells in two places: the extension's Upgrade (`POST /api/checkout`,
-for the signed-in address) and the website's pricing ("Get Premium", and "Subscribe"
-at 30 days). Bachs needs an email to start a subscription, so the website first asks
-Capann (`capann-checkout`), which checks out its signed-in address the same way (or
-answers `signed-out` / `already-paid`); without a signed-in Premium build it asks the
-visitor for an email and calls `POST /api/checkout/monthly`, which needs no sign-in
-and never says whether an address already has Premium. Checkout is Bachs' own page;
-it returns to `/upgraded`.
+The monthly plan sells in two places, both through `POST /api/checkout`, which takes
+a session and refuses an address that already has a subscription (`ALREADY_PAID`;
+days bought once don't count), so nobody pays twice: the extension's Upgrade, and
+the website's pricing ("Get Premium", and "Subscribe" at 30 days). The website asks
+Capann first (`capann-checkout`), which checks out its signed-in address (or answers
+`signed-out` / `already-paid`). Without a signed-in Premium build it asks for an
+email and sends a checkout link: an ordinary sign-in link with `&next=checkout`
+(`POST /api/auth/magic-link { email, next: "checkout" }`). `/verify` exchanges it on
+click, signs Capann in with it if Premium is installed, and opens checkout with that
+session. Checkout is Bachs' own page; it returns to `/upgraded`.
 
 Both players work around MediaRecorder's WebM having no duration (Chrome
 reports Infinity and can't seek): on metadata they seek far past the end once,
@@ -733,8 +735,8 @@ response shape, error code, route path, and limit the two agree on.
   the Worker also refuses anything older than 7 days, because lifecycle deletion lags.
 - **Uploads re-check KV**, not the session's `paid` claim, which can be 30 days stale.
 - **Clients**: the extension (see below) and the website: `/verify`,
-  `/view-my-links`, and `/upgraded` (`apps/website/src/pages/`), and the pricing
-  section's checkouts (Pay-per-day, and monthly without a sign-in).
+  `/view-my-links` (with `/verify?…&next=checkout`, the monthly checkout link),
+  and `/upgraded` (`apps/website/src/pages/`), and the pricing section's Pay-per-day.
 - **Bachs** (docs.bachs.io; append `.md` to a page) is isolated in `apps/api/src/bachs.ts`:
   checkout sessions, webhook signature, and the five events it needs
   (`customer.subscription.created/updated/deleted`, `invoice.paid`, and `checkout.completed`
