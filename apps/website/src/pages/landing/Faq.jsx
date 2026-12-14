@@ -28,6 +28,11 @@ const QUESTIONS = [
     content: 'Up to 20 days, Pay-per-day costs the same or less. From 21 days, Premium monthly at $10 is cheaper: 30 days by the day is $15.00.',
   },
   {
+    id: 'cancel',
+    title: 'How do I cancel Premium?',
+    content: 'In Capann, open Settings and choose Cancel Premium. Monthly stays until the end of the month you paid for, and you aren’t charged again. Pay-per-day ends right away, and days left aren’t refunded. To switch from monthly to Pay-per-day, cancel first and buy days once the month ends.',
+  },
+  {
     id: 'links',
     title: 'How long do shared links last?',
     content: 'Seven days. Video files you save to your device never expire.',

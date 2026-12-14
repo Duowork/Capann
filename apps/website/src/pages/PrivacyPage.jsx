@@ -103,7 +103,7 @@ export default function PrivacyPage() {
           </p>
         </div>
         <p className="pv-date">
-          Effective <time dateTime="2026-10-28">October 28, 2026</time> · Updated <time dateTime="2026-10-28">October 28, 2026</time>
+          Effective <time dateTime="2026-10-28">October 28, 2026</time> · Updated <time dateTime="2026-12-14">December 14, 2026</time>
         </p>
       </header>
       <hr className="pv-rule" />
@@ -218,7 +218,7 @@ export default function PrivacyPage() {
               Capann uses Cloudflare R2 to store content users choose to share through generated links. Consequently, selected screenshots and recordings are transmitted to Cloudflare’s storage infrastructure for this purpose.
             </Paragraph>
             <Paragraph>
-              Payment processing is handled by Bachs Technologies Limited where applicable. Information necessary to process or verify purchases may be shared with that provider.
+              Payment processing is handled by Bachs Technologies Limited where applicable. Information necessary to process or verify purchases may be shared with that provider. When you cancel Premium, Capann sends the cancellation to that provider so the subscription stops renewing.
             </Paragraph>
             <Paragraph>
               These service providers may process information as necessary to deliver their respective services. Their handling of information is subject to their applicable terms and privacy policies.
