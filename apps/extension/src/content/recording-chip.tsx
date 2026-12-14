@@ -221,6 +221,9 @@ const styles: Record<string, CSSProperties> = {
   },
 };
 
+/** How long before a free recording's limit its time turns red. */
+const LIMIT_WARNING_MS = 30_000;
+
 function isActiveState(status: RecordingStatus): boolean {
   return (
     status.state === "starting" ||
@@ -397,11 +400,17 @@ export function RecordingChip() {
 
   if (!active) return null;
 
-  const elapsedMs = paused
+  const limitMs =
+    status.state === "recording" || status.state === "paused" ? status.limitMs : undefined;
+  const counted = paused
     ? status.elapsedMs
     : status.state === "recording"
       ? Math.max(0, now - status.startedAt)
       : 0;
+  // A free recording stops at its limit (the recorder saves it); the time
+  // never reads past it, and turns red for the last 30 seconds.
+  const elapsedMs = limitMs === undefined ? counted : Math.min(counted, limitMs);
+  const runningOut = limitMs !== undefined && limitMs - elapsedMs <= LIMIT_WARNING_MS;
 
   const send = (message: ContentToBackgroundMessage) => {
     void chrome.runtime.sendMessage(message).catch(() => undefined);
@@ -463,9 +472,13 @@ export function RecordingChip() {
           <span
             style={{
               ...styles.time,
-              color: paused ? "#A78BFA" : "#F5F5F7",
+              color: paused ? "#A78BFA" : runningOut ? "#FCA5A5" : "#F5F5F7",
             }}
-            aria-label="Elapsed recording time"
+            aria-label={
+              limitMs === undefined
+                ? "Elapsed recording time"
+                : `Elapsed recording time, stops at ${formatDuration(limitMs)}`
+            }
           >
             {formatDuration(elapsedMs)}
           </span>

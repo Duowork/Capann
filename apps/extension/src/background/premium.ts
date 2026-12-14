@@ -11,7 +11,7 @@
  * when `PREMIUM_ENABLED`.
  */
 
-import { API_URL, EDITION, SITE_URL } from "../shared/features";
+import { API_URL, EDITION, SITE_URL, premiumActive } from "../shared/features";
 import {
   ApiError,
   cancelPlan,
@@ -82,6 +82,19 @@ export async function shareRequestForStop(): Promise<ShareRequest | undefined> {
   const [session, prefs] = await Promise.all([loadSession(), loadPrefs()]);
   if (!session?.paid) return undefined;
   return { token: session.token, copyPreference: prefs.copyPreference };
+}
+
+/**
+ * Whether a recording starting now may run past the free limit: Premium is
+ * active, by the same cached claim a stop uses to share. If the account can't
+ * be read, the limit applies (the recording is still saved).
+ */
+export async function recordsWithoutLimit(): Promise<boolean> {
+  try {
+    return premiumActive(await accountSummary());
+  } catch {
+    return false;
+  }
 }
 
 /**

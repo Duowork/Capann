@@ -18,6 +18,7 @@ type StartMessage = {
   camera: boolean;
   microphone: boolean;
   tabAudio: boolean;
+  limitMs?: number;
 };
 
 let recorder: MediaRecorder | null = null;
@@ -44,6 +45,12 @@ let currentTabId = -1;
 // A recording that ends on its own (the tab closed) has no stop command, so it
 // is always saved locally.
 let shareRequest: ShareRequest | null = null;
+// Without Premium the worker sends a limit: the recording stops and is saved
+// once this much has been recorded (pauses aside). See armLimit().
+let limitMs: number | null = null;
+let limitTimer = 0;
+/** This recording was stopped by its limit, not by a stop command. */
+let limitReached = false;
 
 // Signal readiness immediately when the offscreen document loads.
 void chrome.runtime
@@ -119,7 +126,8 @@ function currentStatus(paused = false): RecordingStatus {
     unavailable: missingInputs,
     sessionId: currentSessionId!,
   };
-  if (paused) return { state: "paused", elapsedMs: accumulatedMs, ...flags };
+  const limit = limitMs === null ? {} : { limitMs };
+  if (paused) return { state: "paused", elapsedMs: accumulatedMs, ...flags, ...limit };
   // `startedAt` is a timestamp on the same clock as the chip's Date.now(),
   // shifted back by every active millisecond. Do not use the raw wall-clock
   // start: that would count paused time. Also do not rebuild this from
@@ -130,7 +138,37 @@ function currentStatus(paused = false): RecordingStatus {
     state: "recording",
     startedAt: Date.now() - elapsedMs,
     ...flags,
+    ...limit,
   };
+}
+
+/** Recorded time so far, pauses aside. */
+function recordedMs(): number {
+  return accumulatedMs + (recorder?.state === "recording" ? performance.now() - activeStart : 0);
+}
+
+// The limit is one timeout for the time left, set again on every resume. A
+// single timeout isn't throttled like a repeating timer in this never-shown
+// document, and the time is checked again when it fires, early or late.
+function armLimit(): void {
+  window.clearTimeout(limitTimer);
+  if (limitMs === null || recorder?.state !== "recording") return;
+  limitTimer = window.setTimeout(reachLimit, Math.max(0, limitMs - recordedMs()));
+}
+
+function reachLimit(): void {
+  const active = recorder;
+  if (limitMs === null || active?.state !== "recording") return;
+  if (recordedMs() < limitMs - 20) {
+    armLimit();
+    return;
+  }
+  // A stop without a share request: the file is finished and saved locally,
+  // and the `saving` status says why it stopped.
+  accumulatedMs += performance.now() - activeStart;
+  limitReached = true;
+  shareRequest = null;
+  active.stop();
 }
 
 // Chrome's tab-capture stream ID is issued by the service worker and redeemed
@@ -521,6 +559,8 @@ async function start(message: StartMessage): Promise<void> {
   currentSessionId = message.sessionId;
   currentTabId = message.tabId;
   shareRequest = null;
+  limitMs = typeof message.limitMs === "number" && message.limitMs > 0 ? message.limitMs : null;
+  limitReached = false;
   if (recorder && recorder.state !== "inactive")
     throw new Error("A recording is already active.");
   chunks = [];
@@ -679,6 +719,7 @@ async function start(message: StartMessage): Promise<void> {
   activeRecorder.onerror = endedUnexpectedly;
   startWatchdog = window.setTimeout(endedUnexpectedly, 5_000);
   activeRecorder.onstart = () => window.clearTimeout(startWatchdog);
+  armLimit();
 
   emit(currentStatus());
   statusTimer = window.setInterval(() => emit(currentStatus()), 1000);
@@ -689,6 +730,7 @@ async function cleanup(): Promise<void> {
   adopting = null;
   clearInterval(statusTimer);
   window.clearTimeout(startWatchdog);
+  window.clearTimeout(limitTimer);
   stopCameraPreview?.();
   stopCameraPreview = null;
   const activeRecorder = recorder;
@@ -746,7 +788,13 @@ async function finalize(discard: boolean): Promise<void> {
   // video…" meanwhile; the worker keeps this document open (`finishing`).
   const filename = `capann-recording-${new Date().toISOString().replace(/[:.]/g, "-")}.webm`;
   finishing = true;
-  emit({ state: "saving", filename, durationMs, sessionId });
+  emit({
+    state: "saving",
+    filename,
+    durationMs,
+    sessionId,
+    ...(limitReached ? { limitReached: true } : {}),
+  });
   let blob = recorded;
   try {
     blob = (await fixWebm(recorded, { durationMs })).blob;
@@ -864,6 +912,7 @@ function handleRecorderCommand(
     if (recorder?.state === "recording") {
       accumulatedMs += performance.now() - activeStart;
       recorder.pause();
+      window.clearTimeout(limitTimer);
       clearInterval(statusTimer);
       emit(currentStatus(true));
     }
@@ -874,6 +923,7 @@ function handleRecorderCommand(
     if (recorder?.state === "paused") {
       activeStart = performance.now();
       recorder.resume();
+      armLimit();
       statusTimer = window.setInterval(() => emit(currentStatus()), 1000);
       emit(currentStatus());
     }
@@ -881,7 +931,8 @@ function handleRecorderCommand(
     return;
   }
   if (message.kind === "offscreen-stop") {
-    if (message.sessionId === currentSessionId)
+    // A recording the limit already stopped is saved locally, whatever comes after.
+    if (message.sessionId === currentSessionId && !limitReached)
       shareRequest = message.share ?? null;
     if (recorder && recorder.state !== "inactive") {
       if (recorder.state === "recording")

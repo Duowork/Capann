@@ -6,14 +6,15 @@
  * override it (see `scripts/build.mjs`). On `dev` this lets one codebase build
  * either edition; `free` and `premium` differ only in that config value.
  *
- * Annotation, screenshots, and instant tab recording are free in every
- * edition. Premium (a paid account, in the premium build) adds: marks that
- * scroll with the page, screenshot styling, shareable 7-day links with
- * playback, and later the browser-AI layer. Gate the build on
+ * Annotation, screenshots, and instant tab recording (up to
+ * FREE_RECORDING_LIMIT_MS a recording) are free in every edition. Premium (a
+ * paid account, in the premium build) adds: recordings with no time limit,
+ * marks that scroll with the page, screenshot styling, shareable 7-day links
+ * with playback, and later the browser-AI layer. Gate the build on
  * `PREMIUM_ENABLED` and a feature on `premiumActive(account)`, so the UI and
  * the service worker cannot drift apart.
  */
-import { PREMIUM_MONTHLY_USD } from "@capann/contract";
+import { FREE_RECORDING_MINUTES, PREMIUM_MONTHLY_USD } from "@capann/contract";
 import type { Edition } from "@capann/contract";
 export type { Edition };
 
@@ -46,3 +47,12 @@ export const SITE_URL: string = __CAPANN_SITE_URL__;
 export const PRICING_URL = `${SITE_URL}/#pricing`;
 /** Shown on the Upgrade button. */
 export const PREMIUM_PRICE_LABEL = `$${PREMIUM_MONTHLY_USD}/month`;
+
+/**
+ * Without Premium a recording stops and is saved after this much recorded time
+ * (pauses aside). The worker sends it with the start command; the recorder
+ * enforces it. Premium has no limit.
+ */
+export const FREE_RECORDING_LIMIT_MS = FREE_RECORDING_MINUTES * 60_000;
+/** "3 minutes", for the panel's copy. */
+export const FREE_RECORDING_LIMIT_LABEL = `${FREE_RECORDING_MINUTES} minutes`;

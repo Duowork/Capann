@@ -9,11 +9,12 @@ import type {
   RecordingStatus,
   RecordingStage,
 } from "../shared/types";
-import { PREMIUM_ENABLED } from "../shared/features";
+import { FREE_RECORDING_LIMIT_MS, PREMIUM_ENABLED } from "../shared/features";
 import {
   downloadCopy,
   handlePremiumMessage,
   handleShareStatus,
+  recordsWithoutLimit,
   registerWebsiteMessaging,
   shareRequestForStop,
 } from "./premium";
@@ -752,6 +753,12 @@ async function startRecording(
   currentSessionId = sessionId;
 
   try {
+    // 0. Without Premium the recording stops and saves at the free limit
+    //    (the recorder enforces it). Read now: nothing may wait between
+    //    minting the stream ID and handing it over.
+    const limitMs =
+      PREMIUM_ENABLED && (await recordsWithoutLimit()) ? undefined : FREE_RECORDING_LIMIT_MS;
+
     // 1. The recorder must be ready before a stream ID exists, because an
     //    unused tab-capture ID expires within seconds. Awaiting here is safe:
     //    tabCapture does not need a transient user activation.
@@ -793,6 +800,7 @@ async function startRecording(
       camera: options.camera,
       microphone: options.microphone,
       tabAudio: options.tabAudio,
+      ...(limitMs !== undefined ? { limitMs } : {}),
     });
 
     if (!response.ok) {

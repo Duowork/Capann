@@ -48,6 +48,13 @@ export const PREMIUM_MONTHLY_USD = 10;
  */
 export const PAY_PER_DAY = { usd: 0.5, minDays: 2, maxDays: 30 } as const;
 
+/**
+ * Free recordings stop after this many minutes of recorded time (pauses aside)
+ * and are saved; Premium has no time limit. The extension enforces it, and the
+ * website says it in its copy (apps/website/AGENTS.md lists where).
+ */
+export const FREE_RECORDING_MINUTES = 3;
+
 // ── Routes ────────────────────────────────────────────────────────────────
 
 /** JSON routes. Errors from any of them are an `ApiErrorBody`. */

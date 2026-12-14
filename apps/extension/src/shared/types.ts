@@ -179,15 +179,17 @@ export type RecordingErrorCode =
 export type RecordingStatus =
   | { state: "idle" }
   | { state: "starting"; stage: RecordingStage; sessionId: string }
-  | { state: "recording"; startedAt: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string }
-  | { state: "paused"; elapsedMs: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string }
+  /** `limitMs`: without Premium, the recording stops and saves at this much recorded time. */
+  | { state: "recording"; startedAt: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string; limitMs?: number }
+  | { state: "paused"; elapsedMs: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string; limitMs?: number }
   | { state: "error"; error: string; code: RecordingErrorCode; sessionId?: string }
   /**
    * Not terminal: the capture is over and its streams are released, and the
    * recorder is finishing the file (duration, seek index) before it is saved
-   * or shared. The page shows "Saving video…".
+   * or shared. The page shows "Saving video…". `limitReached`: the recorder
+   * stopped it at the free limit (no stop command).
    */
-  | { state: "saving"; filename: string; durationMs: number; sessionId: string }
+  | { state: "saving"; filename: string; durationMs: number; sessionId: string; limitReached?: boolean }
   /** The file is in Downloads (its download completed). */
   | { state: "saved"; filename: string; sessionId: string }
   /**
@@ -351,6 +353,8 @@ export type BackgroundToRecorderMessage =
       streamId: string;
       tabId: number;
       target: "offscreen";
+      /** Without Premium: stop and save at this much recorded time. Absent with Premium. */
+      limitMs?: number;
     } & RecordOptions)
   | { kind: "offscreen-pause"; sessionId: string; target: "offscreen" }
   | { kind: "offscreen-resume"; sessionId: string; target: "offscreen" }

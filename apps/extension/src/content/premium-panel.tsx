@@ -28,6 +28,7 @@ import {
   LinkSimpleIcon,
 } from "@phosphor-icons/react";
 import {
+  FREE_RECORDING_LIMIT_LABEL,
   PREMIUM_ENABLED,
   PREMIUM_PRICE_LABEL,
   PREMIUM_UNLOCKED,
@@ -327,6 +328,7 @@ export function AccountSection({
   onAccount,
   onRefresh,
   nudge,
+  limitReached = false,
   onOpenLinks,
 }: {
   account: AccountSummary | null;
@@ -334,6 +336,8 @@ export function AccountSection({
   onRefresh: () => void;
   /** A recording was just saved as a file; suggest a link next time. */
   nudge: boolean;
+  /** That recording stopped at the free limit: suggest longer recordings instead. */
+  limitReached?: boolean;
   /** "My links". Defaults to opening the side panel's Links tab. */
   onOpenLinks?: () => void;
 }) {
@@ -393,7 +397,9 @@ export function AccountSection({
         <Divider />
         {nudge && (
           <p style={{ ...MUTED, color: "#C4B5FD", marginBottom: 8 }}>
-            Want a link instead of a file? Sign in to share your next recording.
+            {limitReached
+              ? `Need longer recordings? Sign in and upgrade to record past ${FREE_RECORDING_LIMIT_LABEL}.`
+              : "Want a link instead of a file? Sign in to share your next recording."}
           </p>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
@@ -401,8 +407,9 @@ export function AccountSection({
           <strong style={{ fontWeight: 500 }}>Capann Premium</strong>
         </div>
         <p style={{ ...MUTED, margin: "4px 0 10px" }}>
-          Share recordings as links that work for {RETENTION_DAYS} days and play back right
-          away, keep marks on the page as it scrolls, and style screenshots.
+          Record past {FREE_RECORDING_LIMIT_LABEL}, share recordings as links that work for{" "}
+          {RETENTION_DAYS} days and play back right away, keep marks on the page as it scrolls,
+          and style screenshots.
         </p>
         {signIn.step === "sent" ? (
           <div role="status">
@@ -497,7 +504,9 @@ export function AccountSection({
       <Divider />
       {nudge && !account.paid && (
         <p style={{ ...MUTED, color: "#C4B5FD", marginBottom: 8 }}>
-          Want a link instead of a file? Upgrade to share your next recording.
+          {limitReached
+            ? `Need longer recordings? Upgrade to record past ${FREE_RECORDING_LIMIT_LABEL}.`
+            : "Want a link instead of a file? Upgrade to share your next recording."}
         </p>
       )}
       <div
@@ -957,7 +966,7 @@ export function ScrollNudge({
  * The free build's only mention of Premium: a plain link to the pricing page.
  * No request is made; the browser just opens the site in a new tab.
  */
-export function FreeTeaser({ saved }: { saved: boolean }) {
+export function FreeTeaser({ saved, limitReached = false }: { saved: boolean; limitReached?: boolean }) {
   return (
     <div className="capann-premium">
       <Divider />
@@ -975,9 +984,11 @@ export function FreeTeaser({ saved }: { saved: boolean }) {
         }}
       >
         <LinkSimpleIcon size={14} weight="bold" />
-        {saved
-          ? "Want a link instead of a file? Capann Premium →"
-          : "Share recordings as links with Capann Premium →"}
+        {saved && limitReached
+          ? `Record past ${FREE_RECORDING_LIMIT_LABEL} with Capann Premium →`
+          : saved
+            ? "Want a link instead of a file? Capann Premium →"
+            : "Share recordings as links with Capann Premium →"}
       </a>
     </div>
   );
