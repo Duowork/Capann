@@ -26,7 +26,6 @@ export function getCapannLink(pathname) {
 export const NAV_LINKS = [
   { label: 'Features', section: 'features' },
   { label: 'Use cases', section: 'use-cases' },
-  { label: 'Premium', section: 'premium' },
   { label: 'Pricing', section: 'pricing' },
   { label: 'FAQ', section: 'faq' },
   { label: 'Try it', to: TRY_IT_PATH },
@@ -61,6 +60,7 @@ export const FOOTER_COLUMNS = [
     links: [
       { label: 'FAQ', section: 'faq' },
       { label: 'Privacy', to: '/privacy' },
+      { label: 'Email us', href: 'mailto:usecapann@gmail.com?subject=Feedback' },
     ],
   },
   {

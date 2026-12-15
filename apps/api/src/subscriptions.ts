@@ -1,3 +1,4 @@
+import type { Plan } from "@capann/contract";
 import type { Env } from "./env";
 import { HttpError } from "./http";
 import { nowSeconds } from "./tokens";
@@ -7,7 +8,8 @@ import { nowSeconds } from "./tokens";
  * subscription the address has had, by id. Usually that is one; subscribing
  * again after a cancellation adds another, and the old one's late events then
  * can't touch it. Days bought with Pay-per-day are entries too, by checkout id.
- * A missing key means not paid. Only the Bachs webhook writes it.
+ * A missing key means not paid. The Bachs webhook writes it, and so does
+ * Cancel in Capann's Settings (`cancelPlan`).
  *
  * KV is eventually consistent: a write can take up to ~60 seconds to be seen
  * in every location, so a brand-new subscriber may briefly read as unpaid.
@@ -24,9 +26,17 @@ interface Subscription {
   at: number;
   /** Pay-per-day: how many days were bought. Absent for a subscription. */
   days?: number;
+  /**
+   * A subscription cancelled at the end of its period: nothing more is
+   * charged, and Bachs ends it then. Absent when it renews.
+   */
+  cancelling?: boolean;
 }
 
-/** A change to one subscription, read from the payment processor's webhook. */
+/**
+ * A change to one subscription, read from the payment processor's webhook.
+ * `cancelling` is absent when the event doesn't say (an invoice).
+ */
 export interface SubscriptionEvent extends Omit<Subscription, "days"> {
   email: string;
   subscriptionId: string;
@@ -80,6 +90,55 @@ export async function isSubscribed(env: Env, email: string): Promise<boolean> {
   );
 }
 
+const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
+
+/** What Premium is paid for now: the subscription first, otherwise days. */
+export async function currentPlan(env: Env, email: string): Promise<Plan | null> {
+  const now = nowSeconds();
+  const active = Object.values(await load(env, email)).filter(({ state }) => state === "active");
+  const subscriptions = active.filter(({ days, periodEnd }) => !days && periodEnd + GRACE_SECONDS > now);
+  if (subscriptions.length)
+    return {
+      kind: "monthly",
+      endsAt: iso(Math.max(...subscriptions.map(({ periodEnd }) => periodEnd))),
+      renews: subscriptions.some(({ cancelling }) => !cancelling),
+    };
+  const days = active.filter(({ days, periodEnd }) => days && periodEnd > now);
+  if (days.length) return { kind: "days", endsAt: iso(Math.max(...days.map(({ periodEnd }) => periodEnd))) };
+  return null;
+}
+
+/**
+ * Stops Premium for an address, from Cancel in Capann's Settings. Each
+ * subscription is cancelled at the end of its period (`cancelAtPeriodEnd` asks
+ * Bachs, which stops charging and ends it then), and days end now, without a
+ * refund. False when there was nothing to stop.
+ */
+export async function cancelPlan(
+  env: Env,
+  email: string,
+  cancelAtPeriodEnd: (subscriptionId: string) => Promise<void>,
+): Promise<boolean> {
+  const now = nowSeconds();
+  const entries = Object.entries(await load(env, email));
+  const subscriptions = entries
+    .filter(([, s]) => !s.days && s.state === "active" && !s.cancelling && s.periodEnd + GRACE_SECONDS > now)
+    .map(([id]) => id);
+  const days = entries
+    .filter(([, s]) => s.days && s.state === "active" && s.periodEnd > now)
+    .map(([id]) => id);
+  if (!subscriptions.length && !days.length) return false;
+
+  // Bachs first: if it fails, nothing here has changed.
+  for (const id of subscriptions) await cancelAtPeriodEnd(id);
+  await write(env, email, (all) => {
+    for (const id of subscriptions) if (all[id]) all[id] = { ...all[id], cancelling: true };
+    for (const id of days) if (all[id]) all[id] = { ...all[id], state: "ended", periodEnd: now };
+    return true;
+  });
+  return true;
+}
+
 /** KV takes one write per second to a key, and checkout sends several events at once. */
 const WRITE_ATTEMPTS = 4;
 const WRITE_RETRY_MS = 1100;
@@ -91,12 +150,19 @@ const WRITE_RETRY_MS = 1100;
  */
 export function applySubscriptionEvent(
   env: Env,
-  { email, subscriptionId, starts, state, periodEnd, at }: SubscriptionEvent,
+  { email, subscriptionId, starts, state, periodEnd, at, cancelling }: SubscriptionEvent,
 ): Promise<boolean> {
   return update(env, email, subscriptionId, (known) => {
     if (known ? known.state === "ended" || known.at > at : !starts) return null;
-    // Never shortened: what was paid for stays paid for.
-    return { state, periodEnd: Math.max(periodEnd, known?.periodEnd ?? 0), at };
+    // An invoice doesn't say; a cancellation can be undone in Bachs' portal.
+    const cancelled = cancelling ?? known?.cancelling;
+    return {
+      state,
+      // Never shortened: what was paid for stays paid for.
+      periodEnd: Math.max(periodEnd, known?.periodEnd ?? 0),
+      at,
+      ...(cancelled ? { cancelling: true } : {}),
+    };
   });
 }
 
@@ -120,7 +186,7 @@ export function applyDayPass(
 }
 
 /** Writes one entry of the address's record. `change` returns null to leave it as it is. */
-async function update(
+function update(
   env: Env,
   email: string,
   id: string,
@@ -129,12 +195,24 @@ async function update(
     all: Record<string, Subscription>,
   ) => Subscription | null,
 ): Promise<boolean> {
+  return write(env, email, (all) => {
+    const changed = change(all[id], all);
+    if (!changed) return false;
+    all[id] = changed;
+    return true;
+  });
+}
+
+/** Changes the address's record in place (`change` returns false to leave it) and writes it. */
+async function write(
+  env: Env,
+  email: string,
+  change: (all: Record<string, Subscription>) => boolean,
+): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
     const subscriptions = await load(env, email);
-    const changed = change(subscriptions[id], subscriptions);
-    if (!changed) return false;
+    if (!change(subscriptions)) return false;
 
-    subscriptions[id] = changed;
     const latest = Math.max(...Object.values(subscriptions).map((item) => item.periodEnd));
     try {
       await env.SUBSCRIPTIONS.put(key(email), JSON.stringify(subscriptions), {

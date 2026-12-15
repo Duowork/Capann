@@ -74,12 +74,13 @@
   "free": [
     "Spotlight, laser and draw while you present",
     "Timer and blank screen",
-    "Record the tab with your voice and camera, saved to your device"
+    "Record the tab with your voice and camera for up to 3 minutes, saved to your device"
   ],
   "premiumAdds": [
     "Send recordings as a link instead of a file for everyone who registered",
     "Marks that follow the page as you scroll",
-    "Styled screenshots, on a background of your choice for your slides"
+    "Styled screenshots, on a background of your choice for your slides",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {

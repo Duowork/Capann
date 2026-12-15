@@ -110,7 +110,7 @@ links or settings:
 |---|---|---|---|
 | Screenshot | Explains styling is Premium; sign-in and upgrade (`AccountSection`) | The style controls | `sidepanel/style-panel.tsx` |
 | Links | Links saved in this browser | Every live link, with playback | `sidepanel/links-panel.tsx` |
-| Settings | The recording countdown (every build) | The countdown and Keep a copy | `sidepanel/settings-panel.tsx` |
+| Settings | The recording countdown (every build) | The countdown, Keep a copy, and what is paid for with Cancel Premium | `sidepanel/settings-panel.tsx` |
 
 The Screenshot tab re-checks the account when it opens and on focus, so an
 upgrade made in the checkout tab unlocks it in place. **Style**, **My links**, and

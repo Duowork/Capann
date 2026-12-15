@@ -69,12 +69,13 @@
   "free": [
     "Spotlight and number steps on your own product",
     "Walk a new customer through it live",
-    "Record the tab with your voice and camera, saved to your device"
+    "Record the tab with your voice and camera for up to 3 minutes, saved to your device"
   ],
   "premiumAdds": [
     "Send recordings as a link instead of a file",
     "Styled screenshots, on a background of your choice for help pages",
-    "Marks that follow the page as you scroll"
+    "Marks that follow the page as you scroll",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {

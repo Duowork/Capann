@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, exchangeLoginToken, startCheckout } from '@capann/api-client'
+import { ApiError, exchangeLoginToken, startCheckout, startDayCheckout } from '@capann/api-client'
+import { PAY_PER_DAY } from '@capann/contract'
 import Button from '../../components/ui/Button.jsx'
 import { Notice } from '../../components/ui/Feedback.jsx'
 import TextLink from '../../components/ui/TextLink.jsx'
@@ -7,18 +8,19 @@ import { API_URL } from '../../premium/config.js'
 import { findExtension, handOffSession } from '../../premium/extension.js'
 import { usePrivatePage } from '../../premium/usePrivatePage.js'
 import { Actions, DoneMark, Lead, Notices, PageTitle, PremiumPage, StatusLine } from '../../premium/PremiumLayout.jsx'
-import { MONTHLY_LABEL } from '../landing/prices.js'
+import { formatUsd, MONTHLY_LABEL } from '../landing/prices.js'
 
 // /verify?token=…&next=checkout — the checkout link the pricing section emails
-// when Capann isn't signed in in the visitor's browser.
+// when Capann isn't signed in in the visitor's browser: the monthly
+// subscription, or with `&days=N`, Pay-per-day.
 //
 // The token is an ordinary single-use sign-in token, so it is exchanged only
 // when the visitor clicks Continue (email scanners open links). Its session
-// proves the address, which lets `/api/checkout` say the address already has a
-// subscription instead of letting anyone pay twice. If Capann Premium is
-// installed here, it is signed in with the address too, but checkout doesn't
-// need it. The session stays in memory only, so Try again works without
-// spending another link.
+// proves the address, which lets the API say the address already has a
+// subscription before anything is paid: nobody pays twice, or for days they
+// can't use yet. If Capann Premium is installed here, it is signed in with the
+// address too, but checkout doesn't need it. The session stays in memory only,
+// so Try again works without spending another link.
 
 const HANDOFF_TIMEOUT_MS = 30_000
 const CHECKOUT_FAILED = 'Checkout didn’t open. Try again in a moment.'
@@ -32,7 +34,15 @@ const PROGRESS = {
 
 const NewLink = () => <TextLink to="/#pricing">Get a new one from Pricing</TextLink>
 
-export default function CheckoutLink({ token }) {
+/** The `days` of a Pay-per-day link: null for the monthly one, NaN when it isn't a number of days it sells. */
+function readDays(param) {
+  if (param === null || param === undefined) return null
+  const days = /^\d+$/.test(param) ? Number(param) : NaN
+  return days >= PAY_PER_DAY.minDays && days <= PAY_PER_DAY.maxDays ? days : NaN
+}
+
+export default function CheckoutLink({ token, days: daysParam }) {
+  const days = readDays(daysParam)
   usePrivatePage('Continue to checkout')
 
   const [phase, setPhase] = useState({ step: 'idle' })
@@ -86,7 +96,8 @@ export default function CheckoutLink({ token }) {
 
       setPhase({ step: 'opening' })
       try {
-        const { url } = await startCheckout(API_URL, session.token)
+        const { url } =
+          days === null ? await startCheckout(API_URL, session.token) : await startDayCheckout(API_URL, session.token, days)
         leaving = true
         window.location.assign(url)
       } catch (error) {
@@ -105,7 +116,7 @@ export default function CheckoutLink({ token }) {
     }
   }
 
-  if (!token) {
+  if (!token || Number.isNaN(days)) {
     return (
       <PremiumPage>
         <PageTitle>Continue to checkout</PageTitle>
@@ -129,6 +140,11 @@ export default function CheckoutLink({ token }) {
         </Lead>
         <StatusLine quiet>{summary}</StatusLine>
         <Notices>
+          {days !== null && (
+            <Notice title="Want to pay per day instead?">
+              Cancel the subscription in Capann’s Settings, then buy days once it ends.
+            </Notice>
+          )}
           {phase.signedIn ? (
             <Notice tone="success">Capann is signed in with this address. Stopping a recording gives you a link.</Notice>
           ) : (
@@ -147,8 +163,10 @@ export default function CheckoutLink({ token }) {
     <PremiumPage>
       <PageTitle>Continue to checkout</PageTitle>
       <Lead>
-        Continue to pay for Capann Premium, {MONTHLY_LABEL} a month. This link works once and expires 15 minutes after
-        it was sent.
+        {days === null
+          ? `Continue to pay for Capann Premium, ${MONTHLY_LABEL} a month.`
+          : `Continue to pay for ${days} days of Capann Premium, ${formatUsd(days * PAY_PER_DAY.usd)}.`}{' '}
+        This link works once and expires 15 minutes after it was sent.
       </Lead>
 
       <StatusLine busy={busy} quiet={!busy}>

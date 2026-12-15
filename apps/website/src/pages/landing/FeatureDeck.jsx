@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { CursorClick, ImageSquare, PencilSimple, ShareNetwork, VideoCamera } from '@phosphor-icons/react'
+import { useEffect, useRef } from 'react'
+import { Crown, CursorClick, ImageSquare, PencilSimple, VideoCamera } from '@phosphor-icons/react'
 import TextLink from '../../components/ui/TextLink.jsx'
 import FeatureScene from './FeatureScene.jsx'
 import { clamp01, prefersReducedMotion } from './motion.js'
@@ -46,51 +46,55 @@ const PANELS = [
     // The camera bubble's face, served by Vite.
     scene: recordingScene.replace('/images/cam-person.jpg', camPerson),
     pairs: [
-      ['Record the tab', 'With a camera bubble, your microphone, and the tab’s own audio.'],
+      ['Record the tab', 'Up to 3 minutes, with a camera bubble, your microphone, and the tab’s own audio.'],
       ['Draw while you record', 'Turn on Mark screen and your marks appear in the video. It saves to your device.'],
     ],
   },
   {
-    // The deck only names Premium; the Premium panel further down explains it.
-    title: 'Sharing',
-    icon: ShareNetwork,
+    // The Premium panel: its pill is the title, and "See pricing" follows the list.
+    title: 'Premium',
+    icon: Crown,
     scene: sharingScene,
     tall: true,
     premium: true,
-    line: 'Links instead of files, marks that follow the page, and styled screenshots.',
+    pairs: [
+      ['Link sharing', 'Stop recording and the link is copied.'],
+      ['Longer recordings', 'Keep going past the free 3 minutes.'],
+      ['Marks that scroll', 'They move with the page as you scroll.'],
+      ['Styled screenshots', 'Backgrounds, padding, corners, and shadows.'],
+      ['Video playback', 'Watch any recording from your list of links.'],
+    ],
   },
 ]
 
 // Where the deck stacks: wide and tall enough for a whole 540px panel under the nav.
 const DESK = '(min-width: 1024px) and (min-height: 720px)'
 
-function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs, line, landed }) {
-  const classes = ['lp-panel', premium && 'lp-panel--premium', landed && 'is-landed'].filter(Boolean).join(' ')
+function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs }) {
+  const classes = premium ? 'lp-panel lp-panel--premium' : 'lp-panel'
   return (
     <article className={classes}>
       <div>
         <div className="lp-panel__top">
           <span className="lp-panel__num">{index + 1}</span>
-          <h3 className="lp-panel__title">{title}</h3>
+          <h3 className="lp-panel__title">
+            {premium ? <span className="lp-tier lp-tier--premium">{title}</span> : title}
+          </h3>
           <Icon aria-hidden="true" />
-          <span className={premium ? 'lp-tier lp-tier--premium' : 'lp-tier'}>{premium ? 'Premium' : 'Free'}</span>
+          {!premium && <span className="lp-tier">Free</span>}
         </div>
-        {pairs ? (
-          <dl className="lp-pairs">
-            {pairs.map(([term, detail]) => (
-              <div key={term}>
-                <dt>{term}</dt>
-                <dd>{detail}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <>
-            <p className="lp-panel__one">{line}</p>
-            <TextLink href="#premium" className="lp-panel__more">
-              See Premium
-            </TextLink>
-          </>
+        <dl className="lp-pairs">
+          {pairs.map(([term, detail]) => (
+            <div key={term}>
+              <dt>{term}</dt>
+              <dd>{detail}</dd>
+            </div>
+          ))}
+        </dl>
+        {premium && (
+          <p className="lp-panel__more">
+            <TextLink href="#pricing">See pricing</TextLink>
+          </p>
         )}
       </div>
       <FeatureScene svg={scene} tall={tall} />
@@ -102,40 +106,28 @@ function FeaturePanel({ index, title, icon: Icon, scene, tall, premium, pairs, l
  * "Free to annotate and record. Premium to share.": five flat panels that stack
  * like a deck as you scroll, at 1024px wide and 720px tall or more. Each panel
  * is sticky 14px lower than the last; as the next one slides over, the one
- * under it gets `--p` from 0 to 1, which shrinks it to 0.94 and dims it. When a
- * panel lands on top, the laser points at its first feature once. Below that
- * size, or with reduced motion, it's a plain column.
+ * under it gets `--p` from 0 to 1, which shrinks it to 0.94 and dims it. Below
+ * that size, or with reduced motion, it's a plain column.
  */
 export default function FeatureDeck() {
   const deckRef = useRef(null)
-  // Which panels have landed on top (bit per panel); each points only once.
-  const [landed, setLanded] = useState(0)
 
   useEffect(() => {
     const panels = [...deckRef.current.children]
     const desk = window.matchMedia(DESK)
-    let landedNow = 0
     let frame = 0
     const update = () => {
       frame = 0
       const stack = desk.matches && !prefersReducedMotion()
       panels.forEach((panel, index) => {
         let covered = 0
-        const top = panel.getBoundingClientRect().top
         if (stack && index < panels.length - 1) {
+          const { top } = panel.getBoundingClientRect()
           // The panel's own height: its scale (top-anchored) doesn't feed back.
           const height = panel.offsetHeight
           covered = clamp01((top + height - panels[index + 1].getBoundingClientRect().top) / height)
         }
         panel.style.setProperty('--p', covered.toFixed(3))
-        const bit = 1 << index
-        if (!stack || covered >= 0.05 || landedNow & bit) return
-        // Landed: at its sticky position, still on screen.
-        const stickyTop = parseFloat(getComputedStyle(panel).top)
-        if (top > 0 && top <= stickyTop + 2) {
-          landedNow |= bit
-          setLanded(landedNow)
-        }
       })
     }
     const schedule = () => {
@@ -159,7 +151,7 @@ export default function FeatureDeck() {
         </h2>
         <div ref={deckRef} className="lp-deck">
           {PANELS.map((panel, index) => (
-            <FeaturePanel key={panel.title} index={index} landed={Boolean(landed & (1 << index))} {...panel} />
+            <FeaturePanel key={panel.title} index={index} {...panel} />
           ))}
         </div>
       </div>

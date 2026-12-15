@@ -15,17 +15,22 @@ const QUESTIONS = [
   {
     id: 'free',
     title: 'Is Capann free?',
-    content: 'Yes. Every annotation tool, the laser pointer, spotlight, and zoom lens, PNG and area screenshots, keyboard shortcuts, and recording the tab to your device are free.',
+    content: 'Yes. Every annotation tool, the laser pointer, spotlight, and zoom lens, PNG and area screenshots, keyboard shortcuts, and tab recordings of up to 3 minutes, saved to your device, are free. Premium records for longer.',
   },
   {
     id: 'subscription',
     title: 'Is Premium a subscription?',
-    content: 'Premium monthly is a $10 subscription. Pay-per-day gives you the same Premium for 2 to 30 days at $0.50 a day, with no subscription. Annotating, screenshots, and recording stay free either way.',
+    content: 'Premium monthly is a $10 subscription. Pay-per-day gives you the same Premium for 2 to 30 days at $0.50 a day, with no subscription. Annotating, screenshots, and recordings of up to 3 minutes stay free either way.',
   },
   {
     id: 'cheaper',
     title: 'Which is cheaper, monthly or Pay-per-day?',
     content: 'Up to 20 days, Pay-per-day costs the same or less. From 21 days, Premium monthly at $10 is cheaper: 30 days by the day is $15.00.',
+  },
+  {
+    id: 'cancel',
+    title: 'How do I cancel Premium?',
+    content: 'In Capann, open Settings and choose Cancel Premium. Monthly stays until the end of the month you paid for, and you aren’t charged again. Pay-per-day ends right away, and days left aren’t refunded. To switch from monthly to Pay-per-day, cancel first and buy days once the month ends.',
   },
   {
     id: 'links',

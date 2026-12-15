@@ -144,25 +144,39 @@ period's end; then access stops at once.
 
 ### Pay-per-day
 
-The website sells 2 to 30 days, paid once (`PAY_PER_DAY` in the contract). It has
-no sign-in, so `POST /api/checkout/days` takes the number of days and, optionally,
-a session. The website asks the extension first (`capann-day-checkout`, a message
-of its own so a build that doesn't know it can't open the monthly checkout by
-mistake): a signed-in Premium build calls the route with its session, the
-checkout is for that address, and an address with a subscription gets
-`ALREADY_PAID` (days bought during it would only wait for it to end; the
-website shows a note, not an error). A bad session is a 401, never taken for
-none. Without Capann (none, signed out, an older build, or its request failed)
-the website calls the route without a session, and Bachs asks for the buyer's
-email. That address isn't proven, which is fine: paying can only give Premium
-away, and using it still takes a sign-in email to that address. It also can't
-be checked for a subscription before paying.
+The website sells 2 to 30 days, paid once (`PAY_PER_DAY` in the contract).
+`POST /api/checkout/days` takes the number of days and a session, like the monthly
+route: an address with a subscription gets `ALREADY_PAID` before anything is
+paid. Days bought during a subscription would only wait for it to end, and
+refunding them afterwards would cost Bachs' fee, which isn't returned. The
+website asks the extension first (`capann-day-checkout`, a message of its own so
+a build that doesn't know it can't open the monthly checkout by mistake): a
+signed-in Premium build calls the route with its session, and the website shows
+`already-paid` as a note, not an error. Without Capann (none, signed out, an
+older build, or its request failed) the visitor gets a checkout link, as for the
+monthly plan: `POST /api/auth/magic-link { email, next: "checkout", days }`
+links `/verify?token=…&next=checkout&days=N`, in an email that names the days
+and the price, and `/verify` calls the route with the session it exchanges.
 
-The Worker writes the number of days into the checkout's metadata, and Bachs sends
-it back in `checkout.completed`. The days go into `sub:<email>` under the checkout's
+The Worker writes the number of days and the address into the checkout's
+metadata, and Bachs sends them back in `checkout.completed`: the days go to the
+address that was checked, whatever was typed at checkout. The days go into `sub:<email>` under the checkout's
 id, so a repeated delivery adds nothing. They start when access already paid for
 ends, so buying more early loses none, and they end on time: there is no renewal
 to wait for, so no grace period.
+
+### Cancel
+
+The side panel's Settings tab shows the session's `plan` (monthly, renewing or
+not, or days, with the date they end) and offers Cancel Premium.
+`POST /api/plan/cancel` (session) asks Bachs to cancel each subscription at the
+end of its period (`DELETE /v1/subscriptions/{id}`, `cancel_at_period_end: true`)
+and marks it `cancelling`; days end at once, without a refund. Bachs first: if it
+fails, nothing changes (`CANCEL_FAILED`). `NOTHING_TO_CANCEL` when there is
+neither. Bachs' `customer.subscription.updated` carries `cancel_at_period_end`
+too, so a cancellation (or an undo) in Bachs' customer portal shows up as well;
+`deleted` ends it when the period does. Until then the address still subscribes:
+`/api/checkout` and days through Capann stay refused.
 
 ### Upload
 
@@ -224,7 +238,7 @@ breaks a promise: storage grows forever, or links outlive their countdown.
 | One client emailing thousands of addresses | 10 magic-link emails per IP per 15 min |
 | Replaying a login link | Single use, 15-minute lifetime |
 | Forged or replayed webhook marking an email paid | HMAC signature over the timestamp and raw body, five-minute limit |
-| Creating checkouts endlessly | Monthly needs a session, 10 per address per 15 min; Pay-per-day allows 10 per address with a session, otherwise 10 per IP, per 15 min |
+| Creating checkouts endlessly | Monthly and Pay-per-day need a session, 10 per address per 15 min between them; Cancel, 10 per address per 15 min |
 | Guessing someone's links | Random v4 UUIDs; no listing without a token |
 | Serving arbitrary content from our domain | Upload allowlist (`video/webm`, `video/mp4`), `nosniff` |
 | Unknown websites calling the API | CORS only for `SITE_URL` and `ALLOWED_ORIGINS` |

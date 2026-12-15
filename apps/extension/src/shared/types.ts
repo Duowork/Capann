@@ -4,7 +4,7 @@
  * @capann/contract and is re-exported here where the extension names it.
  */
 
-import type { LinkInfo } from "@capann/contract";
+import type { LinkInfo, Plan } from "@capann/contract";
 export type { WebsiteToExtensionMessage } from "@capann/contract";
 
 export interface Point {
@@ -179,15 +179,17 @@ export type RecordingErrorCode =
 export type RecordingStatus =
   | { state: "idle" }
   | { state: "starting"; stage: RecordingStage; sessionId: string }
-  | { state: "recording"; startedAt: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string }
-  | { state: "paused"; elapsedMs: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string }
+  /** `limitMs`: without Premium, the recording stops and saves at this much recorded time. */
+  | { state: "recording"; startedAt: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string; limitMs?: number }
+  | { state: "paused"; elapsedMs: number; camera: boolean; microphone: boolean; tabAudio: boolean; unavailable: string[]; sessionId: string; limitMs?: number }
   | { state: "error"; error: string; code: RecordingErrorCode; sessionId?: string }
   /**
    * Not terminal: the capture is over and its streams are released, and the
    * recorder is finishing the file (duration, seek index) before it is saved
-   * or shared. The page shows "Saving video…".
+   * or shared. The page shows "Saving video…". `limitReached`: the recorder
+   * stopped it at the free limit (no stop command).
    */
-  | { state: "saving"; filename: string; durationMs: number; sessionId: string }
+  | { state: "saving"; filename: string; durationMs: number; sessionId: string; limitReached?: boolean }
   /** The file is in Downloads (its download completed). */
   | { state: "saved"; filename: string; sessionId: string }
   /**
@@ -246,6 +248,8 @@ export interface AccountSummary {
   signedIn: boolean;
   email: string | null;
   paid: boolean;
+  /** What Premium is paid for (the side panel's Settings), or null. */
+  plan: Plan | null;
   expiresAt: string | null;
   copyPreference: CopyPreference;
 }
@@ -271,7 +275,17 @@ export type BackgroundToContentMessage =
   | ({ kind: "recording-permission" } & MediaPermissionState)
   | { kind: "share-status"; status: ShareJobStatus }
   /** From the side panel: is a screenshot open here? Answered with ScreenshotEditingResponse. */
-  | { kind: "screenshot-editing-query" };
+  | { kind: "screenshot-editing-query" }
+  /**
+   * Premium, from the side panel's Settings: ask "Are you sure you want to
+   * cancel?" over this page. Answered with CancelDialogResponse.
+   */
+  | { kind: "premium-cancel-confirm"; plan: Plan };
+
+/** `shown` false: not on this page (a recording of it is running), so the side panel asks. */
+export interface CancelDialogResponse {
+  shown: boolean;
+}
 
 export interface ScreenshotEditingResponse {
   editing: boolean;
@@ -311,6 +325,8 @@ export type ContentToBackgroundMessage =
    * panel (which checks `sender.tab`). The worker ignores it.
    */
   | { kind: "screenshot-editing"; editing: boolean }
+  /** Broadcast when the page's cancel dialog closes, for the side panel. The worker ignores it. */
+  | { kind: "cancel-dialog-closed" }
   // Premium only; the free build never sends these.
   /** `refresh` re-checks `paid` with the server (throttled unless `force`). */
   | { kind: "premium-account"; refresh: boolean; force?: boolean }
@@ -321,6 +337,8 @@ export type ContentToBackgroundMessage =
   | { kind: "premium-open-links" }
   /** Premium: "Keep a copy" in the side panel's Settings tab. */
   | { kind: "premium-copy-preference"; preference: CopyPreference }
+  /** Premium: "Yes, I'm sure" to cancelling. Answered with PremiumActionResult. */
+  | { kind: "premium-cancel" }
   | { kind: "share-copy-choice"; sessionId: string; save: boolean; remember: boolean };
 
 /** Worker-to-offscreen commands (typed request/response via sendMessage). */
@@ -335,6 +353,8 @@ export type BackgroundToRecorderMessage =
       streamId: string;
       tabId: number;
       target: "offscreen";
+      /** Without Premium: stop and save at this much recorded time. Absent with Premium. */
+      limitMs?: number;
     } & RecordOptions)
   | { kind: "offscreen-pause"; sessionId: string; target: "offscreen" }
   | { kind: "offscreen-resume"; sessionId: string; target: "offscreen" }

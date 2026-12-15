@@ -1,16 +1,13 @@
-import { requestCheckoutLink, startDayCheckout } from '@capann/api-client'
+import { requestCheckoutLink } from '@capann/api-client'
 import { API_URL } from './config.js'
 import { checkoutFromExtension, dayCheckoutFromExtension, findExtension } from './extension.js'
 
-// Checkout from the website, which has no sign-in. When Capann is signed in in
-// this browser, it makes the checkout with its session: Premium goes to the
-// address it has proven, and the answer can say that address already pays.
-//
-// Without it, the monthly subscription needs an email first (Bachs needs one to
-// start a subscription, and checkout a session for it): the visitor gets a
-// checkout link by email (`/verify?token=…&next=checkout`), and /verify opens
-// checkout with the session it exchanges. Days open Bachs' checkout straight
-// away, and it asks for the email that gets them.
+// Checkout from the website, which has no sign-in. Checkout is always for an
+// address someone has proven, so an address that already subscribes is told so
+// before it pays anything. When Capann is signed in in this browser, it makes
+// the checkout with its session. Without it, the visitor gets a checkout link
+// by email (`/verify?token=…&next=checkout`, plus `&days=N` for Pay-per-day),
+// and /verify opens checkout with the session it exchanges.
 
 /** Capann asks the API, which asks Bachs: give it more than a ping. */
 const CHECKOUT_TIMEOUT_MS = 20000
@@ -59,34 +56,31 @@ export async function monthlyCheckoutThroughCapann() {
 }
 
 /**
- * Pay-per-day. Through Capann when it is signed in here, so the days go to its
- * address; otherwise Bachs' checkout asks for the email. Rejects with an
- * ApiError when checkout didn't open.
- *
- * Resolves with one of:
- * - `{ status: 'checkout', url }` — Bachs' checkout.
- * - `{ status: 'already-paid' }` — Capann's address has a subscription: days
- *   can only be bought once it has ended.
+ * Pay-per-day through Capann, for the address it is signed in with. Resolves
+ * like `monthlyCheckoutThroughCapann`; `already-paid` means that address has a
+ * subscription, so days can only be bought once it has ended.
  *
  * @param {number} days
- * @param {AbortSignal} [signal]
- * @returns {Promise<{ status: 'checkout', url: string } | { status: 'already-paid' }>}
+ * @returns {Promise<
+ *   | { status: 'checkout', url: string }
+ *   | { status: 'already-paid' }
+ *   | { status: 'needs-email' }
+ * >}
  */
-export async function dayCheckout(days, signal) {
+export async function dayCheckoutThroughCapann(days) {
   const outcome = await checkoutThroughCapann((id) => dayCheckoutFromExtension(id, days, CHECKOUT_TIMEOUT_MS))
-  if (outcome) return outcome
-  const { url } = await startDayCheckout(API_URL, days, { signal })
-  return { status: 'checkout', url }
+  return outcome ?? { status: 'needs-email' }
 }
 
 /**
- * Emails the visitor a checkout link: a sign-in link that goes on to checkout.
- * The API answers the same whatever the address.
+ * Emails the visitor a checkout link: a sign-in link that goes on to checkout,
+ * for the monthly subscription, or for `days` of Pay-per-day. The API answers
+ * the same whatever the address.
  *
  * @param {string} email
- * @param {AbortSignal} [signal]
+ * @param {{ days?: number, signal?: AbortSignal }} [options]
  * @returns {Promise<void>}
  */
-export async function emailCheckoutLink(email, signal) {
-  await requestCheckoutLink(API_URL, email, { signal })
+export async function emailCheckoutLink(email, { days, signal } = {}) {
+  await requestCheckoutLink(API_URL, email, { days, signal })
 }

@@ -209,7 +209,7 @@ import {
   toolCursor,
 } from "./cursors";
 import { PencilSimpleIcon, RecordIcon } from "@phosphor-icons/react";
-import { PREMIUM_ENABLED, premiumActive } from "../shared/features";
+import { FREE_RECORDING_LIMIT_LABEL, PREMIUM_ENABLED, premiumActive } from "../shared/features";
 import {
   AccountSection,
   CopyDialog,
@@ -587,6 +587,8 @@ export function OverlayApp() {
   const [recordingStatus, setRecordingStatus] = useState<RecordingStatus>({
     state: "idle",
   });
+  /** The session of the last recording the free limit stopped (its `saving` says so). */
+  const [limitStopped, setLimitStopped] = useState<string | null>(null);
   const [recordOptions, setRecordOptions] = useState<RecordOptions>({
     camera: true,
     microphone: true,
@@ -3255,6 +3257,8 @@ export function OverlayApp() {
         }
         case "recording-status": {
           setRecordingStatus(message.status);
+          if (message.status.state === "saving" && message.status.limitReached)
+            setLimitStopped(message.status.sessionId);
           const active =
             message.status.state === "recording" ||
             message.status.state === "paused" ||
@@ -3265,7 +3269,9 @@ export function OverlayApp() {
             setUiView("record");
             setStatusText(
               message.status.state === "saving"
-                ? "Saving video"
+                ? message.status.limitReached
+                  ? `Recording stopped at ${FREE_RECORDING_LIMIT_LABEL}, the free limit. Saving video`
+                  : "Saving video"
                 : message.status.state === "saved"
                 ? "Recording saved"
                 : message.status.state === "sharing"
@@ -3355,6 +3361,15 @@ export function OverlayApp() {
     recordingStatus.state === "starting";
   // The capture is over and the recorder is finishing the file: Start waits.
   const savingVideo = recordingStatus.state === "saving";
+  // Without Premium a recording stops and saves at the free limit (the worker
+  // decides, the recorder enforces). Not said until the account has loaded, so
+  // a paid presenter never sees it flash.
+  const recordingLimited = !premiumOn && (!PREMIUM_ENABLED || premium.account !== null);
+  // The recording being saved, or just saved, stopped at that limit.
+  const stoppedAtLimit =
+    limitStopped !== null &&
+    (recordingStatus.state === "saving" || recordingStatus.state === "saved") &&
+    recordingStatus.sessionId === limitStopped;
 
   // The panel's choices carry over between pages, tabs, and restarts
   // (remembered.ts). The Screenshot tool is a step, not a way of drawing, so
@@ -3926,6 +3941,11 @@ export function OverlayApp() {
                         : "Start recording"}
               </button>
             )}
+            {recordingLimited && !recordingIsActive && !savingVideo && !stoppedAtLimit && (
+              <p style={{ color: "#8B8B93", fontSize: 11, margin: "8px 0 0", textAlign: "center" }}>
+                Free recordings stop at {FREE_RECORDING_LIMIT_LABEL}.
+              </p>
+            )}
             {recorderPreparation === "failed" && !recordingIsActive && (
               <p role="alert" style={{ color: "#FCA5A5", margin: "10px 0 0" }}>
                 {recorderPreparationError}
@@ -3996,6 +4016,11 @@ export function OverlayApp() {
                   <span aria-hidden="true" className="capann-spinner" />
                   Saving video…
                 </p>
+                {stoppedAtLimit && (
+                  <p style={{ margin: "4px 0 0", color: "#8B8B93", fontSize: 11 }}>
+                    It stopped at {FREE_RECORDING_LIMIT_LABEL}, the free limit.
+                  </p>
+                )}
                 <p style={{ margin: "4px 0 0", color: "#8B8B93", fontSize: 11 }}>
                   It keeps saving if you close Capann.{" "}
                   <button type="button" className="capann-text-link" onClick={openRecordings}>
@@ -4009,6 +4034,11 @@ export function OverlayApp() {
                 <p style={{ color: "#86EFAC", margin: 0, overflowWrap: "anywhere" }}>
                   Saved {recordingStatus.filename}
                 </p>
+                {stoppedAtLimit && (
+                  <p style={{ margin: "4px 0 0", color: "#8B8B93", fontSize: 11 }}>
+                    It stopped at {FREE_RECORDING_LIMIT_LABEL}, the free limit.
+                  </p>
+                )}
                 <p style={{ display: "flex", gap: 14, margin: "6px 0 0", fontSize: 11 }}>
                   <button
                     type="button"
@@ -4055,10 +4085,11 @@ export function OverlayApp() {
                 onAccount={premium.setAccount}
                 onRefresh={() => premium.reload(true, true)}
                 nudge={recordingStatus.state === "saved"}
+                limitReached={stoppedAtLimit}
               />
             )}
             {!PREMIUM_ENABLED && !recordingIsActive && (
-              <FreeTeaser saved={recordingStatus.state === "saved"} />
+              <FreeTeaser saved={recordingStatus.state === "saved"} limitReached={stoppedAtLimit} />
             )}
             {PREMIUM_ENABLED &&
               share.status?.copy === "ask" &&

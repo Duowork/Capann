@@ -48,6 +48,13 @@ export const PREMIUM_MONTHLY_USD = 10;
  */
 export const PAY_PER_DAY = { usd: 0.5, minDays: 2, maxDays: 30 } as const;
 
+/**
+ * Free recordings stop after this many minutes of recorded time (pauses aside)
+ * and are saved; Premium has no time limit. The extension enforces it, and the
+ * website says it in its copy (apps/website/AGENTS.md lists where).
+ */
+export const FREE_RECORDING_MINUTES = 3;
+
 // ── Routes ────────────────────────────────────────────────────────────────
 
 /** JSON routes. Errors from any of them are an `ApiErrorBody`. */
@@ -57,6 +64,7 @@ export const API_ROUTES = {
   session: "/api/auth/session",
   checkout: "/api/checkout",
   dayCheckout: "/api/checkout/days",
+  cancelPlan: "/api/plan/cancel",
   bachsWebhook: "/api/webhooks/bachs",
   upload: "/api/upload",
   multipart: "/api/upload/multipart",
@@ -92,8 +100,8 @@ export const UPGRADED_PATH = "/upgraded";
 
 /**
  * Where a sign-in link goes after signing in. `checkout`: the website's
- * monthly checkout. The link is the usual `/verify?token=…` with
- * `&next=checkout`, and its email says it's for checkout.
+ * checkout. The link is the usual `/verify?token=…` with `&next=checkout`
+ * (and `&days=N` for Pay-per-day), and its email says it's for checkout.
  */
 export type MagicLinkNext = "checkout";
 
@@ -103,6 +111,11 @@ export interface MagicLinkRequest {
   purpose?: MagicLinkPurpose;
   /** Only with the `login` purpose. */
   next?: MagicLinkNext;
+  /**
+   * Only with `next: "checkout"`: the link opens checkout for these days
+   * (within `PAY_PER_DAY`'s limits) instead of the monthly subscription.
+   */
+  days?: number;
 }
 /** 202. The same answer whatever the address, so emails can't be probed. */
 export interface MagicLinkResponse {
@@ -114,13 +127,38 @@ export interface VerifyRequest {
   token: string;
 }
 
+/**
+ * What Premium is paid for now. A subscription comes first: days bought before
+ * it are still counted, but don't show. `endsAt` is when the paid time ends.
+ * - `monthly`: the subscription. `renews` false means it was cancelled: nothing
+ *   more is charged, and Premium ends at `endsAt`.
+ * - `days`: bought once with Pay-per-day. They never renew.
+ */
+export type Plan =
+  | { kind: "monthly"; endsAt: string; renews: boolean }
+  | { kind: "days"; endsAt: string };
+
 /** `POST /api/auth/verify` and `GET /api/auth/session`: a 30-day session. */
 export interface SessionResponse {
   token: string;
   email: string;
-  /** Whether the subscription was active when this token was issued. */
+  /** Whether Premium was paid for when this token was issued. */
   paid: boolean;
+  /** What it was paid for then, or null when it wasn't. */
+  plan: Plan | null;
   expiresAt: string;
+}
+
+/**
+ * `POST /api/plan/cancel`, with a session: stops Premium for the signed-in
+ * address (Capann's Settings). A subscription is cancelled at the end of the
+ * paid month: nothing more is charged, and Premium lasts until then. Days end
+ * at once, without a refund. `NOTHING_TO_CANCEL` (409) when there is neither.
+ * Answers with what is left.
+ */
+export interface CancelPlanResponse {
+  paid: boolean;
+  plan: Plan | null;
 }
 
 /**
@@ -137,11 +175,12 @@ export interface CheckoutResponse {
 }
 
 /**
- * `POST /api/checkout/days`, answered with a `CheckoutResponse`. The session is
- * optional. Without one Bachs asks for the buyer's email, and Premium goes to
- * that address. With one (Capann signed in, through `capann-checkout`) the days
- * go to the signed-in address, and `ALREADY_PAID` (409) means it has a
- * subscription: days can only be bought once it has ended.
+ * `POST /api/checkout/days`, with a session, answered with a
+ * `CheckoutResponse`: days for the signed-in address, paid once. Capann asks
+ * with its own session (`capann-day-checkout`), and the website's
+ * `/verify?…&next=checkout&days=N` with the one it has just exchanged.
+ * `ALREADY_PAID` (409) when the address has a subscription: days can only be
+ * bought once it has ended, so nobody pays for days they can't use yet.
  */
 export interface DayCheckoutRequest {
   /** A whole number within `PAY_PER_DAY`'s limits. */
@@ -221,6 +260,7 @@ export type ApiErrorCode =
   | "PAYMENT_REQUIRED"
   // 404, 405, 409, 410, 411
   | "ALREADY_PAID"
+  | "NOTHING_TO_CANCEL"
   | "NOT_FOUND"
   | "METHOD_NOT_ALLOWED"
   | "UPLOAD_NOT_FOUND"
@@ -237,6 +277,7 @@ export type ApiErrorCode =
   // 5xx
   | "CHECKOUT_FAILED"
   | "CHECKOUT_NOT_CONFIGURED"
+  | "CANCEL_FAILED"
   | "INTERNAL"
   | "UPLOAD_FAILED"
   | "EMAIL_FAILED";
@@ -281,7 +322,7 @@ export type RefreshReply = { ok: true; signedIn: boolean; paid: boolean } | Exte
  * monthly checkout.
  * `signed-out`: no session here, so the website goes on without Capann.
  * `already-paid`: the address already has a subscription, so there is nothing
- * to buy (days wait until it has ended).
+ * to buy (days can only be bought once it has ended).
  */
 export type CheckoutReply =
   | { ok: true; status: "checkout"; url: string }

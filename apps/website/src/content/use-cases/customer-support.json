@@ -81,13 +81,14 @@
   ],
   "free": [
     "Draw, point and comment on a live call",
-    "Record the fix with your voice and save it to your device",
+    "Record the fix with your voice for up to 3 minutes and save it to your device",
     "Screenshot the answer with your marks on it"
   ],
   "premiumAdds": [
     "Send recordings as a link instead of a file",
     "Styled screenshots for your help pages",
-    "Marks that follow the page as you scroll"
+    "Marks that follow the page as you scroll",
+    "Recordings longer than 3 minutes"
   ],
   "faqs": [
     {

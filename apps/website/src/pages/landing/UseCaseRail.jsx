@@ -4,12 +4,11 @@ import IconButton from '../../components/ui/IconButton.jsx'
 import TextLink from '../../components/ui/TextLink.jsx'
 import UseCaseCard from '../../components/UseCaseCard.jsx'
 import { TRY_IT_PATH } from '../../components/frame/links.js'
-import { USE_CASE_CARDS, USE_CASE_TOTAL } from '../../content/use-cases/pages.js'
+import { USE_CASE_CARDS } from '../../content/use-cases/pages.js'
 import { REDUCED_MOTION, clamp01, prefersReducedMotion } from './motion.js'
 
 /** The 13 cards, in order (content/use-cases/_cards.json). */
 const CARDS = USE_CASE_CARDS
-const TOTAL = USE_CASE_TOTAL
 
 const PIN_MIN_WIDTH = 1024
 const PIN_MIN_HEIGHT = 720
@@ -46,8 +45,8 @@ function snapPositions(track, cards) {
  * scroll snap; nothing is pinned and scrolling is never taken over.
  *
  * Each card's marks draw in once it's in view (drawn from the start with
- * reduced motion). The bar under the row (RailProgress) shows the card
- * nearest the middle, a progress line, and previous/next buttons.
+ * reduced motion). The bar under the row (RailProgress) names the card
+ * nearest the middle, and has a progress line and previous/next buttons.
  */
 export default function UseCaseRail() {
   const [layout, setLayout] = useState(pickLayout)
@@ -298,10 +297,6 @@ export default function UseCaseRail() {
           </div>
         </div>
         <div className="uc-bar">
-          <p className="uc-count" aria-hidden="true">
-            {CARDS[index].num}
-            <span> / {TOTAL}</span>
-          </p>
           <p className="uc-name" aria-hidden="true">
             {CARDS[index].title}
           </p>

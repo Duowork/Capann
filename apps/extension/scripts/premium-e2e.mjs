@@ -55,10 +55,12 @@ const {
   exchangeLoginToken,
   getSession,
   listLinks,
+  requestCheckoutLink,
   requestMagicLink,
   shareErrorCode,
   startCheckout,
   startDayCheckout,
+  cancelPlan,
   uploadRecording,
 } = client;
 
@@ -88,11 +90,11 @@ const fetchTransport = async ({ method, url, headers, body, onProgress }) => {
 };
 
 const email = `ext+${randomUUID().slice(0, 8)}@example.com`;
-async function linkFromLog(kind) {
+async function linkFromLog(kind, address = email) {
   for (let i = 0; i < 40; i++) {
     const line = readFileSync(LOG, "utf8")
       .split("\n")
-      .filter((l) => l.includes(`${kind} link for ${email}`))
+      .filter((l) => l.includes(`${kind} link for ${address}`))
       .at(-1);
     if (line) return new URL(line.split(": ").at(-1).trim());
     await sleep(250);
@@ -147,8 +149,22 @@ try {
 }
 const checkout = await startCheckout(API, session.token);
 ok(checkout.url === CHECKOUT_URL, "startCheckout returns the Bachs URL");
-ok((await startDayCheckout(API, 5)).url === CHECKOUT_URL, "startDayCheckout without a session");
-ok((await startDayCheckout(API, 5, { token: session.token })).url === CHECKOUT_URL, "startDayCheckout with a session");
+try {
+  await startDayCheckout(API, "", 5);
+  ok(false, "startDayCheckout without a session refused");
+} catch (error) {
+  ok(error instanceof ApiError && error.status === 401, "startDayCheckout without a session -> 401", error.code);
+}
+ok((await startDayCheckout(API, session.token, 5)).url === CHECKOUT_URL, "startDayCheckout with a session");
+// Another address, so the rate limit test below still counts this one's emails.
+const dayBuyer = `days.${email}`;
+ok((await requestCheckoutLink(API, dayBuyer, { days: 5 })).sent === true, "requestCheckoutLink for days");
+const dayLink = await linkFromLog("checkout", dayBuyer);
+ok(
+  dayLink.pathname === "/verify" && dayLink.searchParams.get("next") === "checkout" && dayLink.searchParams.get("days") === "5",
+  "the days checkout link opens /verify with next=checkout&days=5",
+  dayLink.search.replace(/token=[^&]+/, "token=…"),
+);
 
 // ── Pay, refresh ──
 ok((await deliver(API, subscriptionEvent("created", { email }))).ok, "activation webhook");
@@ -161,11 +177,16 @@ try {
   ok(error instanceof ApiError && error.code === "ALREADY_PAID", "second checkout -> ALREADY_PAID", error.code);
 }
 try {
-  await startDayCheckout(API, 5, { token: session.token });
+  await startDayCheckout(API, session.token, 5);
   ok(false, "days refused while subscribed");
 } catch (error) {
   ok(error instanceof ApiError && error.code === "ALREADY_PAID", "days while subscribed -> ALREADY_PAID", error.code);
 }
+ok(session.plan?.kind === "monthly" && session.plan.renews === true, "the session says what is paid for", JSON.stringify(session.plan));
+const cancelled = await cancelPlan(API, session.token);
+ok(cancelled.paid && cancelled.plan?.kind === "monthly" && cancelled.plan.renews === false, "cancelPlan keeps the paid month", JSON.stringify(cancelled));
+session = await getSession(API, session.token);
+ok(session.paid && session.plan?.renews === false, "getSession after cancelling: paid until it ends");
 
 // ── Single upload ──
 const small = video(300_000, 2);

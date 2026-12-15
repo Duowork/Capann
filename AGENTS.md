@@ -102,8 +102,8 @@ code and differ only in `capann.config.json`:
   it), so Stop saves locally and the Links tab says why. It is a build flag,
   not an edition: it is never in `capann.config.json`, so no branch builds or
   ships it by default, and the build refuses it with `--edition=free`.
-- Annotation, screenshots, and instant tab recording are free in every
-  edition. Premium is a **paid account in the premium build** and adds the
+- Annotation, screenshots, and instant tab recording (up to 3 minutes a
+  recording) are free in every edition. Premium is a **paid account in the premium build** and adds the
   features in [Premium Features](#premium-features). Links are built across the
   extension, `apps/api/`, and the website's `/verify`, `/view-my-links`, and
   `/upgraded` pages (`apps/website/`). `src/shared/features.ts` derives
@@ -161,13 +161,13 @@ code and differ only in `capann.config.json`:
 - **Countdown**: Start dims the page and counts down on the toolbar's glass (`countdown.tsx`) before anything is captured: 5 seconds by default, or 3 or 10 from Settings. Cancel or `Esc` stops it. The capture sequence only begins at zero, so the countdown is never in the video and the stream ID is minted after it. The countdown is also when Capann gets ready (`record-arm`): the camera, microphone, and encoder start then, so recording begins about 0.2 s after zero instead of seconds after it
 - **Settings**: "Settings" at the bottom of every panel view opens the side panel's Settings tab (every build). It holds the countdown, a three-step slider (3s / 5s / 10s), and with Premium **Keep a copy** (Ask / Always / Never: whether a recording that becomes a link is also saved to Downloads); annotation settings will join them. The countdown is saved in `chrome.storage.local` (`capann_settings`, `src/shared/settings.ts`) and Keep a copy in Premium's prefs (`capann_prefs`, written by the worker); the page follows changes live. Settings are choices made once: what a control was last set to is remembered instead (below)
 - **Remembered choices**: the panel opens the way it was left, on any page and after a restart: Mark screen's tool (never Screenshot), color, size, arrow head, fill, font, and zoom lens; the Record view's camera, microphone, and tab audio toggles; and the camera bubble's size. `src/content/remembered.ts` (`useRememberedChoices`, one `chrome.storage.local` key, `capann_remembered`) applies them when the page loads and again whenever the panel opens with no recording running, so a choice made in another tab carries over; nothing is written before the first load, so a page's defaults never overwrite them. Mark screen (Annotate screen) during a recording, the timer, and the mask are not remembered
-- **Recording chip**: A separate in-page chip that stays visible for the whole recording (elapsed time, pause/resume, stop & save, discard, camera preview); intentionally recorded
+- **Recording chip**: A separate in-page chip that stays visible for the whole recording (elapsed time, pause/resume, stop & save, discard, camera preview); intentionally recorded. On a free recording its time turns red for the last 30 seconds and never reads past the limit
 - **Audio**: Optional microphone mixed with captured tab audio, with tab audio routed back to speakers so the presenter still hears it
 - **Overlay hiding**: `#capann-host` (annotations + panel) is hidden for the duration of a capture; `#capann-recording-host` stays visible
 - **Status reporting**: The chip and the Chrome action badge/title show recording or paused state
 - **Non-blocking degradation**: Missing camera, microphone, or tab audio never blocks recording; unavailable inputs are reported in the Record view
 - **Explicit grant flow**: A visible extension page obtains camera/microphone permission, since offscreen documents cannot prompt
-- **Free in every edition**: recording is not gated. Premium adds links with playback to it (see [Premium Features](#premium-features))
+- **Free in every edition, up to 3 minutes**: without Premium a recording stops and is saved after 3 minutes of recorded time (pauses aside; `FREE_RECORDING_MINUTES` in `@capann/contract`). The Record view says so under Start, and after a recording stopped there, "It stopped at 3 minutes, the free limit." with a nudge to record past it. Premium has no limit and adds links with playback (see [Premium Features](#premium-features))
 - **Premium links**: a paid user's stop uploads the recording and copies its link instead of downloading; see [Premium Share Links](#premium-share-links)
 
 ### Premium Features
@@ -182,19 +182,29 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 | **Session playback**: **Play** on a link opens it in an HTML5 player: a modal in the side panel, its own page on the website (`/view-my-links?play=<id>`; no public watch page) | — | side panel Links tab (`src/sidepanel/player-dialog.tsx`), website `/view-my-links` (`apps/website/src/premium/RecordingPlayer.jsx`) |
 | **Scrolling marks**: annotations scroll with the page | Marks stay fixed on screen; after scrolling with marks, a one-time nudge in Mark screen (premium build only) | `page-space.ts`, the document space in `OverlayApp.tsx` |
 | **Screenshot styling**: background, padding, corners, shadow, border | Plain screenshot, no frame | `screenshot-style.ts`, `style-panel.tsx` |
+| **Longer recordings**: no time limit | A recording stops and is saved after 3 minutes of recorded time | `FREE_RECORDING_LIMIT_MS` (`features.ts`), the worker's start (`recordsWithoutLimit`), `recorder.ts` (`armLimit`) |
 | **Browser AI** (future): page description, annotated page description, playback transcripts, playback summary with a call to action | — | not built |
 
 **Pricing.** Premium is $10/month (`PREMIUM_MONTHLY_USD` in `@capann/contract`, the Bachs
 subscription). **Pay-per-day** (`PAY_PER_DAY`) is the same Premium for 2–30 days
 at $0.50 a day, paid once: monthly stays the discount, and at 30 days the website
-offers the subscription instead. Only the website sells it (`POST /api/checkout/days`).
-It asks Capann first (`capann-day-checkout`): a signed-in Premium build checks out
-its own address, and one with a subscription is refused (`already-paid`; days wait
-until it ends), shown as a note. Otherwise there is no sign-in: Premium goes to the
-email typed at Bachs' checkout, and the extension gets it by signing in with that
-address. The website's button
-is a placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs
-keys and a Premium listing in the Web Store.
+offers the subscription instead. Only the website sells it (`POST /api/checkout/days`,
+which takes a session). An address with a subscription can't buy days until it
+ends, and is told so before paying anything, so nothing is ever refunded. The
+website asks Capann first (`capann-day-checkout`): a signed-in Premium build checks
+out its own address, and one with a subscription is refused (`already-paid`), shown
+as a note. Otherwise the card asks for an email and sends a checkout link, as for
+the monthly plan below, with the days (`&days=N`). The website's button is a
+placeholder until `VITE_CAPANN_PAY_PER_DAY=on`, which waits for live Bachs keys and
+a Premium listing in the Web Store.
+
+**Cancelling.** The side panel's Settings tab says what is paid for (the session's
+`plan`) and offers **Cancel Premium**. It asks "Are you sure you want to cancel?" over
+the page beside the panel (`content/cancel-dialog.tsx`, its own `#capann-dialog-host`),
+or over the panel itself when the page can't show it. "Yes, I'm sure" calls
+`POST /api/plan/cancel`: the subscription is cancelled at the end of the paid month
+(nothing more is charged), and days end at once, without a refund. Bachs' API can't
+undo a cancellation; its customer portal can.
 
 The monthly plan sells in two places, both through `POST /api/checkout`, which takes
 a session and refuses an address that already has a subscription (`ALREADY_PAID`;
@@ -284,6 +294,7 @@ meant to appear in the recording.
 | Screenshot tool | `captureTab`: local host style | `overlayVisible` |
 | Zoom lens snapshot | `captureTab`: local host style (a brief blink, also in an annotated recording) | `overlayVisible` |
 | Recording chip | never hidden — separate `#capann-recording-host` | — |
+| Cancel dialog | not in a capture at all: never shown while its tab is recorded, closed on `recording-prepare-hide` (before the stream ID is minted); separate `#capann-dialog-host`, made only while open | — |
 
 `captureTab` in `OverlayApp.tsx` is the one implementation of the one-shot
 hide: hide the host synchronously, wait two frames, capture, restore. Captures
@@ -355,6 +366,9 @@ src/content/               Content script injected into tabs (React, Shadow DOM)
   premium-panel.tsx        Premium pieces: account row (sign-in, upgrade; also in the
                            side panel), share card, "Save a copy?" dialog, Mark
                            screen's scroll nudge, free-build teaser
+  cancel-dialog.tsx        "Are you sure you want to cancel?" over the page (its own
+                           host), asked from the side panel's Settings; the side panel
+                           shows the same dialog when the page can't
   remembered.ts            The panel's last choices (tool, color, size, options,
                            record toggles, camera bubble size) across pages and restarts
   shell.tsx                Shared draggable panel shell: header, Back/Close, positioning
@@ -483,6 +497,19 @@ media, so the camera never stays on.
 
 Minting before the recorder is ready is the main source of intermittent failures.
 
+**The free limit.** Before anything else, `startRecording` reads the cached
+account (`recordsWithoutLimit`, the same `paid` claim a stop uses to share) and,
+without Premium, puts `limitMs` (3 minutes) on `offscreen-start`; it is read
+first because nothing may wait between minting the stream ID and handing it
+over. The recorder enforces it with one timeout for the time left, cleared on
+pause and set again on resume (a single timeout isn't throttled like a
+repeating timer in the hidden document, and the time is checked again when it
+fires). At the limit it stops like a stop without a share request: the file is
+finished and saved locally, and the `saving` status has `limitReached`. The
+`recording` and `paused` statuses carry `limitMs` for the chip. A recording that
+ends at the limit never becomes a link, even if a stop with a share request
+arrives after it.
+
 - `record-prewarm` creates the offscreen document and waits for its `offscreen-ready` signal before enabling Start.
 - The worker refuses concurrent starts (`startInFlight`), ignores status from stale sessions, and closes the offscreen document on any startup failure so a timed-out start cannot leave the tab muted or a recorder running.
 - The recorder checks `navigator.permissions.query()` **before** calling `getUserMedia()`. Offscreen documents cannot prompt, so an unpermitted device would otherwise hang forever; the device is skipped instead.
@@ -609,7 +636,7 @@ The drag position is owned by `OverlayApp`, not the shell. Each view mounts a di
 7. **Actions**: "Clear" (ghost, hairline border) and "Save PNG" (`--accent-mint` fill, dark text `#0A2E1B`). On a screenshot: "Style" and "Copy" (ghost) and "Save" (mint); the timer/mask add-ons are hidden there. Style is absent in the free build and shows a lock without Premium.
 8. **Scroll nudge** (premium build, no Premium): after the page scrolls with marks on screen, a one-time note under the controls offers Premium (Upgrade when signed in, otherwise the Record view's sign-in); "Not now" hides it for the page. Never shown during an annotated recording.
 
-**Side panel** (`src/sidepanel/`, every build): an extension page with the same tokens. In the premium build a tab bar separates **Screenshot** (frame style; sign-in and upgrade without Premium), **Links** (links with playback), **Recordings** (this session's saved recordings: "Saving video…", then Show in folder, or "Moved or deleted"), and **Settings** (the countdown; Keep a copy with Premium); the free build shows Recordings and Settings. Whoever opens it names the tab: `open-side-panel` / `premium-open-links` → `openSidePanel` (background/side-panel.ts) writes the section to `chrome.storage.session`, which the panel follows. **Settings** uses a step slider: a track with a dot per step, a thumb that snaps, and the steps labelled underneath (drag, click, arrows, Home/End).
+**Side panel** (`src/sidepanel/`, every build): an extension page with the same tokens. In the premium build a tab bar separates **Screenshot** (frame style; sign-in and upgrade without Premium), **Links** (links with playback), **Recordings** (this session's saved recordings: "Saving video…", then Show in folder, or "Moved or deleted"), and **Settings** (the countdown; with Premium, Keep a copy and what is paid for, with Cancel Premium); the free build shows Recordings and Settings. Whoever opens it names the tab: `open-side-panel` / `premium-open-links` → `openSidePanel` (background/side-panel.ts) writes the section to `chrome.storage.session`, which the panel follows. **Settings** uses a step slider: a track with a dot per step, a thumb that snaps, and the steps labelled underneath (drag, click, arrows, Home/End).
 
 **Panel footer**: every panel view ends with "Settings" (muted text with a gear) on a hairline, which opens the side panel's Settings tab. It is left out of the Annotate view during an annotated recording, where the panel is in the video.
 
@@ -730,21 +757,22 @@ response shape, error code, route path, and limit the two agree on.
 
 - **Identity**: no accounts. A user is an email address proven by short-lived HS256 tokens
   with a purpose claim (`login`, `links`, `session`, `upload`); each route accepts only its purposes.
-- **State**: KV `sub:<email>` (the address's subscriptions by id, written only by the
-  Bachs webhook), R2 `recordings/<uuid>.<ext>`
+- **State**: KV `sub:<email>` (the address's subscriptions and days by id, written by the
+  Bachs webhook and by Cancel), R2 `recordings/<uuid>.<ext>`
   plus an `owners/<sha256(email)>/` index, and a `RateLimiter` Durable Object for
   rate limits (3 emails per address, 10 per IP, per 15 min) and single-use login links.
 - **Retention**: R2 lifecycle deletes both prefixes after 7 days (`apps/api/r2-lifecycle.json`);
   the Worker also refuses anything older than 7 days, because lifecycle deletion lags.
 - **Uploads re-check KV**, not the session's `paid` claim, which can be 30 days stale.
 - **Clients**: the extension (see below) and the website: `/verify`,
-  `/view-my-links` (with `/verify?…&next=checkout`, the monthly checkout link),
+  `/view-my-links` (with `/verify?…&next=checkout`, the checkout link, `&days=N` for days),
   and `/upgraded` (`apps/website/src/pages/`), and the pricing section's Pay-per-day.
 - **Bachs** (docs.bachs.io; append `.md` to a page) is isolated in `apps/api/src/bachs.ts`:
-  checkout sessions, webhook signature, and the five events it needs
-  (`customer.subscription.created/updated/deleted`, `invoice.paid`, and `checkout.completed`
-  for Pay-per-day). Access follows the subscription's status, or lasts the days bought.
-  Webhooks can repeat or arrive out of order: keep the rules in `applySubscriptionEvent`
+  checkout sessions, cancelling at the period's end, webhook signature, and the five
+  events it needs (`customer.subscription.created/updated/deleted`, `invoice.paid`, and
+  `checkout.completed` for Pay-per-day). Access follows the subscription's status, or lasts
+  the days bought. Days go to the address the checkout was made for (`capann_email` in its
+  metadata), which was checked for a subscription first. Webhooks can repeat or arrive out of order: keep the rules in `applySubscriptionEvent`
   (older events ignored, ended is final, only `BACHS_PRODUCT_ID` starts Premium) and
   `applyDayPass` (each checkout counts once, days add up, no grace period). Checkout always
   sends the price from the contract and `customer_bears_fee: false`; never rely on the

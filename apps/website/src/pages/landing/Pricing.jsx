@@ -1,21 +1,18 @@
 import { useState } from 'react'
-import { ApiError } from '@capann/api-client'
 import { PAY_PER_DAY } from '@capann/contract'
 import Button from '../../components/ui/Button.jsx'
 import RangeSlider from '../../components/ui/RangeSlider.jsx'
 import { CheckList, PlanCard } from '../../components/ui/Plan.jsx'
 import { getCapannLink } from '../../components/frame/links.js'
-import { dayCheckout } from '../../premium/checkout.js'
 import { PAY_PER_DAY_OPEN } from '../../premium/config.js'
-import MonthlyCheckout from './MonthlyCheckout.jsx'
+import { EmailCheckout, MonthlyCheckout } from './EmailCheckout.jsx'
 import { formatUsd, MONTHLY_LABEL, MONTHLY_PRICE } from './prices.js'
-import { CHECKOUT_FAILED, useCheckout } from './use-checkout.js'
+import { useCheckout } from './use-checkout.js'
 
 // Pay-per-day is priced above the monthly rate (about $0.33 a day) so the
 // subscription stays the discount. It is sold on the website only.
 const { usd: DAY_PRICE, minDays: MIN_DAYS, maxDays: MAX_DAYS } = PAY_PER_DAY
 const DEFAULT_DAYS = 7
-const SUBSCRIBED = 'Your monthly subscription is active. To pay per day instead, cancel it and buy days once it ends.'
 
 const FREE_FEATURES = [
   'Draw, highlight, write, and comment on any page',
@@ -23,7 +20,7 @@ const FREE_FEATURES = [
   'Select, move, resize, and erase marks',
   'PNG and area screenshots',
   'Record the tab with camera, mic, and tab audio',
-  'Recordings saved to your device',
+  'Recordings up to 3 minutes, saved to your device',
   'Keyboard shortcuts',
 ]
 
@@ -35,6 +32,7 @@ const DAY_FEATURES = [
 
 const PREMIUM_FEATURES = [
   'Everything in Free',
+  'Recordings longer than 3 minutes',
   'Recordings as links, copied when you stop',
   'Anyone can watch, no account needed',
   'Play back any link in one click',
@@ -50,38 +48,21 @@ const dayWords = (days) => `${days} days`
  * price, the slider's words and the button follow the days. The note under
  * the button: when Premium ends, or (once the days cost more than a month)
  * that monthly is cheaper; at MAX_DAYS the card offers the subscription first.
- * Paying asks Capann first: signed in here, the days go to its address, and
- * an address with a subscription gets a note instead (days wait until it has
- * ended). Otherwise Bachs' checkout asks for the email that gets Premium.
+ * Paying works like the monthly button (EmailCheckout): Capann's own address
+ * when it is signed in here, otherwise a checkout link by email, and an
+ * address with a subscription gets a note instead of a checkout (days can only
+ * be bought once it has ended).
  * Until PAY_PER_DAY_OPEN the button is a placeholder, like before.
  */
 function PayPerDayPlan() {
   const [days, setDays] = useState(DEFAULT_DAYS)
-  const [error, setError] = useState('')
-  const [subscribed, setSubscribed] = useState(false)
-  const { busy, open } = useCheckout()
+  const checkout = useCheckout()
   const total = days * DAY_PRICE
   const price = formatUsd(total)
   const full = days === MAX_DAYS
   const monthlySaves = MAX_DAYS * DAY_PRICE - MONTHLY_PRICE
-  const note = subscribed ? SUBSCRIBED : full ? '' : total > MONTHLY_PRICE ? `Premium monthly is cheaper: ${MONTHLY_LABEL} for the whole month.` : `Premium ends after ${dayWords(days)}.`
-  const payLabel = busy ? 'Opening checkout…' : `Pay ${price} for ${dayWords(days)}`
-
-  async function pay() {
-    setError('')
-    setSubscribed(false)
-    let outcome = null
-    try {
-      await open(async (signal) => {
-        outcome = await dayCheckout(days, signal)
-        return outcome.status === 'checkout' ? outcome.url : null
-      })
-    } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : CHECKOUT_FAILED)
-      return
-    }
-    if (outcome?.status === 'already-paid') setSubscribed(true)
-  }
+  const note = full ? '' : total > MONTHLY_PRICE ? `Premium monthly is cheaper: ${MONTHLY_LABEL} for the whole month.` : `Premium ends after ${dayWords(days)}.`
+  const payLabel = `Pay ${price} for ${dayWords(days)}`
 
   const foot = (
     <>
@@ -97,26 +78,17 @@ function PayPerDayPlan() {
         </div>
       )}
       {PAY_PER_DAY_OPEN ? (
-        <Button variant="secondary" block busy={busy} aria-disabled={busy || undefined} aria-describedby="ppd-err" onClick={pay}>
+        <EmailCheckout checkout={checkout} days={days} variant="secondary" note={note}>
           {payLabel}
-        </Button>
+        </EmailCheckout>
       ) : (
-        <Button variant="secondary" block href="#pricing">
-          {payLabel}
-        </Button>
+        <>
+          <Button variant="secondary" block href="#pricing">
+            {payLabel}
+          </Button>
+          {note && <p className="cp-plan__note">{note}</p>}
+        </>
       )}
-      <p className="cp-inline-error" id="ppd-err" role="alert" hidden={!error}>
-        {error}
-      </p>
-      {/* The subscription note isn't an error, so not red: it replaces the usual note, announced once. */}
-      {note && (
-        <p className="cp-plan__note" aria-hidden={subscribed || undefined}>
-          {note}
-        </p>
-      )}
-      <p className="cp-sr" role="status">
-        {subscribed ? SUBSCRIBED : ''}
-      </p>
       <p className="cp-sr" aria-live="polite">
         {full ? `${MAX_DAYS} days is ${price}. Premium monthly is ${MONTHLY_LABEL}. Subscribe, or pay for ${MAX_DAYS} days.` : ''}
       </p>
@@ -131,14 +103,10 @@ function PayPerDayPlan() {
         min={MIN_DAYS}
         max={MAX_DAYS}
         value={days}
-        onChange={(next) => {
-          setDays(next)
-          setError('')
-          setSubscribed(false)
-        }}
+        onChange={setDays}
         format={dayWords}
         valueText={`${dayWords(days)}, ${price}`}
-        disabled={busy}
+        disabled={checkout.busy}
       />
       <CheckList items={DAY_FEATURES} />
     </PlanCard>

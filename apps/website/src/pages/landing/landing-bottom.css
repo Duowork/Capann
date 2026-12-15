@@ -14,9 +14,11 @@
  *   - The FAQ's note gets the body text style it inherited in the reference.
  *   - The Premium panel clips with `overflow: clip`, not `hidden`: it is an anchor target (#premium), and a
  *     scroll container can lose its scroll-margin (apps/website/AGENTS.md).
- *   - Free mode's counter follows the card at the row's start, and the last card at the row's end, so it
- *     stays in step with previous/next on wide windows too (UseCaseRail.jsx).
- *   - Not in the reference: the monthly checkout's email field (`lp-email`, MonthlyCheckout.jsx), shown when
+ *   - Pinned, the rail has no section padding on top: the stage's own space is enough after the deck.
+ *   - The rail's bar has no counter ("03 / 13"): the cards carry their own numbers. In free mode the bar
+ *     follows the card at the row's start, and the last card at the row's end, so it stays in step with
+ *     previous/next on wide windows too (UseCaseRail.jsx).
+ *   - Not in the reference: the checkout's email field (`lp-email`, EmailCheckout.jsx), shown when
  *     Capann isn't signed in in the browser, and the "Check your email" note after it (`lp-sent`, styled like
  *     `lp-month`). The field is built from the tokens, with the height and pill shape of the button under it;
  *     its outline is `text-muted`, so the field stands out from the card at 3:1.
@@ -31,6 +33,8 @@
   .uc { position: relative; padding-top: clamp(96px, 12vw, 176px); --uc-pad: max(clamp(20px, 4vw, 56px), calc((100% - var(--column-max)) / 2)); }
   .uc-skip { position: absolute; left: clamp(20px, 4vw, 56px); top: 24px; z-index: 5; padding: 10px 16px; border-radius: var(--radius-full); background: var(--inverse-surface); color: var(--inverse-text); font: 500 14px/1.2 var(--font-sans); text-decoration: none; transform: translateY(-200%); opacity: 0; }
   .uc-skip:focus-visible { transform: none; opacity: 1; outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  /* Pinned, the stage's own top space is the gap after the feature deck. */
+  .uc--jack { padding-top: 0; }
   .uc-stage { position: sticky; top: 0; height: var(--vh, 900px); overflow: hidden; overflow: clip; display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 108px 0 28px; }
   .uc--free .uc-stage { position: relative; height: auto; overflow: visible; padding: 0; gap: 24px; }
   .uc-track { position: relative; display: flex; align-items: stretch; gap: 24px; width: max-content; padding-inline: max(clamp(20px, 4vw, 56px), calc((100% - var(--column-max)) / 2)); will-change: transform; --uc-card-w: clamp(460px, 42vw, 620px); --uc-card-h: min(620px, calc(var(--vh, 900px) - 236px)); }
@@ -74,8 +78,6 @@
 
   /* RailProgress */
   .uc-bar { display: flex; align-items: center; gap: 20px; padding-inline: max(clamp(20px, 4vw, 56px), calc((100% - var(--column-max)) / 2)); }
-  .uc-count { flex: none; font: 800 22px/1 var(--font-display); color: var(--text-primary); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
-  .uc-count span { color: var(--text-muted); }
   .uc-name { flex: 1 1 auto; min-width: 0; font: 400 14px/1.4 var(--font-sans); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .uc-meter { flex: none; position: relative; width: 220px; height: 2px; border-radius: 2px; background: var(--hairline-strong); }
   .uc-meter::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--text-primary); transform-origin: 0 50%; transform: scaleX(var(--p, 0.04)); }

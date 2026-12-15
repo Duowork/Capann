@@ -1,4 +1,5 @@
-// Regression test for the record-start -> offscreen-start command.
+// Regression test for the record-start -> offscreen-start command, and for
+// the free recording limit (the worker sends it, the recorder enforces it).
 //
 // Run `npm run build` first, then: node scripts/record-wiring-test.mjs
 //
@@ -31,6 +32,9 @@ const edition = JSON.parse(readFileSync(path.join(root, "dist/manifest.json"), "
   ? "premium"
   : "free";
 console.log(`Testing the ${edition} build`);
+
+// FREE_RECORDING_MINUTES in @capann/contract.
+const FREE_LIMIT_MS = 3 * 60_000;
 
 function assert(cond, message) {
   if (!cond) throw new Error(`FAIL: ${message}`);
@@ -174,9 +178,13 @@ async function testWorker() {
   );
   assert(
     Object.keys(offscreenCommand).every((key) =>
-      ["kind", "sessionId", "streamId", "tabId", "target", "camera", "microphone", "tabAudio"].includes(key),
+      ["kind", "sessionId", "streamId", "tabId", "target", "camera", "microphone", "tabAudio", "limitMs"].includes(key),
     ),
     "no stray envelope fields",
+  );
+  assert(
+    offscreenCommand.limitMs === FREE_LIMIT_MS,
+    `without Premium the start carries the free limit (got ${offscreenCommand.limitMs})`,
   );
   assert(response.ok === true, "content script got ok:true");
 
@@ -341,6 +349,17 @@ async function testWorker() {
   });
   assert(third.ok === true, "third recording starts");
   const thirdSession = offscreenCommand.sessionId;
+  if (edition === "premium") {
+    assert(
+      offscreenCommand.kind === "offscreen-start" && offscreenCommand.limitMs === undefined,
+      "premium: a paid session's start has no time limit",
+    );
+  } else {
+    assert(
+      offscreenCommand.limitMs === FREE_LIMIT_MS,
+      "free: even a stored paid session keeps the free limit",
+    );
+  }
   onMessage(
     {
       kind: "record-status",
@@ -652,7 +671,138 @@ async function testRecorder() {
   assert(foreign === false && !responded, "non-offscreen target is ignored");
 }
 
+// Recorder: a free recording stops and saves itself at its limit, counting
+// recorded time only; without a limit it runs until stopped. Fake media: a
+// MediaRecorder that only changes state, and a tab stream with one track.
+async function testRecorderLimit() {
+  console.log("\nRecorder time limit");
+  let onMessage = null;
+  const sent = [];
+
+  class FakeStream {
+    constructor(tracks = []) { this.tracks = tracks; }
+    getTracks() { return this.tracks; }
+    getVideoTracks() { return this.tracks.filter((track) => track.kind === "video"); }
+    getAudioTracks() { return this.tracks.filter((track) => track.kind === "audio"); }
+  }
+  class FakeRecorder {
+    static isTypeSupported() { return true; }
+    constructor() { this.state = "inactive"; this.mimeType = "video/webm"; }
+    start() { this.state = "recording"; setTimeout(() => this.onstart?.(), 0); }
+    pause() { this.state = "paused"; }
+    resume() { this.state = "recording"; }
+    stop() {
+      this.state = "inactive";
+      setTimeout(() => {
+        this.ondataavailable?.({ data: new Blob(["frames"]) });
+        this.onstop?.();
+      }, 0);
+    }
+  }
+  const element = (tag) =>
+    tag === "video"
+      ? { play: async () => {}, videoWidth: 640, videoHeight: 360, addEventListener() {}, removeEventListener() {} }
+      : { getContext: () => null };
+
+  const sandbox = {
+    chrome: {
+      runtime: {
+        onMessage: { addListener(fn) { onMessage = fn; } },
+        sendMessage: async (message) => { sent.push(message); },
+        lastError: undefined,
+      },
+    },
+    window: { setTimeout, clearTimeout, setInterval, clearInterval },
+    document: { createElement: element },
+    navigator: {
+      permissions: { query: async () => ({ state: "granted" }) },
+      mediaDevices: { getUserMedia: async () => new FakeStream([{ kind: "video", stop() {} }]) },
+    },
+    MediaStream: FakeStream,
+    MediaRecorder: FakeRecorder,
+    Blob,
+    URL,
+    performance,
+    console: { log() {}, error() {}, warn() {} },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+  };
+  createContext(sandbox);
+  runInContext(recorderCode, sandbox);
+
+  const command = (message) =>
+    new Promise((resolve) => onMessage({ target: "offscreen", ...message }, {}, resolve));
+  const start = (sessionId, limitMs) =>
+    command({
+      kind: "offscreen-start",
+      sessionId,
+      streamId: "fake-stream-id",
+      tabId: 7,
+      camera: false,
+      microphone: false,
+      tabAudio: false,
+      ...(limitMs === undefined ? {} : { limitMs }),
+    });
+  const statuses = (sessionId) =>
+    sent.filter((m) => m.kind === "record-status" && m.status.sessionId === sessionId).map((m) => m.status);
+  const saving = (sessionId) => statuses(sessionId).find((status) => status.state === "saving");
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // 1. Stops itself at the limit, saves the file, and says why.
+  assert((await start("limit-a", 300)).ok === true, "a limited recording starts");
+  const live = statuses("limit-a").find((status) => status.state === "recording");
+  assert(live?.limitMs === 300, "its recording status carries the limit for the chip");
+  await wait(150);
+  assert(!saving("limit-a"), "still recording before the limit");
+  await wait(450);
+  const stopped = saving("limit-a");
+  assert(stopped?.limitReached === true, "it stopped at the limit and the saving status says so");
+  assert(
+    stopped && stopped.durationMs >= 280 && stopped.durationMs < 450,
+    `the file runs to the limit (${Math.round(stopped?.durationMs ?? -1)}ms of 300)`,
+  );
+  await wait(50);
+  assert(
+    sent.some((m) => m.kind === "recorder-download-request" && m.sessionId === "limit-a"),
+    "the file is saved locally (download request)",
+  );
+
+  // 2. Paused time doesn't count toward the limit.
+  assert((await start("limit-b", 300)).ok === true, "a second limited recording starts");
+  await wait(100);
+  await command({ kind: "offscreen-pause", sessionId: "limit-b" });
+  await wait(400);
+  assert(!saving("limit-b"), "no stop while paused, past the limit in wall-clock time");
+  const pausedStatus = statuses("limit-b").find((status) => status.state === "paused");
+  assert(pausedStatus?.limitMs === 300, "the paused status carries the limit too");
+  await command({ kind: "offscreen-resume", sessionId: "limit-b" });
+  await wait(100);
+  assert(!saving("limit-b"), "after resuming, it doesn't stop early");
+  await wait(300);
+  const resumed = saving("limit-b");
+  assert(resumed?.limitReached === true, "it stops once the recorded time reaches the limit");
+  assert(
+    resumed && resumed.durationMs >= 280 && resumed.durationMs < 450,
+    `recorded time, not wall-clock time (${Math.round(resumed?.durationMs ?? -1)}ms of 300)`,
+  );
+  await wait(50);
+
+  // 3. Without a limit (Premium) it runs until it is stopped.
+  assert((await start("premium-c")).ok === true, "an unlimited recording starts");
+  const unlimited = statuses("premium-c").find((status) => status.state === "recording");
+  assert(unlimited && !("limitMs" in unlimited), "its status has no limit");
+  await wait(500);
+  assert(!saving("premium-c"), "no stop without a limit");
+  await command({ kind: "offscreen-stop", sessionId: "premium-c" });
+  await wait(50);
+  const manual = saving("premium-c");
+  assert(manual && manual.limitReached === undefined, "a stop command's save isn't marked as the limit");
+}
+
 await testWorker();
 await testStalledSave();
 await testRecorder();
+await testRecorderLimit();
 console.log("\nRECORD WIRING TEST PASSED");

@@ -11,9 +11,10 @@
  * when `PREMIUM_ENABLED`.
  */
 
-import { API_URL, EDITION, SITE_URL } from "../shared/features";
+import { API_URL, EDITION, SITE_URL, premiumActive } from "../shared/features";
 import {
   ApiError,
+  cancelPlan,
   getSession,
   requestMagicLink,
   startCheckout,
@@ -84,10 +85,23 @@ export async function shareRequestForStop(): Promise<ShareRequest | undefined> {
 }
 
 /**
+ * Whether a recording starting now may run past the free limit: Premium is
+ * active, by the same cached claim a stop uses to share. If the account can't
+ * be read, the limit applies (the recording is still saved).
+ */
+export async function recordsWithoutLimit(): Promise<boolean> {
+  try {
+    return premiumActive(await accountSummary());
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The website's "Get Premium" (no `days`) or Pay-per-day (`days`): a checkout
  * for the signed-in address, which the website then opens in its own tab.
- * Signed out (or the session ran out), the website goes on without Capann: an
- * emailed checkout link for the subscription, Bachs' own email field for days.
+ * Signed out (or the session ran out), the website goes on without Capann: it
+ * emails a checkout link, for days as for the subscription.
  */
 async function checkoutForWebsite(days?: number): Promise<CheckoutReply> {
   const session = await loadSession();
@@ -96,7 +110,7 @@ async function checkoutForWebsite(days?: number): Promise<CheckoutReply> {
     const { url } =
       days === undefined
         ? await startCheckout(API_URL, session.token)
-        : await startDayCheckout(API_URL, days, { token: session.token });
+        : await startDayCheckout(API_URL, session.token, days);
     return { ok: true, status: "checkout", url };
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
@@ -112,9 +126,32 @@ async function checkoutForWebsite(days?: number): Promise<CheckoutReply> {
   }
 }
 
+/**
+ * "Yes, I'm sure" in the cancel dialog (the page's, or the side panel's): the
+ * subscription stops at the end of its month, days at once. The new plan is
+ * saved with the session, so every page and the side panel follow it.
+ */
+async function cancelPremium(): Promise<PremiumActionResult> {
+  const session = await loadSession();
+  if (!session) return { ok: false, error: "Sign in to Capann first." };
+  try {
+    const { paid, plan } = await cancelPlan(API_URL, session.token);
+    await saveSession({ ...session, paid, plan });
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) await clearSession();
+    // Already cancelled elsewhere (another device, Bachs' portal): catch up.
+    if (error instanceof ApiError && error.code === "NOTHING_TO_CANCEL") {
+      await refreshAccount(true);
+      return { ok: true };
+    }
+    return failure(error, "Capann couldn't cancel. Try again.");
+  }
+}
+
 async function markUnpaid(): Promise<void> {
   const session = await loadSession();
-  if (session) await saveSession({ ...session, paid: false });
+  if (session) await saveSession({ ...session, paid: false, plan: null });
 }
 
 const rememberedLinks = new Set<string>();
@@ -224,6 +261,8 @@ export function handlePremiumMessage(
       return reply(openSidePanel(sender, "links"));
     case "premium-copy-preference":
       return reply(saveCopyPreference(message.preference).then(accountSummary));
+    case "premium-cancel":
+      return reply(cancelPremium());
     case "share-copy-choice": {
       const command: BackgroundToRecorderMessage = {
         kind: "offscreen-share-copy",

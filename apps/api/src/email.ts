@@ -1,4 +1,4 @@
-import { PREMIUM_MONTHLY_USD } from "@capann/contract";
+import { PAY_PER_DAY, PREMIUM_MONTHLY_USD } from "@capann/contract";
 import type { MagicLinkNext, MagicLinkPurpose } from "@capann/contract";
 import type { Env } from "./env";
 import { HttpError } from "./http";
@@ -43,6 +43,16 @@ const COPY: Record<EmailKind, { subject: string; heading: string; action: string
   },
 };
 
+/** A checkout link for Pay-per-day says how many days it pays for. */
+function dayCopy(days: number): (typeof COPY)[EmailKind] {
+  const total = (days * PAY_PER_DAY.usd).toFixed(2);
+  return {
+    ...COPY.checkout,
+    subject: "Your Capann Pay-per-day checkout link",
+    note: `This link opens checkout for ${days} days of Capann Premium, $${total}, and works once, for 15 minutes.`,
+  };
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
@@ -56,8 +66,10 @@ export async function sendMagicLink(
   to: string,
   kind: EmailKind,
   link: string,
+  /** A checkout link for Pay-per-day. */
+  days?: number,
 ): Promise<void> {
-  const copy = COPY[kind];
+  const copy = kind === "checkout" && days ? dayCopy(days) : COPY[kind];
 
   if (env.EMAIL_TRANSPORT === "console") {
     // Local development only: wrangler.jsonc defaults to "resend".
