@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,20 +12,20 @@
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="author" content="Duowork" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#141417" />
-    <!-- Apply the saved theme before the first paint, so there's no flash. Dark is the
+    <meta name="theme-color" content="#F6F5F2" />
+    <!-- Apply the saved theme before the first paint, so there's no flash. Light is the
          default and the OS setting is not followed. Keep in step with src/theme.js.
          The `js` class says scripts run: without it, drawn scenes show their marks
          finished (use-case-page.css). -->
     <script>
       (function () {
         document.documentElement.classList.add('js')
-        var theme = 'dark'
+        var theme = 'light'
         try {
-          if (localStorage.getItem('capann-theme') === 'light') theme = 'light'
+          if (localStorage.getItem('capann-theme') === 'dark') theme = 'dark'
         } catch (e) {}
         document.documentElement.setAttribute('data-theme', theme)
-        if (theme === 'light') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#F6F5F2')
+        if (theme === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#141417')
       })()
     </script>
 

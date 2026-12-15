@@ -4,7 +4,7 @@ import { currentTheme, subscribeTheme, toggleTheme } from '../theme.js'
 import IconButton from './ui/IconButton.jsx'
 
 /** Pre-rendered pages are written in the default theme. */
-const serverTheme = () => 'dark'
+const serverTheme = () => 'light'
 
 /**
  * The theme switch in the nav: a sun while dark, a moon while light. The label
