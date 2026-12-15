@@ -7,8 +7,8 @@ import { MONTHLY_LABEL } from "./prices.js";
 
 /**
  * The top of the home page: the page's only h1 (Big Shoulders, uppercase), one
- * sentence with BrowserSupport under it, the two actions on the right (stacked
- * under 768px), then the reel.
+ * sentence with BrowserSupport under it, the button on the right with the
+ * sample page link under it (both under the text below 768px), then the reel.
  */
 export default function HeroIntro() {
   return (
@@ -18,10 +18,9 @@ export default function HeroIntro() {
         <div className="lp-hero__row">
           <div className="lp-hero__text">
             <p className="lp-hero__lead" style={{ marginBottom: 10 }}>
-              Capann lets you draw, point, highlight, and guide attention
-              directly over any webpage. Make your point
-              clear, and record walkthroughs when you need more than a
-              screenshot. Free to use. Premium is {MONTHLY_LABEL} a month or simply pay per day.
+              Capann lets you draw, point, highlight, and record walkthroughs
+              directly on any webpage. Free to use. Premium is {MONTHLY_LABEL} a
+              month or flexible days payment.
             </p>
 
             <BrowserSupport />
