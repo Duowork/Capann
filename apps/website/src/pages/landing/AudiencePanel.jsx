@@ -24,7 +24,7 @@ const AUDIENCES = [
     useCase: 'sales-demos',
     link: 'See Capann for sales demos',
     src: foundersPhoto,
-    alt: 'Three colleagues sitting side by side in a bright office, smiling at the camera.',
+    alt: 'A smiling man in a white shirt in a bright office, with colleagues working behind him.',
   },
   {
     id: 'product',
@@ -34,7 +34,7 @@ const AUDIENCES = [
     useCase: 'design-review',
     link: 'See Capann for design review',
     src: productPhoto,
-    alt: 'A team talking around a round white table by a window, with phones and a tablet on it.',
+    alt: 'Two colleagues on a sofa looking at a laptop, one pointing at the screen as she talks.',
   },
   {
     id: 'consultants',

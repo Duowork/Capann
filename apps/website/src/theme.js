@@ -1,5 +1,5 @@
-// The site's theme. Dark is the default; light is the warm paper theme a
-// visitor picks. The choice is stored per browser under THEME_KEY, and the
+// The site's theme. Light, the warm paper theme, is the default; dark is the
+// one a visitor picks. The choice is stored per browser under THEME_KEY, and the
 // visitor's OS setting is not followed. `data-theme` on <html> is always
 // "dark" or "light". The inline script in index.html applies a saved choice
 // before the first paint (no flash): keep its key and colours in step.
@@ -9,13 +9,13 @@ const THEME_COLOR = { dark: '#141417', light: '#F6F5F2' }
 
 /** @returns {'dark' | 'light'} */
 export function currentTheme() {
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 }
 
 const listeners = new Set()
 
 function applyTheme(theme) {
-  const next = theme === 'light' ? 'light' : 'dark'
+  const next = theme === 'dark' ? 'dark' : 'light'
   document.documentElement.dataset.theme = next
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[next])
   listeners.forEach((listener) => listener())
