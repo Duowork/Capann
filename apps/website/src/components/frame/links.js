@@ -27,8 +27,9 @@ export const NAV_LINKS = [
   { label: 'Features', section: 'features' },
   { label: 'Use cases', section: 'use-cases' },
   { label: 'Pricing', section: 'pricing' },
+  { label: 'See it in action', to: TRY_IT_PATH },
+  { label: 'Playground', to: 'playground' },
   { label: 'FAQ', section: 'faq' },
-  { label: 'Try it', to: TRY_IT_PATH },
 ]
 
 /** The "Capann for …" pages, in order (content/use-cases/_cards.json, which the rail shows too). */
