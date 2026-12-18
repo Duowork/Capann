@@ -307,7 +307,7 @@ export interface AnnotateControlsProps {
   onLensSizeChange: (size: LensSize) => void;
   /**
    * "screenshot": the same tools on a frozen screenshot. Session add-ons are
-   * hidden, and the actions become Style / Copy / Save.
+   * hidden, and the actions become Style / Link / Save.
    */
   mode?: "page" | "screenshot";
   /** Tools not offered here (e.g. live-only tools on a screenshot). */
@@ -318,8 +318,12 @@ export interface AnnotateControlsProps {
   onOpenStyle?: () => void;
   /** Styling needs Premium: Style shows a lock and opens the upgrade instead. */
   styleLocked?: boolean;
-  onCopy?: () => void;
-  copyAvailable?: boolean;
+  /** Shares the screenshot as a link. Omitted (no Link button) in the free build. */
+  onLink?: () => void;
+  /** Links need Premium: Link shows a lock and opens the upgrade instead. */
+  linkLocked?: boolean;
+  /** A link is being made. */
+  linkBusy?: boolean;
 }
 
 const ROW_LABEL: CSSProperties = {
@@ -478,8 +482,9 @@ export function AnnotateControls({
   onToolPreview,
   onOpenStyle,
   styleLocked = false,
-  onCopy,
-  copyAvailable = true,
+  onLink,
+  linkLocked = false,
+  linkBusy = false,
 }: AnnotateControlsProps) {
   const screenshotMode = mode === "screenshot";
   const offered = (tools: ToolId[]) =>
@@ -887,17 +892,27 @@ export function AnnotateControls({
                 </span>
               </GhostButton>
             )}
-            <GhostButton
-              onClick={() => onCopy?.()}
-              disabled={!copyAvailable}
-              title={
-                copyAvailable
-                  ? "Copy the image"
-                  : "This page doesn't allow copying images. Use Save."
-              }
-            >
-              Copy
-            </GhostButton>
+            {onLink && (
+              <GhostButton
+                onClick={onLink}
+                disabled={linkBusy}
+                title={
+                  linkLocked
+                    ? "Share as a link that lasts 7 days: Capann Premium"
+                    : "Share as a link that lasts 7 days, and copy it"
+                }
+              >
+                <span
+                  style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}
+                >
+                  {linkLocked && (
+                    <LockSimpleIcon size={13} weight="bold" color="#A78BFA" aria-hidden />
+                  )}
+                  Link
+                  {linkLocked && <span style={VISUALLY_HIDDEN}> (Premium)</span>}
+                </span>
+              </GhostButton>
+            )}
           </>
         ) : (
           <GhostButton onClick={onClear}>Clear</GhostButton>

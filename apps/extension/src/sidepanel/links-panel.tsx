@@ -1,8 +1,10 @@
 /**
- * links-panel.tsx — the side panel's "Links" tab (Premium build only).
+ * links-panel.tsx — links in the side panel's Saved tab (Premium build only).
  *
- * Shows every live link with a countdown to its expiry (RETENTION_DAYS), and
- * plays any of them back in a modal (player-dialog.tsx). Two sources:
+ * Shows every live link, screenshots and recordings, with a countdown to its
+ * expiry (RETENTION_DAYS), and opens any of them in a modal: a recording
+ * plays, a screenshot shows (player-dialog.tsx). `children` (what's saved on
+ * this computer) goes under the list, above "Lost a link?". Two sources:
  *
  * - the server (`GET /api/links/list`) when signed in: links from every device
  * - `capann_links` in chrome.storage.local: links made or seen in this browser,
@@ -14,17 +16,18 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, FormEvent } from "react";
+import type { CSSProperties, FormEvent, ReactNode } from "react";
 import {
   ArrowSquareOutIcon,
   CheckCircleIcon,
   CopyIcon,
+  ImageIcon,
   LinkSimpleIcon,
   PlayIcon,
 } from "@phosphor-icons/react";
 import { API_URL, PREMIUM_UNLOCKED } from "../shared/features";
 import { ApiError, listLinks, requestMagicLink } from "@capann/api-client";
-import { RETENTION_DAYS } from "@capann/contract";
+import { linkKind, RETENTION_DAYS } from "@capann/contract";
 import {
   LINKS_KEY,
   SESSION_KEY,
@@ -96,6 +99,7 @@ function LinkRow({
   onPlay: () => void;
 }) {
   const left = Date.parse(link.expiresAt) - now;
+  const screenshot = linkKind(link.url) === "screenshot";
   return (
     <li
       className="row"
@@ -134,7 +138,8 @@ function LinkRow({
           whiteSpace: "nowrap",
         }}
       >
-        {formatBytes(link.size)} · {link.url.replace(/^https?:\/\//, "")}
+        {screenshot ? "Screenshot" : "Recording"} · {formatBytes(link.size)} ·{" "}
+        {link.url.replace(/^https?:\/\//, "")}
       </p>
       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
         <button
@@ -147,8 +152,8 @@ function LinkRow({
             color: "#17131F",
           }}
         >
-          <PlayIcon size={14} weight="fill" />
-          Play
+          {screenshot ? <ImageIcon size={14} weight="fill" /> : <PlayIcon size={14} weight="fill" />}
+          {screenshot ? "View" : "Play"}
         </button>
         <button
           type="button"
@@ -183,7 +188,7 @@ function LinkRow({
   );
 }
 
-export function LinksPanel() {
+export function LinksPanel({ children }: { children?: ReactNode }) {
   const [links, setLinks] = useState<ShareLink[]>([]);
   const [email, setEmail] = useState<string | null>(null);
   const [sync, setSync] = useState<Sync>("loading");
@@ -288,8 +293,10 @@ export function LinksPanel() {
     <div>
       <header style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>Your links</h2>
-          <p style={{ ...MUTED, fontSize: 11 }}>Shared recordings stay up for {RETENTION_DAYS} days.</p>
+          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>Links</h2>
+          <p style={{ ...MUTED, fontSize: 11 }}>
+            Each link lasts {RETENTION_DAYS} days, then clears itself.
+          </p>
         </div>
         {email && (
           <span
@@ -317,7 +324,7 @@ export function LinksPanel() {
       {sync === "signed-out" && (
         <p role="status" style={{ ...MUTED, marginTop: 16 }}>
           {PREMIUM_UNLOCKED
-            ? "Dev build: links need a signed-in, paid account on a server, so recordings are saved to your computer instead."
+            ? "Dev build: links need a signed-in, paid account on a server, so recordings and screenshots are saved to your computer instead."
             : "Showing links saved in this browser. Sign in from Capann's Record view to see links from all your devices."}
         </p>
       )}
@@ -359,10 +366,13 @@ export function LinksPanel() {
             {sync === "loading" ? "Loading links…" : "No links yet"}
           </p>
           <p style={MUTED}>
-            Stop a recording while signed in to Premium and its link appears here.
+            Share a screenshot with Link, or stop a recording, while signed in to Premium and its
+            link appears here.
           </p>
         </div>
       )}
+
+      {children}
 
       <section
         style={{
@@ -373,8 +383,8 @@ export function LinksPanel() {
       >
         <h2 style={{ margin: 0, fontSize: 13, fontWeight: 500 }}>Lost a link?</h2>
         <p style={{ ...MUTED, marginTop: 2 }}>
-          We'll email you a page with every recording you've shared in the last {RETENTION_DAYS} days,
-          from any device.
+          We'll email you a page with every screenshot and recording you've shared in the last{" "}
+          {RETENTION_DAYS} days, from any device.
         </p>
         {recovery.step === "sent" ? (
           <div role="status" style={{ marginTop: 10 }}>

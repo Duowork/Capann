@@ -2,7 +2,7 @@
  * remembered.ts — the choices Capann's panel keeps between pages and browser
  * restarts, so it opens the way it was left: Mark screen's tool, color, size,
  * arrow head, fill, font, and zoom lens; which inputs the Record view records;
- * and the camera bubble's size.
+ * and the camera bubble's size and corner.
  *
  * These are not settings (shared/settings.ts): nothing edits them except the
  * controls themselves. They live in one `chrome.storage.local` key, merged
@@ -22,6 +22,7 @@ import type { LensSize, ZoomLevel } from "./zoom-lens";
 export const REMEMBERED_KEY = "capann_remembered";
 
 export type CameraBubbleSize = "S" | "M" | "L";
+export type CameraCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
 export interface RememberedChoices {
   /** Never "screenshot": that tool is a step, not a way of drawing. */
@@ -37,10 +38,12 @@ export interface RememberedChoices {
   microphone: boolean;
   tabAudio: boolean;
   cameraSize: CameraBubbleSize;
+  cameraCorner: CameraCorner;
 }
 
 const HEAD_STYLES: readonly string[] = ["triangle", "chevron", "stick", "bender"];
 const CAMERA_SIZES: readonly string[] = ["S", "M", "L"];
+const CAMERA_CORNERS: readonly string[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 const FLAGS = ["filled", "camera", "microphone", "tabAudio"] as const;
 
 /** The valid fields of whatever was stored; anything else is left out. */
@@ -48,8 +51,17 @@ function validChoices(value: unknown): Partial<RememberedChoices> {
   if (typeof value !== "object" || value === null) return {};
   const stored = value as Record<string, unknown>;
   const valid: Partial<RememberedChoices> = {};
-  const { tool, color, strokeWidth, headStyle, textFont, zoomLevel, lensSize, cameraSize } =
-    stored;
+  const {
+    tool,
+    color,
+    strokeWidth,
+    headStyle,
+    textFont,
+    zoomLevel,
+    lensSize,
+    cameraSize,
+    cameraCorner,
+  } = stored;
   if (typeof tool === "string" && tool !== "screenshot" && tool in TOOL_LABELS)
     valid.tool = tool as ToolId;
   if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)) valid.color = color;
@@ -68,6 +80,8 @@ function validChoices(value: unknown): Partial<RememberedChoices> {
     valid.lensSize = lensSize as LensSize;
   if (typeof cameraSize === "string" && CAMERA_SIZES.includes(cameraSize))
     valid.cameraSize = cameraSize as CameraBubbleSize;
+  if (typeof cameraCorner === "string" && CAMERA_CORNERS.includes(cameraCorner))
+    valid.cameraCorner = cameraCorner as CameraCorner;
   for (const flag of FLAGS) {
     const on = stored[flag];
     if (typeof on === "boolean") valid[flag] = on;

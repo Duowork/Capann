@@ -99,7 +99,7 @@ code and differ only in `capann.config.json`:
   `PREMIUM_UNLOCKED` (`__CAPANN_UNLOCKED__`) makes `premiumActive()` true, the
   Record view shows no sign-in, and the panel's footer says "Dev build" at the
   bottom right. Links still need a signed-in, paid account (the server checks
-  it), so Stop saves locally and the Links tab says why. It is a build flag,
+  it), so Stop saves locally and the Saved tab says why. It is a build flag,
   not an edition: it is never in `capann.config.json`, so no branch builds or
   ships it by default, and the build refuses it with `--edition=free`.
 - Annotation, screenshots, and instant tab recording (up to 3 minutes a
@@ -132,7 +132,7 @@ code and differ only in `capann.config.json`:
 - **Shapes**: Rectangle and ellipse with an optional fill
 - **Text** (tool id `write`; annotation type `freetext`): Click anywhere and type straight onto the page, no bubble. Color from the palette, size from the slider, and a Font row (Sans, Serif, Mono, Hand; system fonts only). Click a text with the Text tool to edit it; selecting one lets the palette, slider, and Font row restyle it
 - **Comment** (tool id `text`; Phosphor chat-circle icon): Click to place a Figma-style comment bubble; click it again with the Comment tool to edit
-- **Select**: Hit-test the topmost annotation, then move it, resize it with handles, or rotate it with the knob above the box (Shift snaps to 15°). Shapes store an optional `rotation`; strokes and arrows are rotated by moving their points. Text notes do not rotate
+- **Select**: A new rectangle, ellipse, arrow, Text or Comment is selected as soon as it is finished, and the tool switches to Select so its box is ready to use; pencil and highlighter strokes aren't selected and keep their tool. Otherwise hit-test the topmost annotation, then move it, resize it with handles (the frame and handles are neutral, never violet: a grey hairline over a faint dark halo and white knobs, `SELECTION_*` in `OverlayApp.tsx`, so they read on light and dark pages), or rotate it with the knob above the box (Shift snaps to 15°). Shapes store an optional `rotation`; strokes and arrows are rotated by moving their points. Text notes do not rotate
 - **Laser Pointer**: Fading cursor trail that doesn't block page interaction
 - **Spotlight**: Dims everything except a soft circle around the cursor without blocking clicks
 - **Zoom lens** (tool id `zoom`): A round magnifier that follows the cursor like the spotlight, at 1.5×/2×/3× with S/M/L lens sizes; click-through. It shows a snapshot of the tab (retaken after scrolling, resizing, or clicking the page) with annotations redrawn on top as vectors
@@ -149,18 +149,18 @@ code and differ only in `capann.config.json`:
 - **Per-tab Persistence**: Annotations survive tab switches and reloads until cleared
 
 ### Screenshot
-- **Screenshot tool** (tool id `screenshot`, last in the second tool row; not a chooser option): while it is active, drag a box over the page (Enter or **Whole screen** takes the visible area; Esc, **Cancel**, or clicking the tool again turns it off). It is not a capturing tool: `ScreenshotSelector` takes the pointer, under the canvases. Marks already on the page come along as editable copies. It is hidden during an annotated recording, since a screenshot can't open then
+- **Screenshot tool** (tool id `screenshot`, last in the second tool row; not a chooser option): while it is active, drag a box over the page. The box stays to be adjusted: drag inside it to move it, drag one of its 8 handles to resize it, or drag outside it to draw a new one; then **Capture** or Enter takes it (before there is a box, Enter or **Whole screen** takes the visible area). Esc, **Cancel**, or clicking the tool again turns it off. The box and handles are neutral like the selection frame. It is not a capturing tool: `ScreenshotSelector` takes the pointer, under the canvases. Marks already on the page come along as editable copies. It is hidden during an annotated recording, since a screenshot can't open then
 - **Editor**: the screenshot is shown framed and scaled to fit, over a dark backdrop, with the normal annotation tools (minus laser, spotlight, and zoom). Its annotations are a separate document: nothing is persisted. Back returns to Mark screen with the page's own annotations untouched and the tool and draw mode from before Screenshot was chosen; Close closes Capann
 - **Frame style (Premium)** lives in the side panel's Screenshot tab (**Style** opens it): background (11 presets, a custom color, or none = transparent), padding, corner radius, shadow, and border. It is a preference in `chrome.storage.local`, so the editor follows changes live and the next screenshot starts with it. Without Premium the editor and export use `PLAIN_SCREENSHOT_STYLE` (no frame); the free build has no Style button, and in the premium build an unpaid account sees Style with a lock and the Screenshot tab offers sign-in and upgrade instead
 - **The style controls only work while a screenshot is open** in the window's active tab (for a paid account). Otherwise the tab shows "No screenshot open". The panel asks the page (`screenshot-editing-query`) when it opens or the active tab changes or reloads, and the page broadcasts `screenshot-editing` when its editor opens or closes (only on a change, so idle page loads never wake the worker). The page is the source of truth, so nothing can go stale
-- **Copy** puts the framed PNG on the clipboard (secure pages only); **Save** downloads it. Both render at the capture's resolution through the same `drawFrame` as the preview
+- **Save** downloads the framed PNG (listed under "On this computer" in the side panel's Saved tab); **Link** (Premium) uploads it and copies a 7-day link (`premium-share-screenshot`: the worker uploads, since the page can't reach the API). All render at the capture's resolution through the same `drawFrame` as the preview. Link is absent in the free build and shows a lock without Premium, opening the side panel's sign-in and upgrade like Style
 
 ### Recording
 - **Tab capture** of the tab Capann was invoked on, written to a local `.webm`
-- **Camera bubble**: Optional circular webcam preview at the bottom right, rendered by the recording chip; hovering reveals an S/M/L size control (M default), and it is part of the tab capture
+- **Camera bubble**: Optional circular webcam preview, rendered by the recording chip, at the bottom right until it is dragged: it can be dropped anywhere and glides to the nearest screen corner. Hovering reveals an S/M/L size control (M default), and it is part of the tab capture. The chip's controls are drawn above it, so a bubble in a left corner never covers them
 - **Countdown**: Start dims the page and counts down on the toolbar's glass (`countdown.tsx`) before anything is captured: 5 seconds by default, or 3 or 10 from Settings. Cancel or `Esc` stops it. The capture sequence only begins at zero, so the countdown is never in the video and the stream ID is minted after it. The countdown is also when Capann gets ready (`record-arm`): the camera, microphone, and encoder start then, so recording begins about 0.2 s after zero instead of seconds after it
 - **Settings**: "Settings" at the bottom of every panel view opens the side panel's Settings tab (every build). It holds the countdown, a three-step slider (3s / 5s / 10s), and with Premium **Keep a copy** (Ask / Always / Never: whether a recording that becomes a link is also saved to Downloads); annotation settings will join them. The countdown is saved in `chrome.storage.local` (`capann_settings`, `src/shared/settings.ts`) and Keep a copy in Premium's prefs (`capann_prefs`, written by the worker); the page follows changes live. Settings are choices made once: what a control was last set to is remembered instead (below)
-- **Remembered choices**: the panel opens the way it was left, on any page and after a restart: Mark screen's tool (never Screenshot), color, size, arrow head, fill, font, and zoom lens; the Record view's camera, microphone, and tab audio toggles; and the camera bubble's size. `src/content/remembered.ts` (`useRememberedChoices`, one `chrome.storage.local` key, `capann_remembered`) applies them when the page loads and again whenever the panel opens with no recording running, so a choice made in another tab carries over; nothing is written before the first load, so a page's defaults never overwrite them. Mark screen (Annotate screen) during a recording, the timer, and the mask are not remembered
+- **Remembered choices**: the panel opens the way it was left, on any page and after a restart: Mark screen's tool (never Screenshot), color, size, arrow head, fill, font, and zoom lens; the Record view's camera, microphone, and tab audio toggles; and the camera bubble's size and corner. `src/content/remembered.ts` (`useRememberedChoices`, one `chrome.storage.local` key, `capann_remembered`) applies them when the page loads and again whenever the panel opens with no recording running, so a choice made in another tab carries over; nothing is written before the first load, so a page's defaults never overwrite them. Mark screen (Annotate screen) during a recording, the timer, and the mask are not remembered
 - **Recording chip**: A separate in-page chip that stays visible for the whole recording (elapsed time, pause/resume, stop & save, discard, camera preview); intentionally recorded. On a free recording its time turns red for the last 30 seconds and never reads past the limit
 - **Audio**: Optional microphone mixed with captured tab audio, with tab audio routed back to speakers so the presenter still hears it
 - **Overlay hiding**: `#capann-host` (annotations + panel) is hidden for the duration of a capture; `#capann-recording-host` stays visible
@@ -178,8 +178,8 @@ on window focus, so an upgrade in the checkout tab unlocks everything in place.
 
 | Feature | Without Premium | Code |
 |---|---|---|
-| **7-day shareable links**: stopping a recording uploads it and copies its link | Saved to the computer | [Premium Share Links](#premium-share-links) |
-| **Session playback**: **Play** on a link opens it in an HTML5 player: a modal in the side panel, its own page on the website (`/view-my-links?play=<id>`; no public watch page) | — | side panel Links tab (`src/sidepanel/player-dialog.tsx`), website `/view-my-links` (`apps/website/src/premium/RecordingPlayer.jsx`) |
+| **7-day shareable links**: stopping a recording uploads it and copies its link; **Link** in the screenshot editor does the same for a screenshot (a PNG; `linkKind(url)` in `@capann/contract` tells them apart). Links clear themselves after 7 days | Saved to the computer | [Premium Share Links](#premium-share-links) |
+| **Session playback**: **Play** on a link opens it in an HTML5 player (**View** shows a screenshot the same way): a modal in the side panel, its own page on the website (`/view-my-links?play=<id>`; no public watch page) | — | side panel Saved tab (`src/sidepanel/player-dialog.tsx`), website `/view-my-links` (`apps/website/src/premium/RecordingPlayer.jsx`) |
 | **Scrolling marks**: annotations scroll with the page | Marks stay fixed on screen; after scrolling with marks, a one-time nudge in Mark screen (premium build only) | `page-space.ts`, the document space in `OverlayApp.tsx` |
 | **Screenshot styling**: background, padding, corners, shadow, border | Plain screenshot, no frame | `screenshot-style.ts`, `style-panel.tsx` |
 | **Longer recordings**: no time limit | A recording stops and is saved after 3 minutes of recorded time | `FREE_RECORDING_LIMIT_MS` (`features.ts`), the worker's start (`recordsWithoutLimit`), `recorder.ts` (`armLimit`) |
@@ -233,7 +233,7 @@ Each shortcut changes meaning while a recording is active:
 | `Alt+Shift+C` | Clear annotations on this tab | Discard the recording |
 | `Enter` / `Shift+Enter` | Send a comment or text / insert a newline | — |
 | Click away from a comment or text | Send it | — |
-| `Enter` / `Esc` while selecting a screenshot | Take the whole visible area / cancel | — |
+| `Enter` / `Esc` while selecting a screenshot | Capture the box (the whole visible area before one is drawn) / cancel | — |
 | `Esc` | Exit annotation mode (keeps annotations); while editing, cancel (restore an existing note or discard a new draft); during the countdown before a recording, cancel it | — |
 | `Ctrl/Cmd+D` | Duplicate the selected annotation (handled in-page, not a manifest command, because Chrome reserves it for bookmarks) | — |
 | `Delete` / `Backspace` | Delete the selected annotation (only while draw mode is on) | — |
@@ -340,7 +340,7 @@ controls, and camera preview would disappear from the video.
 2. List the *behavior* you are about to delete, not just the code.
 3. Find every consumer — grep the flag or function name before removing it.
 4. If another feature depends on that behavior, rewire it in the same change.
-5. Re-test both halves: annotate + Save PNG, and record + save + discard. During recording, confirm the annotation panel is absent from the video, the chip is present with a live timer, and the camera preview sits at the bottom right.
+5. Re-test both halves: annotate + Save PNG, and record + save + discard. During recording, confirm the annotation panel is absent from the video, the chip is present with a live timer, and the camera preview sits in its corner (bottom right by default).
 6. If ownership or an invariant changed, update this section and the fusion note.
 
 ## Architecture
@@ -362,7 +362,7 @@ src/content/               Content script injected into tabs (React, Shadow DOM)
   OverlayApp.tsx           Chooser + workflow views, annotation state, canvases, input,
                            history, persistence, timer, mask (the largest file)
   recording-chip.tsx       Floating recording controls (timer, pause/resume, stop,
-                           discard) and bottom-right camera preview in their own host
+                           discard) and the camera preview (any corner) in their own host
   premium-panel.tsx        Premium pieces: account row (sign-in, upgrade; also in the
                            side panel), share card, "Save a copy?" dialog, Mark
                            screen's scroll nudge, free-build teaser
@@ -374,7 +374,7 @@ src/content/               Content script injected into tabs (React, Shadow DOM)
   shell.tsx                Shared draggable panel shell: header, Back/Close, positioning
   annotate-controls.tsx    Annotation controls rendered inside the shell (former Toolbar
                            body: tools, colors, size, head/fill/font/zoom options, timer,
-                           mask; Style/Copy/Save in screenshot mode)
+                           mask; Style/Link/Save in screenshot mode)
   render.ts                Canvas rendering for all annotation types
   geometry.ts              Bounds, hit tests, and selection/eraser targeting
   text-bubble.ts           Shared text-bubble layout, wrapping, tails, fonts
@@ -397,12 +397,14 @@ src/permissions/
   permissions.html         Visible one-time camera/microphone grant page (offscreen
                            documents cannot show permission prompts)
   permissions.ts           Requests each enabled device, then reports back
-src/sidepanel/             Side panel, every build: Recordings tab (recordings-panel.tsx:
-                           this session's saved recordings, Show in folder), Settings tab
+src/sidepanel/             Side panel, every build: Saved tab (sidepanel.tsx: with
+                           Premium, links to screenshots and recordings (links-panel.tsx)
+                           with playback (player-dialog.tsx); then "On this computer",
+                           this session's saved recordings and screenshots, Show in
+                           folder (recordings-panel.tsx)), Settings tab
                            (settings-panel.tsx, with the step slider; Keep a copy with
                            Premium); the premium build adds Screenshot style
-                           (style-panel.tsx; sign-in/upgrade without Premium) and Links
-                           (links-panel.tsx) with playback (player-dialog.tsx)
+                           (style-panel.tsx; sign-in/upgrade without Premium)
 src/shared/
   types.ts                 Annotation types, tool ids, recording status/stages/error
                            codes, and the extension's message contracts (what crosses
@@ -413,7 +415,9 @@ src/shared/
                            (the API client itself is @capann/api-client)
 scripts/
   build.mjs                esbuild bundler (TypeScript + React -> JavaScript), 5 entry points
-  gen-icons.js             Icon generator script (no external deps)
+  gen-icons.js             Old icon generator, retired: icons/ now holds the brand icon
+                           (apps/website/public/brand/capann-icon-*.png; capann-logo.png
+                           is the 192px one)
   smoke-test.mjs           Playwright automated testing
   premium-e2e.mjs          Premium client (@capann/api-client + uploader.ts) against wrangler dev
 learn/                     Accurate handbook: architecture, annotations, recording,
@@ -430,7 +434,7 @@ under [Repository Layout](#repository-layout).
 3. `overlay.tsx` creates `#capann-host`, attaches a Shadow DOM, and mounts `OverlayApp` (host starts `visibility: hidden` until recording state is known, so persisted annotations never flash into a capture). It also creates `#capann-recording-host`, a separate always-visible host for the recording chip. The website's `/samples` page tells whether Capann is installed by looking for `#capann-host` (`apps/website/src/capann-detect.js`), so keep that id, or change both together.
 4. `OverlayApp` owns two sibling views inside `CapannShell`: **Annotate** and **Record**.
 5. Annotate uses two stacked canvases — bottom for committed objects, top for pointer input, previews, and selection handles.
-6. Record pre-warms the offscreen recorder; Start counts down on screen (3/5/10 s), then mints a `tabCapture` stream ID, hands it to the offscreen document, and that document composes/encodes. The recorder streams camera preview frames to the chip, which draws the bottom-right circular bubble as part of the captured tab.
+6. Record pre-warms the offscreen recorder; Start counts down on screen (3/5/10 s), then mints a `tabCapture` stream ID, hands it to the offscreen document, and that document composes/encodes. The recorder streams camera preview frames to the chip, which draws the circular bubble (bottom right, or the corner it was dragged to) as part of the captured tab.
 7. On save, the recorder creates a Blob URL and asks the service worker to `chrome.downloads.download` it. For a paid Premium session the stop command carries a share request instead, and the recorder hands the Blob to a share job (see [Premium Share Links](#premium-share-links)).
 
 ### Key Technical Details
@@ -523,7 +527,7 @@ arrives after it.
 - **`saved` means the file is in Downloads**: the worker sends it when the download completes (`downloads.onChanged`), not when it starts.
 - **Keep Chrome's download bubble.** Chrome can hold a download that already has every byte until the presenter answers its bubble (whether to keep the file, a scan). Hiding the bubble (`downloads.setUiOptions`) was tried and removed: the question had nowhere to show, so the save never finished.
 - **A stalled save stops blocking Start.** The worker checks a recording's download every 2 s (`watchRecordingDownload`); after 5 checks in a row without progress (about 10 s) it sends `FILE_SAVE_STALLED`. That is a heads-up, not a failure. The Record view says Chrome may be waiting and enables Start, the Recordings tab shows "Waiting for Chrome" (`waiting` on the entry), and the download carries on. When it ends, `reportSaveResult` sends `saved` or `FILE_SAVE_FAILED`, but only if no newer recording has started since. A status meant for an old recording would end the current one on the page and bring the overlay back into the capture. While such a download reads its Blob, the offscreen document stays open (`offscreenDownloadsPending`), including when a permission grant would otherwise replace it.
-- Saves are listed in the side panel's Recordings tab (`capann_recordings` in `chrome.storage.session`, `src/shared/recordings.ts`), so a recording can be followed and found after Capann's panel was closed.
+- Saves are listed under "On this computer" in the side panel's Saved tab (`capann_recordings` in `chrome.storage.session`, `src/shared/recordings.ts`), so a recording can be followed and found after Capann's panel was closed. Saved screenshots and PNG exports are listed there too (`shot-<downloadId>`, `kind: "screenshot"`); `onDownloadFinished` never sends a recording status for one, since that status would end a recording in progress.
 - **The offscreen document closes only when idle**: no recording, no share
   job, no fix-up in progress (`offscreen-ping` → `busy`), and no download still
   reading one of its Blobs (`offscreenDownloadsPending`). Closing it earlier
@@ -630,25 +634,25 @@ The drag position is owned by `OverlayApp`, not the shell. Each view mounts a di
 1. **Main tools** (7-col grid, last slot empty): pencil, highlighter, arrow, rectangle, ellipse, Text (free text). Active tool gets `--accent-violet` at ~18% fill with a violet icon. Clicking the active tool turns draw mode off.
 2. **Extra tools** (same 7-col grid): Comment, select, laser, spotlight, zoom, eraser, Screenshot. In the screenshot editor, laser, spotlight, zoom, and Screenshot are hidden (`LIVE_ONLY_TOOLS`).
 3. **Contextual options**, only when relevant (one shared `OptionRow`): arrow head style (triangle / chevron / stick / bender), shape fill toggle, Font (Text tool or a selected text, each choice shown in its own face), and Zoom (1.5× / 2× / 3×) plus Lens size (S / M / L).
-4. **Color swatches**: `#EF4444`, `#0A0A0C`, `#FACC15`, `#22C55E`, `#FFFFFF`, plus a custom color picker. Active swatch gets a ring in `--text-primary`.
+4. **Color swatches**: `#EF4444`, `#0A0A0C`, `#FACC15`, `#22C55E`, `#FFFFFF`, plus a custom color picker. Black (`#0A0A0C`) is the default for a new install. Active swatch gets a ring in `--text-primary`.
 5. **Size slider**: track `rgba(255,255,255,0.12)`, fill `--accent-violet`.
 6. **Timer and mask chips** (owned by `OverlayApp`, not the controls): 5/10/15-minute countdown and Screen/Blackout/Whiteout cycling.
-7. **Actions**: "Clear" (ghost, hairline border) and "Save PNG" (`--accent-mint` fill, dark text `#0A2E1B`). On a screenshot: "Style" and "Copy" (ghost) and "Save" (mint); the timer/mask add-ons are hidden there. Style is absent in the free build and shows a lock without Premium.
+7. **Actions**: "Clear" (ghost, hairline border) and "Save PNG" (`--accent-mint` fill, dark text `#0A2E1B`). On a screenshot: "Style" and "Link" (ghost) and "Save" (mint); there is no Copy; the timer/mask add-ons are hidden there. Style and Link are absent in the free build and show a lock without Premium.
 8. **Scroll nudge** (premium build, no Premium): after the page scrolls with marks on screen, a one-time note under the controls offers Premium (Upgrade when signed in, otherwise the Record view's sign-in); "Not now" hides it for the page. Never shown during an annotated recording.
 
-**Side panel** (`src/sidepanel/`, every build): an extension page with the same tokens. In the premium build a tab bar separates **Screenshot** (frame style; sign-in and upgrade without Premium), **Links** (links with playback), **Recordings** (this session's saved recordings: "Saving video…", then Show in folder, or "Moved or deleted"), and **Settings** (the countdown; with Premium, Keep a copy and what is paid for, with Cancel Premium); the free build shows Recordings and Settings. Whoever opens it names the tab: `open-side-panel` / `premium-open-links` → `openSidePanel` (background/side-panel.ts) writes the section to `chrome.storage.session`, which the panel follows. **Settings** uses a step slider: a track with a dot per step, a thumb that snaps, and the steps labelled underneath (drag, click, arrows, Home/End).
+**Side panel** (`src/sidepanel/`, every build): an extension page with the same tokens. In the premium build a tab bar separates **Screenshot** (frame style; sign-in and upgrade without Premium), **Saved** (links to screenshots and recordings with playback, then "On this computer": this session's saved recordings and screenshots, "Saving video…", then Show in folder, or "Moved or deleted"), and **Settings** (the countdown; with Premium, Keep a copy and what is paid for, with Cancel Premium); the free build shows Saved (only what's on this computer) and Settings. A stored `links` or `recordings` section from before opens Saved. Whoever opens it names the tab: `open-side-panel` / `premium-open-links` → `openSidePanel` (background/side-panel.ts) writes the section to `chrome.storage.session`, which the panel follows. **Settings** uses a step slider: a track with a dot per step, a thumb that snaps, and the steps labelled underneath (drag, click, arrows, Home/End).
 
 **Panel footer**: every panel view ends with "Settings" (muted text with a gear) on a hairline, which opens the side panel's Settings tab. It is left out of the Annotate view during an annotated recording, where the panel is in the video.
 
 **Countdown overlay** (`src/content/countdown.tsx`): the page dims (`rgba(10,10,12,0.45)`) and the seconds left sit on a card with the toolbar's glass, with Cancel (`Esc`). The number fades in each second (none under reduced motion).
 
-**Annotate header title**: hovering (or keyboard-focusing) a tool previews its name (`TOOL_LABELS`) and what it does (`TOOL_CAPTIONS`, both in `shared/types.ts`) without picking it; otherwise the header shows the active tool the same way, or "Mark screen" and "Pick a tool to start drawing" when none is active. Tool buttons use `aria-label` and `aria-pressed`, with no `title` tooltip repeating the header. The screenshot editor does the same, falling back to "Screenshot". The caption has its own full-width line, so it isn't squeezed by the header actions. The panel's accessible name stays fixed (`CapannShell`'s `label`); the title and caption are polite live regions.
+**Annotate header title**: hovering (or keyboard-focusing) a tool previews its name (`TOOL_LABELS`) and what it does (`TOOL_CAPTIONS`, both in `shared/types.ts`) without picking it, each change fading in over `--dur-morph` with `--ease-morph` (`capann-title-in` in `shell.tsx`; none under reduced motion); otherwise the header shows the active tool the same way, or "Mark screen" and "Pick a tool to start drawing" when none is active. Tool buttons use `aria-label` and `aria-pressed`, with no `title` tooltip repeating the header. The screenshot editor does the same, falling back to "Screenshot". The caption has its own full-width line, so it isn't squeezed by the header actions. The panel's accessible name stays fixed (`CapannShell`'s `label`); the title and caption are polite live regions.
 
 **Annotate header actions**: Undo and Redo (muted when their stack is empty), plus Duplicate and Delete (trash) while an annotation is selected. All four share one 26px `HeaderIcon` button so their hover, disabled, and focus treatment cannot drift apart.
 
 **Record body**: camera / microphone / tab-audio toggles (on by default when available), a Start action, an "Allow" affordance when a device still needs permission, and concise status or unavailable-device notices.
 
-**Recording chip**: once capture starts, a separate host (`#capann-recording-host`) shows a left-edge pill with elapsed time, pause/resume, stop & save, and discard, plus the bottom-right camera preview. It is intentionally recorded; the annotation host stays hidden. The recorder streams small camera preview frames to the chip instead of compositing its own bubble.
+**Recording chip**: once capture starts, a separate host (`#capann-recording-host`) shows a left-edge pill with elapsed time, pause/resume, stop & save, and discard, plus the camera preview, which can be dragged to any corner. It is intentionally recorded; the annotation host stays hidden. The recorder streams small camera preview frames to the chip instead of compositing its own bubble.
 
 **Motion**: rows stagger in on view change (`--stagger-row`); keep transitions fast and non-bouncy. The shell drags via its header background — buttons handle their own clicks.
 
@@ -699,6 +703,7 @@ To exercise Premium locally, run the API (`npm run api:dev -- --port 8799`, with
 - **Tool System**: Drawing logic lives in `OverlayApp.tsx`; toolbar/controls only emit prop callbacks
 - **State ownership**: `OverlayApp` owns annotations, tool, color, size, history, timer, mask, recording status, and the panel's drag position. Tool, color, size, the tool options, and the record toggles are remembered through `useRememberedChoices` (`remembered.ts`); a new control whose last value should carry over joins that object, not a new storage key. `CapannShell` is controlled — it renders the position it is given so the panel survives chooser/Annotate/Record switches; closing the panel clears the position.
 - **History-aware mutations**: route every edit to saved annotations through the shared commit path so undo/redo and persistence stay consistent. One completed gesture equals one history entry.
+- **Marks are immutable**: every edit makes a new annotation object. Bounds, stroke paths, and text layout are cached per object, and the renderer skips marks off screen (`drawAnnotations`); see `learn/canvas.md`
 - **Transient state stays transient**: previews, selection frames, and drag state belong in React state or refs, never in the saved schema
 - **Event handling**: pointer events captured on the top canvas, converted to annotation objects
 - **Pointer discipline**: only capturing tools may set `pointer-events: auto`. Laser, spotlight, and zoom must remain click-through.
@@ -722,10 +727,10 @@ Manual checks worth running for any non-trivial change:
 1. `npm run typecheck && npm run build`
 2. Annotate: draw each tool, undo/redo, reload the tab and confirm persistence, then Save PNG. In the saved image every object appears exactly once and the Capann panel is not visible.
 3. Text and zoom: write a text, change its font, color, and size, edit it in place; select Zoom and confirm the lens magnifies, follows scrolling, and lets clicks through.
-4. Screenshot: select an area, annotate it, change the style in the side panel (the frame updates live, with Premium), Copy and Save; then Back and confirm the page's own annotations are unchanged. Without Premium the export has no frame.
+4. Screenshot: select an area, annotate it, change the style in the side panel (the frame updates live, with Premium), Link and Save; then Back and confirm the page's own annotations are unchanged. Without Premium the export has no frame.
 5. Countdown and Settings: Start shows the countdown (5 s by default) and recording begins at zero; Esc and Cancel stop it with nothing captured. Change it in the side panel's Settings tab (open it from "Settings" at the bottom of the panel) and the next Start follows. In the free build the side panel shows only Settings.
 6. Premium gates: without Premium, marks stay fixed while the page scrolls (and the nudge appears in the premium build); with Premium they scroll with the page, and upgrading mid-document doesn't move them. Play a link from the side panel's Links tab: the video seeks and Esc closes it.
-7. Record: start with all inputs; confirm the annotation overlay/panel is absent from the video, the chip is visible with a live timer, pause/resume/stop/discard work from the chip, and the camera preview sits at the bottom right.
+7. Record: start with all inputs; confirm the annotation overlay/panel is absent from the video, the chip is visible with a live timer, pause/resume/stop/discard work from the chip, and the camera preview can be dragged to each corner.
 8. Record with camera/mic denied: confirm recording still starts and the unavailable notice appears
 
 ## Implemented Features
@@ -737,7 +742,7 @@ Manual checks worth running for any non-trivial change:
 - Custom color picker alongside the core palette
 - Countdown timer (5/10/15) and Screen/Blackout/Whiteout mask
 - In-page Record / Annotate chooser in a shared draggable shell
-- Tab recording to local WebM with a bottom-right camera bubble, mic, tab audio, and an in-page recording chip
+- Tab recording to local WebM with a camera bubble (any corner), mic, tab audio, and an in-page recording chip
 - A countdown before recording (3/5/10 s) and a Settings tab in the side panel (every build)
 - Premium: email sign-in, upgrade, upload-to-link with auto-copy, "Save a copy?" choice, and a links side panel
 - One-time camera/microphone grant page
@@ -746,7 +751,8 @@ Manual checks worth running for any non-trivial change:
 - Zoom lens (1.5×/2×/3×, S/M/L) that follows the cursor and stays click-through
 - Screenshot: drag-to-select, annotate on a frozen image, frame style in the side panel (Premium), Copy/Save
 - Premium gates on annotation: scrolling marks (screen space without Premium) and screenshot styling
-- Session playback: an HTML5 player, a modal on the side panel's Links tab and a page of its own on the website's `/view-my-links`
+- Session playback: an HTML5 player, a modal on the side panel's Saved tab and a page of its own on the website's `/view-my-links`
+- Screenshot links (Premium): Link in the screenshot editor shares a PNG as a 7-day link
 
 ## Premium Backend
 
@@ -758,7 +764,7 @@ response shape, error code, route path, and limit the two agree on.
 - **Identity**: no accounts. A user is an email address proven by short-lived HS256 tokens
   with a purpose claim (`login`, `links`, `session`, `upload`); each route accepts only its purposes.
 - **State**: KV `sub:<email>` (the address's subscriptions and days by id, written by the
-  Bachs webhook and by Cancel), R2 `recordings/<uuid>.<ext>`
+  Bachs webhook and by Cancel), R2 `recordings/<uuid>.<ext>` (videos, and screenshots as `.png`, PNG only, up to 25 MiB through `POST /api/upload`)
   plus an `owners/<sha256(email)>/` index, and a `RateLimiter` Durable Object for
   rate limits (3 emails per address, 10 per IP, per 15 min) and single-use login links.
 - **Retention**: R2 lifecycle deletes both prefixes after 7 days (`apps/api/r2-lifecycle.json`);
@@ -814,12 +820,13 @@ The extension half of Premium (premium build only; everything is behind `PREMIUM
 - **Clipboard.** The page copies the link with `navigator.clipboard` as soon as
   it exists. That needs the tab focused; otherwise the card shows a Copy button.
   There is no `clipboardWrite` permission on purpose (it adds an install warning).
-- **Playback.** **Play** on a link opens it in a `<video>`: a modal in the
-  Links tab, and on the website a player page at `/view-my-links?play=<id>`
+- **Playback.** **Play** on a link opens it in a `<video>` (**View** on a
+  screenshot's link shows the image instead): a modal in the
+  Saved tab, and on the website a player page at `/view-my-links?play=<id>`
   (behind the same links token). The link itself streams with byte ranges. See
   [Premium Features](#premium-features) for the WebM duration fix.
-- **Side panel.** The Links tab of the shared side panel. `premium-open-links`
-  calls `openSidePanel(sender, "links")` (background/side-panel.ts), which runs
+- **Side panel.** Links are the top of the shared side panel's Saved tab. `premium-open-links`
+  calls `openSidePanel(sender, "saved")` (background/side-panel.ts), which runs
   `sidePanel.open()` synchronously in the message handler (it needs the click's
   user gesture) and falls back to opening `sidepanel.html#links` in a tab.
 

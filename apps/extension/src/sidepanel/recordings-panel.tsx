@@ -1,7 +1,8 @@
 /**
- * recordings-panel.tsx — the side panel's Recordings tab (every build).
+ * recordings-panel.tsx — "On this computer" in the side panel's Saved tab
+ * (every build).
  *
- * Recordings saved to this computer in this browser session
+ * Recordings and screenshots saved to this computer in this browser session
  * (shared/recordings.ts, written by the worker): "Saving video…" while the
  * recorder finishes the file and Chrome writes it ("Waiting for Chrome" if
  * Chrome holds the download for an answer in its bubble), then the saved file with
@@ -108,13 +109,13 @@ export function RecordingsPanel() {
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <div>
-        <h2 style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>Recordings</h2>
+        <h2 style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>On this computer</h2>
         <p style={{ ...MUTED, marginTop: 2 }}>
-          Saved to your Downloads folder. This list clears when Chrome closes.
+          Saved to your Downloads folder, yours to keep. This list clears when Chrome closes.
         </p>
       </div>
       {recordings === null ? null : recordings.length === 0 ? (
-        <p style={{ ...MUTED, fontSize: 12 }}>Recordings you save appear here.</p>
+        <p style={{ ...MUTED, fontSize: 12 }}>Recordings and screenshots you save appear here.</p>
       ) : (
         <ul style={{ display: "grid", gap: 8, margin: 0, padding: 0 }}>
           {recordings.map((recording) => (
@@ -140,13 +141,15 @@ function RecordingRow({
   download: chrome.downloads.DownloadItem | undefined;
 }) {
   const saved = recording.state === "saved";
+  const screenshot = recording.kind === "screenshot";
   const missing = saved && download !== undefined && !download.exists;
-  // The file's real name (Chrome may add " (1)"), when it is still a .webm.
+  // The file's real name (Chrome may add " (1)"), when it is still a .webm or .png.
   const name =
-    download?.filename && /\.webm$/i.test(download.filename)
+    download?.filename && /\.(webm|png)$/i.test(download.filename)
       ? basename(download.filename)
       : recording.filename;
   const details = [
+    screenshot ? "Screenshot" : null,
     recording.durationMs !== undefined ? formatDuration(recording.durationMs) : null,
     saved && download?.fileSize ? formatBytes(download.fileSize) : null,
     recording.id.startsWith("copy-") ? "Copy of a shared link" : null,
@@ -188,11 +191,11 @@ function RecordingRow({
         ) : recording.state === "saving" ? (
           <p role="status" style={{ ...MUTED, display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
             <span aria-hidden="true" className="spinner" />
-            Saving video…
+            {screenshot ? "Saving screenshot…" : "Saving video…"}
           </p>
         ) : recording.state === "failed" ? (
           <p role="alert" style={{ ...MUTED, color: "var(--danger)", fontSize: 12 }}>
-            Couldn't save this recording.
+            {screenshot ? "Couldn't save this screenshot." : "Couldn't save this recording."}
           </p>
         ) : missing ? (
           <p style={{ ...MUTED, fontSize: 12 }}>Moved or deleted from Downloads.</p>

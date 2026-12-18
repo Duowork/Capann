@@ -14,7 +14,7 @@
 
 import type { AnnotationObject, Point } from "../shared/types";
 import { pagePoint } from "./page-space";
-import { drawAnnotation } from "./render";
+import { drawAnnotations } from "./render";
 
 export const ZOOM_LEVELS = [1.5, 2, 3] as const;
 export type ZoomLevel = (typeof ZOOM_LEVELS)[number];
@@ -85,7 +85,14 @@ export function drawLens(
   // Annotations magnified about the cursor, redrawn as vectors.
   const s = dpr * zoom;
   ctx.setTransform(s, 0, 0, s, dpr * (cx - zoom * px), dpr * (cy - zoom * py));
-  for (const object of objects) drawAnnotation(ctx, object);
+  // Only the marks under the lens.
+  const reach = radius / zoom;
+  drawAnnotations(ctx, objects, {
+    left: px - reach,
+    top: py - reach,
+    right: px + reach,
+    bottom: py + reach,
+  });
   ctx.restore();
 
   // Rim: white with a dark hairline inside, so it reads on any page.

@@ -84,7 +84,24 @@ export function freeLineHeight(fontSize: number): number {
 
 let measureContext: CanvasRenderingContext2D | null = null;
 
+// Each redraw lays out every text, so measured widths are kept. Cleared when
+// fonts finish loading, since widths can change then.
+const MEASURE_CACHE_LIMIT = 1000;
+const widthCache = new Map<string, number>();
+if (typeof document !== "undefined")
+  document.fonts?.addEventListener("loadingdone", () => widthCache.clear());
+
 function measure(text: string, font: TextFont, fontSize: number): number {
+  const key = `${font}|${fontSize}|${text}`;
+  const cached = widthCache.get(key);
+  if (cached !== undefined) return cached;
+  const width = measureUncached(text, font, fontSize);
+  if (widthCache.size >= MEASURE_CACHE_LIMIT) widthCache.clear();
+  widthCache.set(key, width);
+  return width;
+}
+
+function measureUncached(text: string, font: TextFont, fontSize: number): number {
   if (!measureContext) measureContext = document.createElement("canvas").getContext("2d");
   if (!measureContext) return text.length * fontSize * 0.6;
   measureContext.font = freeTextFont(font, fontSize);

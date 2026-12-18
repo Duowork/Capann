@@ -19,6 +19,7 @@ import {
   requestMagicLink,
   startCheckout,
   startDayCheckout,
+  uploadScreenshot,
 } from "@capann/api-client";
 import type { CheckoutReply, PingReply, RefreshReply, SessionReply } from "@capann/contract";
 import {
@@ -37,6 +38,7 @@ import type {
   BackgroundToRecorderMessage,
   ContentToBackgroundMessage,
   PremiumActionResult,
+  ScreenshotShareResult,
   ShareJobStatus,
   ShareRequest,
   WebsiteToExtensionMessage,
@@ -154,6 +156,33 @@ async function markUnpaid(): Promise<void> {
   if (session) await saveSession({ ...session, paid: false, plan: null });
 }
 
+/**
+ * The screenshot editor's Link: uploads the PNG and remembers the link, which
+ * the page then copies. The server re-checks the subscription; a 402 or 401
+ * updates the stored account the same way a recording's upload does.
+ */
+async function shareScreenshot(dataUrl: string): Promise<ScreenshotShareResult> {
+  const session = await loadSession();
+  if (!session) return { ok: false, error: "Sign in to Capann first.", code: "SIGNED_OUT" };
+  if (!dataUrl.startsWith("data:image/png;")) return { ok: false, error: "That isn't a screenshot." };
+  try {
+    const png = await (await fetch(dataUrl)).blob();
+    const link = await uploadScreenshot(API_URL, session.token, png);
+    await rememberLinks([link]);
+    return { ok: true, link };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await clearSession();
+      return { ok: false, error: "Sign in to Capann again to share links.", code: "SIGNED_OUT" };
+    }
+    if (error instanceof ApiError && error.code === "PAYMENT_REQUIRED") {
+      await markUnpaid();
+      return { ok: false, error: error.message, code: "PAYMENT_REQUIRED" };
+    }
+    return failure(error, "Capann couldn't make a link. Try again.");
+  }
+}
+
 const rememberedLinks = new Set<string>();
 
 /** Relay a share job's progress to its tab, and record what it changed. */
@@ -258,7 +287,9 @@ export function handlePremiumMessage(
       );
     case "premium-open-links":
       // Synchronous: sidePanel.open() needs the click's user gesture.
-      return reply(openSidePanel(sender, "links"));
+      return reply(openSidePanel(sender, "saved"));
+    case "premium-share-screenshot":
+      return reply(shareScreenshot(message.dataUrl));
     case "premium-copy-preference":
       return reply(saveCopyPreference(message.preference).then(accountSummary));
     case "premium-cancel":

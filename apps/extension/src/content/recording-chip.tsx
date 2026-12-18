@@ -11,7 +11,8 @@
  * the Capann panel so they never enter the recording. This file deliberately
  * does NOT use that flag or that host. The chip and its camera preview are
  * part of the tab and are recorded on purpose; they are the presenter's
- * controls and the bottom-right camera bubble.
+ * controls and the camera bubble (bottom right until it is dragged to
+ * another corner).
  *
  * Do not merge the two visibilities. The annotation overlay must stay out of
  * the video; the chip must stay in it. The chip's surface lives in
@@ -20,11 +21,12 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
   ArrowsOutSimpleIcon,
   PauseIcon,
@@ -34,6 +36,7 @@ import {
 } from "@phosphor-icons/react";
 import { annotateBridge } from "./annotate-bridge";
 import { useRememberedChoices } from "./remembered";
+import type { CameraCorner } from "./remembered";
 import type {
   BackgroundToContentMessage,
   ContentToBackgroundMessage,
@@ -59,6 +62,21 @@ const CHIP_CSS = `
   .capann-rec-btn:active:not(:disabled) { background: rgba(255,255,255,0.18); }
   .capann-rec-btn:focus-visible { outline: 2px solid #A78BFA; outline-offset: 2px; }
   .capann-rec-btn:disabled { opacity: 0.35; cursor: default; }
+  .capann-camera-shell {
+    cursor: grab;
+    touch-action: none;
+    transition:
+      width 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      height 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .capann-camera-shell[data-dragging] {
+    cursor: grabbing;
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .capann-camera-shell { transition: none; }
+  }
   .capann-camera-resize {
     opacity: 0;
     pointer-events: none;
@@ -90,6 +108,22 @@ const NEXT_CAMERA_BUBBLE_SIZE: Record<CameraBubbleSize, CameraBubbleSize> = {
   M: "L",
   L: "S",
 };
+
+const CAMERA_MARGIN = 16;
+/** How far the pointer moves before a press on the bubble becomes a drag. */
+const DRAG_THRESHOLD = 4;
+
+function cornerStyle(corner: CameraCorner): CSSProperties {
+  const [vertical, horizontal] = corner.split("-") as ["top" | "bottom", "left" | "right"];
+  return { [vertical]: CAMERA_MARGIN, [horizontal]: CAMERA_MARGIN };
+}
+
+/** The corner nearest a point on screen. */
+function nearestCorner(x: number, y: number): CameraCorner {
+  const vertical = y < window.innerHeight / 2 ? "top" : "bottom";
+  const horizontal = x < window.innerWidth / 2 ? "left" : "right";
+  return `${vertical}-${horizontal}`;
+}
 
 // The chip lives in its own shadow root, so the main overlay's CSS custom
 // properties are not inherited. These literals mirror packages/design/capann.css.
@@ -174,11 +208,7 @@ const styles: Record<string, CSSProperties> = {
   },
   cameraShell: {
     position: "fixed",
-    right: 16,
-    bottom: 16,
     pointerEvents: "auto",
-    transition:
-      "width 180ms cubic-bezier(0.2, 0.8, 0.2, 1), height 180ms cubic-bezier(0.2, 0.8, 0.2, 1)",
   },
   cameraBubble: {
     width: "100%",
@@ -277,6 +307,17 @@ export function RecordingChip() {
   // second click (or the other terminal button) from changing the outcome.
   const [finishing, setFinishing] = useState(false);
   const [cameraSize, setCameraSize] = useState<CameraBubbleSize>("M");
+  const [cameraCorner, setCameraCorner] = useState<CameraCorner>("bottom-right");
+  // Bumped on each drop, so the bubble glides from where it was let go.
+  const [snap, setSnap] = useState(0);
+  const cameraShellRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    dragging: boolean;
+  } | null>(null);
+  const dropRectRef = useRef<DOMRect | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const sessionRef = useRef<string | null>(null);
   const frameCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -284,12 +325,17 @@ export function RecordingChip() {
   const frameSeqRef = useRef(0);
 
   const active = isActiveState(status);
-  // The bubble keeps the size it was last given (remembered.ts), read again as
-  // each recording starts so a size picked in another tab carries over.
-  const applyCameraSize = useCallback((choices: { cameraSize: CameraBubbleSize }) => {
-    setCameraSize(choices.cameraSize);
-  }, []);
-  useRememberedChoices({ cameraSize }, applyCameraSize, active);
+  // The bubble keeps the size and corner it was last given (remembered.ts),
+  // read again as each recording starts so a choice made in another tab
+  // carries over.
+  const applyCamera = useCallback(
+    (choices: { cameraSize: CameraBubbleSize; cameraCorner: CameraCorner }) => {
+      setCameraSize(choices.cameraSize);
+      setCameraCorner(choices.cameraCorner);
+    },
+    [],
+  );
+  useRememberedChoices({ cameraSize, cameraCorner }, applyCamera, active);
   const paused = status.state === "paused";
   const starting = status.state === "starting";
   const nextCameraSize = NEXT_CAMERA_BUBBLE_SIZE[cameraSize];
@@ -389,6 +435,61 @@ export function RecordingChip() {
     }
   }, [hasFrame, drawPreview]);
 
+  // After a drop the bubble is anchored to its new corner; start it where it
+  // was let go and let the transition carry it there (FLIP).
+  useLayoutEffect(() => {
+    const shell = cameraShellRef.current;
+    const from = dropRectRef.current;
+    dropRectRef.current = null;
+    if (!shell || !from) return;
+    shell.style.transform = "";
+    const to = shell.getBoundingClientRect();
+    shell.style.transform = `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
+    shell.getBoundingClientRect(); // commit the start position
+    shell.removeAttribute("data-dragging");
+    shell.style.transform = "";
+  }, [snap]);
+
+  const onCameraPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if ((event.target as Element).closest(".capann-camera-resize")) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      dragging: false,
+    };
+  };
+
+  const onCameraPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.dragging) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      drag.dragging = true;
+      event.currentTarget.setAttribute("data-dragging", "");
+    }
+    event.currentTarget.style.transform = `translate(${dx}px, ${dy}px)`;
+  };
+
+  const endCameraDrag = (event: ReactPointerEvent<HTMLDivElement>, drop: boolean) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    if (!drag.dragging) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    dropRectRef.current = rect;
+    if (drop) {
+      setCameraCorner(
+        nearestCorner(rect.left + rect.width / 2, rect.top + rect.height / 2),
+      );
+    }
+    setSnap((count) => count + 1);
+  };
+
   // The worker broadcasts a status once per second while recording, but the
   // chip's clock ticks locally so the seconds stay smooth between messages.
   useEffect(() => {
@@ -425,6 +526,47 @@ export function RecordingChip() {
   return (
     <>
       <style>{CHIP_CSS}</style>
+      {hasFrame && (
+        <div
+          ref={cameraShellRef}
+          className="capann-camera-shell"
+          style={{
+            ...styles.cameraShell,
+            ...cornerStyle(cameraCorner),
+            width: CAMERA_BUBBLE_SIZES[cameraSize],
+            height: CAMERA_BUBBLE_SIZES[cameraSize],
+          }}
+          onPointerDown={onCameraPointerDown}
+          onPointerMove={onCameraPointerMove}
+          onPointerUp={(event) => endCameraDrag(event, true)}
+          onPointerCancel={(event) => endCameraDrag(event, false)}
+        >
+          <div style={styles.cameraBubble}>
+            <canvas
+              ref={frameCanvasRef}
+              width={480}
+              height={270}
+              role="img"
+              aria-label="Camera preview. Drag to move it to another corner."
+              style={styles.cameraImage}
+            />
+          </div>
+          <button
+            type="button"
+            className="capann-camera-resize"
+            style={styles.cameraResize}
+            onClick={() =>
+              setCameraSize((size) => NEXT_CAMERA_BUBBLE_SIZE[size])
+            }
+            aria-label={`Camera size ${cameraSize}. Switch to ${nextCameraSize}.`}
+            title={`Camera size ${cameraSize} — click for ${nextCameraSize}`}
+          >
+            <ArrowsOutSimpleIcon size={13} weight="bold" />
+            <span>{cameraSize}</span>
+          </button>
+        </div>
+      )}
+      {/* After the bubble, so a bubble in a left corner never covers the controls. */}
       <div style={styles.dock}>
         {annotate.available && (
           <button
@@ -507,40 +649,6 @@ export function RecordingChip() {
           </ChipButton>
         </div>
       </div>
-      {hasFrame && (
-        <div
-          className="capann-camera-shell"
-          style={{
-            ...styles.cameraShell,
-            width: CAMERA_BUBBLE_SIZES[cameraSize],
-            height: CAMERA_BUBBLE_SIZES[cameraSize],
-          }}
-        >
-          <div style={styles.cameraBubble}>
-            <canvas
-              ref={frameCanvasRef}
-              width={480}
-              height={270}
-              role="img"
-              aria-label="Camera preview"
-              style={styles.cameraImage}
-            />
-          </div>
-          <button
-            type="button"
-            className="capann-camera-resize"
-            style={styles.cameraResize}
-            onClick={() =>
-              setCameraSize((size) => NEXT_CAMERA_BUBBLE_SIZE[size])
-            }
-            aria-label={`Camera size ${cameraSize}. Switch to ${nextCameraSize}.`}
-            title={`Camera size ${cameraSize} — click for ${nextCameraSize}`}
-          >
-            <ArrowsOutSimpleIcon size={13} weight="bold" />
-            <span>{cameraSize}</span>
-          </button>
-        </div>
-      )}
     </>
   );
 }

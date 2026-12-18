@@ -278,7 +278,7 @@ function StylingLocked({
       <div>
         <h2 style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>Screenshot style</h2>
         <p style={{ ...MUTED, fontSize: 11 }}>
-          Without Premium, screenshots are saved as they are, with no frame.
+          Without Premium, screenshots are saved as they are, with no frame, and aren't shared as links.
         </p>
       </div>
       <div

@@ -259,10 +259,19 @@ export type PremiumActionResult =
   | { ok: false; error: string; retryAfter?: number };
 
 /**
- * Tabs of the side panel. "screenshot" and "links" exist only in the premium
- * build; "recordings" and "settings" are in every build.
+ * Tabs of the side panel. "screenshot" exists only in the premium build;
+ * "saved" (links with Premium, and files saved to this computer) and
+ * "settings" are in every build.
  */
-export type SidePanelSection = "screenshot" | "links" | "recordings" | "settings";
+export type SidePanelSection = "screenshot" | "saved" | "settings";
+
+/**
+ * The answer to `premium-share-screenshot`: the new link, or why there is none.
+ * `code` says when the account changed (the page then re-reads it).
+ */
+export type ScreenshotShareResult =
+  | { ok: true; link: ShareLink }
+  | { ok: false; error: string; code?: "PAYMENT_REQUIRED" | "SIGNED_OUT" };
 
 export type BackgroundToContentMessage =
   | { kind: "toggle-capann-ui" }
@@ -333,8 +342,10 @@ export type ContentToBackgroundMessage =
   | { kind: "premium-sign-in"; email: string }
   | { kind: "premium-sign-out" }
   | { kind: "premium-upgrade" }
-  /** Premium: opens the side panel on its Links tab. */
+  /** Premium: opens the side panel on its Saved tab (links and saved files). */
   | { kind: "premium-open-links" }
+  /** Premium: shares the screenshot being edited (a PNG data URL) as a link. */
+  | { kind: "premium-share-screenshot"; dataUrl: string }
   /** Premium: "Keep a copy" in the side panel's Settings tab. */
   | { kind: "premium-copy-preference"; preference: CopyPreference }
   /** Premium: "Yes, I'm sure" to cancelling. Answered with PremiumActionResult. */

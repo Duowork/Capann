@@ -1,8 +1,9 @@
 /**
- * player-dialog.tsx — session playback for the Links tab (Premium).
+ * player-dialog.tsx — playback for links in the Saved tab (Premium).
  *
- * "Play" on a link opens this modal with the recording in a plain HTML5
- * <video>, streamed from the link itself (the API serves byte ranges). A
+ * "Play" on a recording's link opens this modal with the recording in a plain
+ * HTML5 <video>, streamed from the link itself (the API serves byte ranges);
+ * "View" on a screenshot's link shows the image in the same modal. A
  * native <dialog> opened with showModal() traps focus and closes on Esc; focus
  * goes back to the Play button afterwards.
  *
@@ -15,6 +16,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, SyntheticEvent } from "react";
 import { ArrowSquareOutIcon, XIcon } from "@phosphor-icons/react";
+import { linkKind } from "@capann/contract";
 import type { ShareLink } from "../shared/types";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -39,6 +41,8 @@ export function PlayerDialog({ link, onClose }: { link: ShareLink; onClose: () =
   const fixingRef = useRef(false);
   const [failed, setFailed] = useState(false);
   const titleId = `player-${link.id}`;
+  const screenshot = linkKind(link.url) === "screenshot";
+  const what = screenshot ? "Screenshot" : "Recording";
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -88,7 +92,7 @@ export function PlayerDialog({ link, onClose }: { link: ShareLink; onClose: () =
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
         <h2 id={titleId} style={{ margin: 0, fontSize: 13, fontWeight: 500, flex: 1, minWidth: 0 }}>
-          Recording from {dateFormat.format(new Date(link.uploadedAt))}
+          {what} from {dateFormat.format(new Date(link.uploadedAt))}
         </h2>
         <a
           href={link.url}
@@ -113,8 +117,24 @@ export function PlayerDialog({ link, onClose }: { link: ShareLink; onClose: () =
       </div>
       {failed ? (
         <p role="alert" style={{ margin: "24px 8px", color: "var(--danger)", fontSize: 12 }}>
-          This recording can't play here. Open it in a new tab instead.
+          {screenshot
+            ? "This screenshot can't show here. Open it in a new tab instead."
+            : "This recording can't play here. Open it in a new tab instead."}
         </p>
+      ) : screenshot ? (
+        <img
+          src={link.url}
+          alt={`Screenshot shared ${dateFormat.format(new Date(link.uploadedAt))}`}
+          onError={() => setFailed(true)}
+          style={{
+            display: "block",
+            width: "100%",
+            maxHeight: "70vh",
+            objectFit: "contain",
+            borderRadius: 12,
+            background: "#000",
+          }}
+        />
       ) : (
         <video
           src={link.url}

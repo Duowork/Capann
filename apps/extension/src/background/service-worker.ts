@@ -520,8 +520,9 @@ async function onDownloadFinished(downloadId: number, ok: boolean): Promise<void
   const entry = await findRecording((item) => item.downloadId === downloadId);
   if (entry && entry.state === "saving") {
     await updateRecording(entry.id, { state: ok ? "saved" : "failed" });
-    // Premium copies report through their share card instead.
-    if (!entry.id.startsWith("copy-"))
+    // Premium copies report through their share card instead, and a screenshot
+    // has no recording status: one would end a recording in progress.
+    if (!entry.id.startsWith("copy-") && entry.kind !== "screenshot")
       reportSaveResult(
         entry,
         ok
@@ -1020,11 +1021,18 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
     if (message.kind === "download-png") {
-      chrome.downloads.download({
-        url: message.dataUrl,
-        filename: message.filename,
-        saveAs: false,
-      });
+      // Listed under "On this computer" in the side panel's Saved tab.
+      void chrome.downloads
+        .download({ url: message.dataUrl, filename: message.filename, saveAs: false })
+        .then((downloadId) => {
+          const id = `shot-${downloadId}`;
+          return updateRecording(id, {
+            kind: "screenshot",
+            filename: message.filename,
+            state: "saving",
+          }).then(() => trackRecordingDownload(id, downloadId));
+        })
+        .catch(() => undefined);
       return false;
     }
     if (message.kind === "record-start") {

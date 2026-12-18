@@ -181,6 +181,24 @@ export function annotationBounds(ann: AnnotationObject): Bounds {
   };
 }
 
+// Marks are never changed in place (an edit makes a new object), so a mark's
+// bounds hold for as long as the object exists.
+const boundsCache = new WeakMap<AnnotationObject, Bounds>();
+
+/**
+ * `annotationBounds`, kept per mark. Comments are worked out each time: an
+ * automatically placed bubble follows the viewport it is laid out in.
+ */
+export function cachedBounds(ann: AnnotationObject): Bounds {
+  if (ann.type === "text") return annotationBounds(ann);
+  let bounds = boundsCache.get(ann);
+  if (!bounds) {
+    bounds = annotationBounds(ann);
+    boundsCache.set(ann, bounds);
+  }
+  return bounds;
+}
+
 /** Whether two bounds overlap (touching counts). */
 export function boundsIntersect(a: Bounds, b: Bounds): boolean {
   return a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
@@ -500,6 +518,19 @@ export function hitTest(point: Point, ann: AnnotationObject): boolean {
   const tolerance = Math.max(10, ann.strokeWidth);
   // Shapes are tested in their own unrotated frame.
   point = toLocal(point, ann);
+  // Strokes and arrows are long polylines: rule out a point beyond their
+  // bounds first. A curve stays inside its points' box, so this never
+  // misses a hit.
+  if (ann.type === "pencil" || ann.type === "highlighter" || ann.type === "arrow") {
+    const b = cachedBounds(ann);
+    if (
+      point.x < b.left - tolerance ||
+      point.x > b.right + tolerance ||
+      point.y < b.top - tolerance ||
+      point.y > b.bottom + tolerance
+    )
+      return false;
+  }
   switch (ann.type) {
     case "pencil":
     case "highlighter":

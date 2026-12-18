@@ -252,8 +252,12 @@ export function CapannShell({
             aria-live="polite"
             style={{ flex: 1, minWidth: 0, pointerEvents: "none" }}
           >
+            {/* Keyed by the text, so each new title (a hovered tool's name)
+                fades in with the design's morph timing instead of snapping. */}
             {title.toLowerCase() !== "capann" && (
-              <strong style={{ fontSize: 15 }}>{title}</strong>
+              <strong key={title} className="capann-title-in" style={{ display: "block", fontSize: 15 }}>
+                {title}
+              </strong>
             )}
           </div>
 
@@ -272,7 +276,9 @@ export function CapannShell({
               pointerEvents: "none",
             }}
           >
-            {subtitle}
+            <span key={subtitle} className="capann-title-in" style={{ display: "block" }}>
+              {subtitle}
+            </span>
           </div>
         )}
         </div>
@@ -380,6 +386,23 @@ export function CapannShell({
             opacity: 1;
             transform: none;
           }
+        }
+        /* Header title and caption: 180ms, --ease-morph (design tokens). */
+        .capann-title-in {
+          animation: titleIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+        }
+        @keyframes titleIn {
+          from {
+            opacity: 0;
+            transform: translateY(2px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .capann-title-in { animation: none; }
         }
         @keyframes pulseDot {
           0%, 100% {

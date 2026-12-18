@@ -4,10 +4,12 @@
  * Tabs keep the panel's jobs apart:
  *
  * - Screenshot (premium build): the screenshot frame style (style-panel.tsx),
- *   or sign-in and upgrade without a paid account (styling is Premium)
- * - Links (premium build): shared recordings with playback (links-panel.tsx)
- * - Recordings (every build): recordings saved to this computer this
- *   session, "Saving video…" until each is written (recordings-panel.tsx)
+ *   or sign-in and upgrade without a paid account (styling and links are
+ *   Premium)
+ * - Saved (every build): with Premium, links to screenshots and recordings,
+ *   with playback (links-panel.tsx); then what was saved to this computer
+ *   this session, recordings and screenshots, "Saving video…" until each is
+ *   written (recordings-panel.tsx)
  * - Settings (every build): preferences such as the recording countdown
  *   (settings-panel.tsx)
  *
@@ -29,18 +31,27 @@ import { SettingsPanel } from "./settings-panel";
 import { ScreenshotStylePanel } from "./style-panel";
 
 const TABS: { id: SidePanelSection; label: string }[] = [
-  ...(PREMIUM_ENABLED
-    ? [
-        { id: "screenshot" as const, label: "Screenshot" },
-        { id: "links" as const, label: "Links" },
-      ]
-    : []),
-  { id: "recordings", label: "Recordings" },
+  ...(PREMIUM_ENABLED ? [{ id: "screenshot" as const, label: "Screenshot" }] : []),
+  { id: "saved", label: "Saved" },
   { id: "settings", label: "Settings" },
 ];
 
 function available(value: unknown): SidePanelSection | null {
+  // Links and Recordings were merged into Saved; a stored older choice lands there.
+  if (value === "links" || value === "recordings") return "saved";
   return TABS.some((tab) => tab.id === value) ? (value as SidePanelSection) : null;
+}
+
+/** Links first (Premium build), then the files saved to this computer. */
+function SavedPanel() {
+  if (!PREMIUM_ENABLED) return <RecordingsPanel />;
+  return (
+    <LinksPanel>
+      <div style={{ marginTop: 24, paddingTop: 16, borderTop: "1px solid var(--border-hairline)" }}>
+        <RecordingsPanel />
+      </div>
+    </LinksPanel>
+  );
 }
 
 function SidePanelApp() {
@@ -131,12 +142,10 @@ function SidePanelApp() {
       >
         {section === "settings" ? (
           <SettingsPanel />
-        ) : section === "recordings" ? (
-          <RecordingsPanel />
-        ) : PREMIUM_ENABLED && section === "links" ? (
-          <LinksPanel />
+        ) : section === "saved" ? (
+          <SavedPanel />
         ) : PREMIUM_ENABLED ? (
-          <ScreenshotStylePanel onOpenLinks={() => choose("links")} />
+          <ScreenshotStylePanel onOpenLinks={() => choose("saved")} />
         ) : null}
       </section>
     </main>

@@ -29,6 +29,23 @@ import {
 } from "./text-bubble";
 import { clearCanvas } from "./page-space";
 import { drawFreeText } from "./free-text";
+import { boundsIntersect, cachedBounds, shapeRotation } from "./geometry";
+import type { Bounds } from "./geometry";
+
+// A stroke's path is built once; marks never change in place.
+const strokePaths = new WeakMap<StrokeAnnotation, Path2D>();
+
+function strokePath(ann: StrokeAnnotation): Path2D {
+  let path = strokePaths.get(ann);
+  if (!path) {
+    path = new Path2D();
+    const [first, ...rest] = ann.points;
+    path.moveTo(first!.x, first!.y);
+    for (const p of rest) path.lineTo(p.x, p.y);
+    strokePaths.set(ann, path);
+  }
+  return path;
+}
 
 function drawStroke(
   ctx: CanvasRenderingContext2D,
@@ -41,11 +58,7 @@ function drawStroke(
   ctx.strokeStyle = ann.color;
   ctx.lineWidth = ann.strokeWidth;
   ctx.globalAlpha = ann.type === "highlighter" ? 0.35 : 1;
-  ctx.beginPath();
-  const [first, ...rest] = ann.points;
-  ctx.moveTo(first!.x, first!.y);
-  for (const p of rest) ctx.lineTo(p.x, p.y);
-  ctx.stroke();
+  ctx.stroke(strokePath(ann));
   ctx.restore();
 }
 
@@ -301,6 +314,67 @@ export function drawAnnotation(
   }
 }
 
+/**
+ * Everything a mark paints, with room for its line width, arrow head, and a
+ * comment's tail and shadow. Rotated shapes get the circle around them.
+ */
+function paintedBounds(ann: AnnotationObject): Bounds {
+  let { left, top, right, bottom } = cachedBounds(ann);
+  if (ann.type === "text") {
+    left = Math.min(left, ann.position.x);
+    top = Math.min(top, ann.position.y);
+    right = Math.max(right, ann.position.x);
+    bottom = Math.max(bottom, ann.position.y);
+  }
+  if (shapeRotation(ann)) {
+    const cx = (left + right) / 2;
+    const cy = (top + bottom) / 2;
+    const r = Math.hypot(right - left, bottom - top) / 2;
+    left = cx - r;
+    right = cx + r;
+    top = cy - r;
+    bottom = cy + r;
+  }
+  const pad = 40 + ann.strokeWidth * 4;
+  return { left: left - pad, top: top - pad, right: right + pad, bottom: bottom + pad };
+}
+
+/** The part of the drawing space a context's canvas shows. */
+function visibleArea(ctx: CanvasRenderingContext2D): Bounds | null {
+  const matrix = ctx.getTransform();
+  if (!matrix.is2D || matrix.a * matrix.d - matrix.b * matrix.c === 0) return null;
+  const inverse = matrix.inverse();
+  const { width, height } = ctx.canvas;
+  const corners = [
+    [0, 0],
+    [width, 0],
+    [0, height],
+    [width, height],
+  ].map(([x, y]) => inverse.transformPoint(new DOMPoint(x, y)));
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  return {
+    left: Math.min(...xs),
+    top: Math.min(...ys),
+    right: Math.max(...xs),
+    bottom: Math.max(...ys),
+  };
+}
+
+/**
+ * Draw the marks that reach `area` (by default, what the canvas shows), in
+ * order. Marks off screen are skipped, so a redraw costs what is visible.
+ */
+export function drawAnnotations(
+  ctx: CanvasRenderingContext2D,
+  objects: readonly AnnotationObject[],
+  area: Bounds | null = visibleArea(ctx),
+): void {
+  for (const obj of objects) {
+    if (!area || boundsIntersect(paintedBounds(obj), area)) drawAnnotation(ctx, obj);
+  }
+}
+
 export function redrawAll(
   ctx: CanvasRenderingContext2D,
   objects: AnnotationObject[],
@@ -308,5 +382,5 @@ export function redrawAll(
   // The context carries a scroll offset (page-space.ts), so clear the whole
   // bitmap rather than a rectangle in the current transform.
   clearCanvas(ctx);
-  for (const obj of objects) drawAnnotation(ctx, obj);
+  drawAnnotations(ctx, objects);
 }

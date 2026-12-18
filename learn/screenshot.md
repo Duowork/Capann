@@ -10,11 +10,13 @@ described below.
 
 ```
 Mark screen, Screenshot tool active
-  select    ScreenshotSelector: drag a box (Enter / "Whole screen" = everything;
-            Esc, Cancel, or clicking the tool again = turn the tool off)
+  select    ScreenshotSelector: drag a box, then move or resize it (8 handles)
+            or draw another; "Capture" / Enter takes it (Enter / "Whole screen"
+            before there is a box = everything; Esc, Cancel, or clicking the
+            tool again = turn the tool off)
   capturing captureTab(): overlay hidden, visible tab captured, overlay restored
   edit      ScreenshotStage under the canvases; tools draw in image space
-  export    renderScreenshot(): frame + image + annotations at capture resolution → Copy / Save
+  export    renderScreenshot(): frame + image + annotations at capture resolution → Link / Save
 Back: screenshot discarded, back to Mark screen with the page's annotations
   untouched and the tool and draw mode from before Screenshot was chosen
 Close: screenshot discarded, Capann closed
@@ -92,24 +94,32 @@ are scaled by hand, so all three match. The editor adds two preview-only touches
 a checkerboard under a transparent background, and a hairline at the export's
 edge so a dark frame reads against the dark backdrop.
 
-## Copy and Save
+## Link and Save
 
-Both render a fresh canvas at the capture's resolution. **Save** sends a PNG data
-URL to the worker's `download-png`. **Copy** calls `navigator.clipboard.write`
-inside the click, with a promise of the PNG, because the clipboard needs the
-click's user activation; it is offered only on secure pages, where the
-async clipboard exists.
+Both render a fresh canvas at the capture's resolution. **Save** sends a PNG
+data URL to the worker's `download-png`, which lists the file under "On this
+computer" in the side panel's Saved tab. (There was a Copy button, which put
+the image on the clipboard; it was removed.)
+
+**Link** (Premium) sends the PNG data URL to the worker
+(`premium-share-screenshot`), which uploads it with the session
+(`uploadScreenshot` in `@capann/api-client`; the page can't reach the API) and
+remembers the link. The page then copies the link with `clipboard.writeText`;
+if the tab lost focus meanwhile, it says the link is waiting in Saved. The link
+is the PNG itself, served by the API for 7 days like a recording. Without
+Premium, Link shows a lock and opens the Screenshot tab's sign-in and upgrade;
+the free build has no Link button.
 
 ## Side panel
 
-The side panel ships in every build. The free build's shows only Settings; the
-premium build's is organised as tabs, so screenshot styling never mixes with
-links or settings:
+The side panel ships in every build. The free build's shows Saved (files saved
+to this computer) and Settings; the premium build's is organised as tabs, so
+screenshot styling never mixes with links or settings:
 
 | Tab | Without Premium | With Premium | File |
 |---|---|---|---|
 | Screenshot | Explains styling is Premium; sign-in and upgrade (`AccountSection`) | The style controls | `sidepanel/style-panel.tsx` |
-| Links | Links saved in this browser | Every live link, with playback | `sidepanel/links-panel.tsx` |
+| Saved | Links saved in this browser, then "On this computer" (every build) | Every live link, screenshots and recordings, with playback; then "On this computer" | `sidepanel/links-panel.tsx`, `sidepanel/recordings-panel.tsx` |
 | Settings | The recording countdown (every build) | The countdown, Keep a copy, and what is paid for with Cancel Premium | `sidepanel/settings-panel.tsx` |
 
 The Screenshot tab re-checks the account when it opens and on focus, so an
@@ -120,7 +130,7 @@ gesture). The panel follows that key while open.
 
 **The Screenshot tab is gated** (for a paid account). Its controls appear only while the window's
 active tab has a screenshot open; otherwise it shows "No screenshot open", even
-when reached from the Links tab. `useScreenshotOpen` (style-panel.tsx) asks the
+when reached from the Saved tab. `useScreenshotOpen` (style-panel.tsx) asks the
 page with `screenshot-editing-query` when the panel opens and whenever the
 active tab changes or reloads, and the page broadcasts `screenshot-editing`
 when its editor opens or closes. The broadcast happens only on a change, so an
