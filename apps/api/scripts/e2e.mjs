@@ -232,6 +232,23 @@ ok(res.status === 404, "unknown id -> 404");
 res = await fetch(`${BASE}/r/../owners/x`);
 ok(res.status === 404, "path tricks -> 404", res.status);
 
+// --- Screenshots: PNG through the single upload, served as image/png
+const png = Buffer.alloc(40_000, 3);
+png.write("89504e470d0a1a0a", 0, "hex");
+r = await call("POST", "/api/upload", { token: session, body: png, headers: { "content-type": "image/png" } });
+ok(r.status === 201 && /\/r\/[0-9a-f-]{36}\.png$/.test(r.data.url) && r.data.size === png.length, "screenshot upload -> 201 .png link", r.data.url);
+const shot = r.data;
+ok((Date.parse(shot.expiresAt) - Date.parse(shot.uploadedAt)) / 86400000 === 7, "screenshot link expires after 7 days");
+res = await fetch(shot.url);
+buf = Buffer.from(await res.arrayBuffer());
+ok(res.status === 200 && buf.equals(png) && res.headers.get("content-type") === "image/png" && res.headers.get("x-content-type-options") === "nosniff", "GET screenshot returns the PNG");
+r = await call("POST", "/api/upload", { token: session, body: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"), headers: { "content-type": "image/svg+xml" } });
+ok(r.status === 415 && r.data.error.code === "UNSUPPORTED_TYPE", "SVG refused", r.status);
+r = await call("POST", "/api/upload", { token: session, body: Buffer.alloc(25 * 1024 * 1024 + 1, 1), headers: { "content-type": "image/png" } });
+ok(r.status === 413 && r.data.error.code === "BODY_TOO_LARGE", "screenshot over 25 MiB refused", r.status);
+r = await call("POST", "/api/upload/multipart", { token: session, json: { contentType: "image/png" } });
+ok(r.status === 415, "multipart is for videos only", r.status);
+
 // --- Multipart
 r = await call("POST", "/api/upload/multipart", { token: session, json: { contentType: "video/webm" } });
 ok(r.status === 201 && r.data.uploadToken && r.data.partSize === 10 * 1024 * 1024, "multipart create", r.status);
@@ -257,7 +274,8 @@ ok(res.status === 200 && buf.equals(big), "multipart object round-trips byte-for
 
 // --- Link recovery
 r = await call("GET", "/api/links/list", { token: session });
-ok(r.status === 200 && r.data.items.length === 2, "session can list own links", r.data.items?.length);
+ok(r.status === 200 && r.data.items.length === 3, "session can list own links", r.data.items?.length);
+ok(r.data.items.some((i) => i.id === shot.id && i.url.endsWith(".png")), "the screenshot is listed with the recordings");
 r = await call("POST", "/api/auth/magic-link", { json: { email, purpose: "links" } });
 ok(r.status === 202, "links email accepted (2nd email this window)");
 const linksLink = await linkFromLog("links");
@@ -265,7 +283,7 @@ ok(linksLink.startsWith("http://localhost:5173/view-my-links?token="), "recovery
 const linksToken = new URL(linksLink).searchParams.get("token");
 r = await call("GET", "/api/links/list", { token: linksToken });
 const items = r.data.items ?? [];
-ok(r.status === 200 && items.length === 2 && items.every((i) => i.remainingSeconds > 7 * 86400 - 120), "recovery token lists 2 links with ~7d left");
+ok(r.status === 200 && items.length === 3 && items.every((i) => i.remainingSeconds > 7 * 86400 - 120), "recovery token lists 3 links with ~7d left");
 ok(items[0].id === multi.id, "newest first");
 r = await call("GET", "/api/links/list", { token: linksToken });
 ok(r.status === 200, "recovery token reusable for page reloads");

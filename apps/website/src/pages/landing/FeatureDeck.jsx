@@ -58,11 +58,11 @@ const PANELS = [
     tall: true,
     premium: true,
     pairs: [
-      ['Link sharing', 'Stop recording and the link is copied.'],
+      ['Link sharing', 'Screenshots and recordings, cleared in 7 days.'],
       ['Longer recordings', 'Keep going past the free 3 minutes.'],
       ['Marks that scroll', 'They move with the page as you scroll.'],
       ['Styled screenshots', 'Backgrounds, padding, corners, and shadows.'],
-      ['Video playback', 'Watch any recording from your list of links.'],
+      ['Playback', 'Open any link from your list in one click.'],
     ],
   },
 ]

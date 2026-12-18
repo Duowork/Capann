@@ -33,10 +33,10 @@ const DAY_FEATURES = [
 const PREMIUM_FEATURES = [
   'Everything in Free',
   'Recordings longer than 3 minutes',
-  'Recordings as links, copied when you stop',
-  'Anyone can watch, no account needed',
+  'Screenshots and recordings as links, copied for you',
+  'Anyone can open them, no account needed',
   'Play back any link in one click',
-  'Links last seven days',
+  'Links clear themselves after seven days',
   'Marks that scroll with the page',
   'Styled screenshots',
 ]

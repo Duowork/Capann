@@ -8,8 +8,11 @@ export type { LinkInfo };
 /**
  * R2 layout
  *
- *   recordings/<uuid>.<ext>          the video. customMetadata.owner = email
- *   owners/<sha256(email)>/<uuid>.<ext>   empty index marker, one per recording
+ *   recordings/<uuid>.<ext>          the video or screenshot. customMetadata.owner = email
+ *   owners/<sha256(email)>/<uuid>.<ext>   empty index marker, one per link
+ *
+ * Screenshots (`.png`) live beside the videos under the same prefixes, so the
+ * same index, lifecycle rule, listing, and 7-day check cover them.
  *
  * Public links only ever contain `<uuid>.<ext>`: a random v4 UUID (122 random
  * bits from a CSPRNG), so they can't be guessed or enumerated, and they say
@@ -26,12 +29,21 @@ export type { LinkInfo };
 export const RECORDING_PREFIX = "recordings/";
 export const INDEX_PREFIX = "owners/";
 
-/** Content types accepted for upload, and the extension each is stored with. */
+/** Video types accepted for upload, and the extension each is stored with. */
 export const VIDEO_TYPES: Record<string, string> = {
   "video/webm": "webm",
   "video/mp4": "mp4",
 };
-const TYPE_FOR_EXTENSION: Record<string, string> = { webm: "video/webm", mp4: "video/mp4" };
+/**
+ * Screenshots: PNG only. Never SVG or HTML, which could run script when the
+ * link is opened from the API's origin.
+ */
+export const IMAGE_TYPES: Record<string, string> = { "image/png": "png" };
+const TYPE_FOR_EXTENSION: Record<string, string> = {
+  webm: "video/webm",
+  mp4: "video/mp4",
+  png: "image/png",
+};
 
 /** `video/webm;codecs=vp9,opus` -> `video/webm`. */
 export function baseContentType(header: string | null): string {
@@ -48,7 +60,7 @@ export function recordingKey(id: string, ext: string): string {
 
 /** Parses the public `<uuid>.<ext>` name. Null for anything else. */
 export function parseRecordingName(name: string): { id: string; ext: string } | null {
-  const match = /^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(webm|mp4)$/.exec(
+  const match = /^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(webm|mp4|png)$/.exec(
     name,
   );
   return match ? { id: match[1]!, ext: match[2]! } : null;
