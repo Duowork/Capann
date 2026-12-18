@@ -160,12 +160,34 @@ function measureText(text: string, fontSize: number): number {
   return measureContext.measureText(text).width;
 }
 
+// Wrapping measures text many times over, and every redraw (each scroll
+// frame) lays out every comment, so results are kept. Cleared when fonts
+// finish loading, since widths can change then.
+const WRAP_CACHE_LIMIT = 500;
+const wrapCache = new Map<string, readonly string[]>();
+if (typeof document !== "undefined")
+  document.fonts?.addEventListener("loadingdone", () => wrapCache.clear());
+
 /**
  * Greedy word wrap that also breaks unbroken words and preserves explicit
  * blank lines. Mirrors the textarea's wrapping closely enough that the
  * committed bubble keeps the same line count as the composer.
  */
 export function wrapBubbleText(
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+): string[] {
+  const key = `${fontSize}|${maxWidth}|${text}`;
+  const cached = wrapCache.get(key);
+  if (cached) return [...cached];
+  const lines = wrapUncached(text, maxWidth, fontSize);
+  if (wrapCache.size >= WRAP_CACHE_LIMIT) wrapCache.clear();
+  wrapCache.set(key, lines);
+  return [...lines];
+}
+
+function wrapUncached(
   text: string,
   maxWidth: number,
   fontSize: number,

@@ -3,11 +3,11 @@ import { HttpError } from "../http";
 import { expiresAtMs, parseRecordingName, recordingKey } from "../storage";
 
 function gone(): HttpError {
-  return new HttpError(410, "LINK_EXPIRED", "This recording has expired.");
+  return new HttpError(410, "LINK_EXPIRED", "This link has expired.");
 }
 
 function notFound(): HttpError {
-  return new HttpError(404, "NOT_FOUND", "This recording doesn't exist or has expired.");
+  return new HttpError(404, "NOT_FOUND", "This link doesn't exist or has expired.");
 }
 
 function baseHeaders(object: R2Object, now: number): Headers {
@@ -34,7 +34,8 @@ function contentRange(range: R2Range, size: number): { start: number; end: numbe
 }
 
 /**
- * GET|HEAD /r/:id.:ext — public playback of an unguessable link.
+ * GET|HEAD /r/:id.:ext — public playback of an unguessable link: a video, or
+ * a screenshot's PNG.
  *
  * Served by the Worker rather than a public bucket so links stop working at
  * exactly 7 days (lifecycle deletion can lag by up to a day) and so video

@@ -1,23 +1,31 @@
 /**
- * Recordings saved to this computer in this browser session: the side panel's
- * Recordings tab. The service worker writes them; the side panel reads them.
+ * Recordings and screenshots saved to this computer in this browser session:
+ * "On this computer" in the side panel's Saved tab. The service worker writes
+ * them; the side panel reads them.
  *
  * A recording is "saving" from Stop (while the recorder finishes the file and
  * Chrome writes it to Downloads) until its download completes, or `waiting`
  * as well if Chrome holds the download for an answer in its bubble. Kept in
  * `chrome.storage.session`, so the list clears when Chrome closes and survives
  * the worker being stopped, which can happen while a long file is written.
- * Premium's "save a copy" downloads are listed too (`copy-<downloadId>`).
+ * Premium's "save a copy" downloads are listed too (`copy-<downloadId>`), and
+ * so are saved screenshots and PNG exports (`shot-<downloadId>`, `kind:
+ * "screenshot"`). Only recordings ever report a status to the page.
  */
 
 export const RECORDINGS_KEY = "capann_recordings";
-const MAX_RECORDINGS = 20;
+const MAX_RECORDINGS = 40;
 
 export type LocalRecordingState = "saving" | "saved" | "failed";
 
 export interface LocalRecording {
-  /** The recording's session id, or `copy-<downloadId>` for a Premium copy. */
+  /**
+   * The recording's session id, `copy-<downloadId>` for a Premium copy, or
+   * `shot-<downloadId>` for a screenshot.
+   */
   id: string;
+  /** Absent on recordings (entries written before screenshots were listed). */
+  kind?: "recording" | "screenshot";
   /** The name Capann asked for; Chrome may add " (1)" (see the download). */
   filename: string;
   state: LocalRecordingState;

@@ -25,7 +25,7 @@ only server-side state is:
 | What | Where | Written by |
 |---|---|---|
 | Is this email paying? | KV `sub:<email>`: its subscriptions and bought days by id, with state and period end | Bachs webhook only |
-| Recordings | R2 `recordings/<uuid>.<ext>` | uploads |
+| Recordings and screenshots | R2 `recordings/<uuid>.<ext>` (`.png` for a screenshot) | uploads |
 | Which recordings are whose | R2 `owners/<sha256(email)>/<uuid>.<ext>` (empty markers) | uploads |
 | Rate-limit counters, used login links | `RateLimiter` Durable Object | magic-link, verify |
 

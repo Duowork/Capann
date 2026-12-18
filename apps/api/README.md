@@ -45,13 +45,13 @@ All bodies are JSON unless noted. Errors are
 | `POST /api/checkout` | session | → `{ url }` a new Bachs checkout for the signed-in email. `409 ALREADY_PAID` when the address has a subscription (days bought once don't count); 10 per 15 min |
 | `POST /api/checkout/days` | session | `{ days }` (2–30, whole) → `{ url }` a new Bachs checkout for Pay-per-day, paid once, for the signed-in address. `409 ALREADY_PAID` when it has a subscription: days can be bought once it ends. `400 INVALID_DAYS`; 10 per address per 15 min, with `/api/checkout` |
 | `POST /api/webhooks/bachs` | Bachs signature | Bachs event → `{ received, applied }` |
-| `POST /api/upload` | session + paid | raw video body, `Content-Type: video/webm` or `video/mp4`, `Content-Length` required, ≤ `MAX_UPLOAD_BYTES` → `201 { id, url, size, uploadedAt, expiresAt }` |
+| `POST /api/upload` | session + paid | raw video body, `Content-Type: video/webm` or `video/mp4`, or a screenshot, `image/png` (≤ 25 MiB, `MAX_SCREENSHOT_BYTES`; PNG only, never SVG or HTML), `Content-Length` required, ≤ `MAX_UPLOAD_BYTES` → `201 { id, url, size, uploadedAt, expiresAt }` |
 | `POST /api/upload/multipart` | session + paid | `{ contentType }` → `201 { uploadToken, partSize, maxParts, expiresAt }` |
 | `PUT /api/upload/multipart/:n` | upload token | raw bytes of part `n` (1-based). Every part except the last must be exactly `partSize` → `{ partNumber, etag }` |
 | `POST /api/upload/multipart/complete` | upload token | `{ parts: [{ partNumber, etag }] }` → `201` same shape as `/api/upload` |
 | `DELETE /api/upload/multipart` | upload token | abandon an upload → `204` |
 | `GET /api/links/list` | links token or session | → `{ email, now, retentionSeconds, items: [{ id, url, size, uploadedAt, expiresAt, remainingSeconds }] }`, newest first |
-| `GET\|HEAD /r/<uuid>.<ext>` | — (unguessable) | the video; `Range` → `206`; `410` once 7 days old |
+| `GET\|HEAD /r/<uuid>.<ext>` | — (unguessable) | the video, or a screenshot's PNG (`.png`); `Range` → `206`; `410` once 7 days old |
 | `GET /health` | — | `ok` |
 
 "Auth" means `Authorization: Bearer <token>`. Tokens carry a purpose and are

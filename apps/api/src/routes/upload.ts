@@ -1,9 +1,14 @@
-import { MAX_RECORDING_BYTES, MAX_SINGLE_UPLOAD_BYTES } from "@capann/contract";
+import {
+  MAX_RECORDING_BYTES,
+  MAX_SCREENSHOT_BYTES,
+  MAX_SINGLE_UPLOAD_BYTES,
+} from "@capann/contract";
 import type { LinkInfo, MultipartCreateResponse, UploadedPart } from "@capann/contract";
 import type { Env } from "../env";
 import { HttpError, json, readJson } from "../http";
 import {
   baseContentType,
+  IMAGE_TYPES,
   linkInfo,
   recordingKey,
   typeForExtension,
@@ -53,6 +58,18 @@ function videoExtension(contentType: string): string {
   return ext;
 }
 
+/** A single upload is a recording or a PNG screenshot (multipart is for videos only). */
+function singleUploadExtension(contentType: string): string {
+  const ext = VIDEO_TYPES[contentType] ?? IMAGE_TYPES[contentType];
+  if (!ext)
+    throw new HttpError(
+      415,
+      "UNSUPPORTED_TYPE",
+      "Upload a video/webm or video/mp4 recording, or an image/png screenshot.",
+    );
+  return ext;
+}
+
 function storedMetadata(id: string, ext: string, email: string): R2PutOptions {
   return {
     httpMetadata: {
@@ -63,13 +80,15 @@ function storedMetadata(id: string, ext: string, email: string): R2PutOptions {
   };
 }
 
-/** POST /api/upload  (Bearer session; body = the video; Content-Type video/webm) */
+/** POST /api/upload  (Bearer session; body = the video or screenshot; Content-Type video/webm or image/png) */
 export async function uploadSingle(request: Request, env: Env, origin: string): Promise<Response> {
   const { sub: email } = await requireBearer(request, env, ["session"] as const);
   await requirePaid(env, email);
 
-  const ext = videoExtension(baseContentType(request.headers.get("content-type")));
+  const ext = singleUploadExtension(baseContentType(request.headers.get("content-type")));
   const length = contentLength(request);
+  if (ext === "png" && length > MAX_SCREENSHOT_BYTES)
+    throw new HttpError(413, "BODY_TOO_LARGE", "This screenshot is too large to share.");
   if (length > byteLimit(env.MAX_UPLOAD_BYTES, DEFAULT_MAX_UPLOAD))
     throw new HttpError(
       413,

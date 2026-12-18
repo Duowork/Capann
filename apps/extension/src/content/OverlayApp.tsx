@@ -115,6 +115,7 @@ import type {
   RecordOptions,
   RecordingStatus,
   ScreenshotEditingResponse,
+  ScreenshotShareResult,
   SidePanelSection,
   TabAnnotationState,
   TextAnnotation,
@@ -142,7 +143,7 @@ import {
   shapeContains,
   translateAnnotation,
 } from "./geometry";
-import { drawAnnotation, drawTextHover, redrawAll } from "./render";
+import { drawAnnotation, drawAnnotations, drawTextHover, redrawAll } from "./render";
 import {
   clampFontSize,
   clampWidth,
@@ -264,6 +265,11 @@ const NO_SCREENSHOT_TOOLS: ReadonlySet<ToolId> = new Set(["screenshot"]);
 
 /** Chrome allows about two captureVisibleTab calls per second. */
 const LENS_RETAKE_GAP_MS = 650;
+
+/** The selection frame and its handles (drawSelection): neutral, never violet. */
+const SELECTION_LINE = "#8B8B93";
+const SELECTION_HALO = "rgba(10, 10, 12, 0.28)";
+const SELECTION_HANDLE = "#FFFFFF";
 
 /**
  * The Screenshot workflow after an area is chosen with the Screenshot tool:
@@ -623,7 +629,7 @@ export function OverlayApp() {
   const [recorderPreparationError, setRecorderPreparationError] = useState("");
   const [drawModeEnabled, setDrawModeEnabled] = useState(false);
   const [tool, setTool] = useState<ToolId>("pencil");
-  const [color, setColor] = useState("#A78BFA");
+  const [color, setColor] = useState("#0A0A0C");
   const [strokeWidth, setStrokeWidth] = useState(4);
   const [headStyle, setHeadStyle] = useState<ArrowHeadStyle>("triangle");
   const [filled, setFilled] = useState(false);
@@ -701,6 +707,20 @@ export function OverlayApp() {
   // Latest tool for the long-lived laser/spotlight rAF loop.
   const toolRef = useRef<ToolId>("pencil");
   const rafHandleRef = useRef(0);
+  // The live tools' loop draws only when what it shows changed: set when
+  // something else clears the live layer, and what the last frame showed.
+  const liveStaleRef = useRef(true);
+  const liveFrameRef = useRef<{
+    key: string;
+    snapshot: unknown;
+    objects: unknown;
+    trail: number;
+  }>({ key: "", snapshot: null, objects: null, trail: 0 });
+  // What the objects layer shows, so adding marks draws only the new ones.
+  const drawnRef = useRef<{
+    objects: AnnotationObject[];
+    editingId: string | null;
+  } | null>(null);
   const saveTimerRef = useRef(0);
   const editorRef = useRef<TextEditor | null>(null);
   // The free-text composer; at most one of it and `editorRef` is open.
@@ -796,22 +816,45 @@ export function OverlayApp() {
     const width = window.innerWidth;
     const height = window.innerHeight;
 
+    // Only on a real size change: assigning width or height wipes a canvas,
+    // and this runs whenever `objects` changes, so it used to erase the live
+    // layer's selection frame right after a new mark was drawn and selected.
+    let resized = false;
     for (const canvas of [objectsCanvas, liveCanvas]) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+      if (canvas.width !== pixelWidth) {
+        canvas.width = pixelWidth;
+        resized = true;
+      }
+      if (canvas.height !== pixelHeight) {
+        canvas.height = pixelHeight;
+        resized = true;
+      }
     }
 
     const objectsCtx = objectsCanvas.getContext("2d")!;
     const liveCtx = liveCanvas.getContext("2d")!;
     // Both layers draw in page coordinates; the scroll listener keeps this
     // transform current.
+    const before = objectsCtx.getTransform();
     setPageTransform(objectsCtx);
     setPageTransform(liveCtx);
+    const after = objectsCtx.getTransform();
 
-    redrawAll(
-      objectsCtx,
-      editingId ? objects.filter((object) => object.id !== editingId) : objects,
-    );
+    // Redraw only when the bitmap was wiped or the view moved. This also runs
+    // on every change to the marks, which the redraw effect draws already.
+    if (
+      resized ||
+      before.a !== after.a ||
+      before.d !== after.d ||
+      before.e !== after.e ||
+      before.f !== after.f
+    )
+      redrawAll(
+        objectsCtx,
+        editingId ? objects.filter((object) => object.id !== editingId) : objects,
+      );
   }, [editingId, objects]);
 
   const redrawObjects = useCallback(() => {
@@ -827,6 +870,8 @@ export function OverlayApp() {
   const clearLive = useCallback(() => {
     const liveCanvas = liveCanvasRef.current;
     if (!liveCanvas) return;
+    // The laser, spotlight, or lens was on this layer: draw it again.
+    liveStaleRef.current = true;
     clearCanvas(liveCanvas.getContext("2d")!);
   }, []);
 
@@ -859,18 +904,18 @@ export function OverlayApp() {
       (tool === "laser" || tool === "spotlight" || tool === "zoom");
     if (needsRaf && !rafHandleRef.current) {
       const renderLiveOverlay = () => {
-        if (!laserActiveRef.current) {
-          // The lens must not linger where the pointer left the window.
-          if (toolRef.current === "zoom") clearLive();
-          return;
-        }
-
         const liveCanvas = liveCanvasRef.current;
         if (!liveCanvas) return;
         const ctx = liveCanvas.getContext("2d")!;
 
+        if (!laserActiveRef.current) {
+          // The lens must not linger where the pointer left the window.
+          if (toolRef.current === "zoom") clearCanvas(ctx);
+          return;
+        }
+
         if (toolRef.current === "zoom") {
-          clearLive();
+          clearCanvas(ctx);
           ctx.save();
           setScreenTransform(ctx);
           const { zoom, radius } = lensSettingsRef.current;
@@ -890,7 +935,7 @@ export function OverlayApp() {
         laserTrailRef.current = laserTrailRef.current.filter(
           (p) => now - p.time < LASER_TRAIL_MS,
         );
-        clearLive();
+        clearCanvas(ctx);
         // The cursor trail and spotlight follow the screen, not the page.
         ctx.save();
         setScreenTransform(ctx);
@@ -943,10 +988,52 @@ export function OverlayApp() {
         ctx.restore();
       };
 
+      // Each frame checks whether anything it shows changed: the pointer,
+      // scroll, size, lens settings, snapshot, marks, a fading laser trail, or
+      // a clear of the layer. Otherwise the frame is skipped, so a still
+      // pointer costs nothing.
       const loop = () => {
-        renderLiveOverlay();
         rafHandleRef.current = requestAnimationFrame(loop);
+        const now = performance.now();
+        if (toolRef.current === "laser")
+          laserTrailRef.current = laserTrailRef.current.filter(
+            (p) => now - p.time < LASER_TRAIL_MS,
+          );
+        const trail = laserTrailRef.current.length;
+        const { zoom, radius } = lensSettingsRef.current;
+        const key = [
+          toolRef.current,
+          laserActiveRef.current,
+          cursorRef.current.x,
+          cursorRef.current.y,
+          window.scrollX,
+          window.scrollY,
+          window.innerWidth,
+          window.innerHeight,
+          window.devicePixelRatio,
+          zoom,
+          radius,
+        ].join(",");
+        const frame = liveFrameRef.current;
+        if (
+          !liveStaleRef.current &&
+          key === frame.key &&
+          lensSnapshotRef.current === frame.snapshot &&
+          objectsRef.current === frame.objects &&
+          trail === 0 &&
+          frame.trail === 0
+        )
+          return;
+        liveStaleRef.current = false;
+        liveFrameRef.current = {
+          key,
+          snapshot: lensSnapshotRef.current,
+          objects: objectsRef.current,
+          trail,
+        };
+        renderLiveOverlay();
       };
+      liveStaleRef.current = true;
       rafHandleRef.current = requestAnimationFrame(loop);
     } else if (!needsRaf && rafHandleRef.current) {
       cancelAnimationFrame(rafHandleRef.current);
@@ -1085,7 +1172,11 @@ export function OverlayApp() {
       setPast((past) => [...past, current].slice(-HISTORY_LIMIT));
       setFuture([]);
       setObjects(objectsRef.current);
+      // A new note is selected with the Select tool, so its box and tail knob
+      // are ready to use (handleToolChange's own setTool wins when a tool
+      // switch is what committed it).
       setSelectedId(annotation.id);
+      setTool("select");
     },
     [makeId],
   );
@@ -1173,6 +1264,8 @@ export function OverlayApp() {
         font: composer.font,
       };
       record([...current, annotation], annotation.id);
+      // A new text is selected with the Select tool, like a new shape.
+      setTool("select");
     },
     [makeId],
   );
@@ -1375,10 +1468,26 @@ export function OverlayApp() {
       const b = annotationBounds(ann);
       const rotation = shapeRotation(ann);
       const center = annotationCenter(ann);
+      // Neutral, not violet: a grey hairline over a faint dark halo, so the
+      // frame reads on light and dark pages alike, and white handles with a
+      // grey edge. (The design's hairline token is white at 8%, which white
+      // pages would hide.)
+      const strokeTwoTone = () => {
+        ctx.strokeStyle = SELECTION_HALO;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.strokeStyle = SELECTION_LINE;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      };
+      const knob = (x: number, y: number, radius: number) => {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = SELECTION_HANDLE;
+        ctx.fill();
+        strokeTwoTone();
+      };
       ctx.save();
-      ctx.strokeStyle = "#A78BFA";
-      ctx.fillStyle = "#1C1C20";
-      ctx.lineWidth = 1.5;
       // The frame turns with a rotated shape; handles are placed in page
       // space below so they stay crisp and a constant size.
       ctx.save();
@@ -1387,10 +1496,10 @@ export function OverlayApp() {
         ctx.rotate(rotation);
         ctx.translate(-center.x, -center.y);
       }
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(b.left, b.top, b.right - b.left, b.bottom - b.top);
+      ctx.beginPath();
+      ctx.rect(b.left, b.top, b.right - b.left, b.bottom - b.top);
+      strokeTwoTone();
       ctx.restore();
-      ctx.setLineDash([]);
       if (
         ann.type === "rectangle" ||
         ann.type === "ellipse" ||
@@ -1398,24 +1507,11 @@ export function OverlayApp() {
         ann.type === "text" ||
         ann.type === "freetext"
       ) {
-        for (const corner of handlesForAnnotation(ann)) {
-          ctx.beginPath();
-          ctx.arc(corner.x, corner.y, 5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
+        for (const corner of handlesForAnnotation(ann)) knob(corner.x, corner.y, 5);
       }
       // Comment tip: a knob on the tail's point. Dragging it re-aims the
       // pointer while the bubble stays put.
-      if (ann.type === "text") {
-        ctx.beginPath();
-        ctx.arc(ann.position.x, ann.position.y, 6, 0, Math.PI * 2);
-        ctx.fillStyle = "#A78BFA";
-        ctx.fill();
-        ctx.strokeStyle = "#1C1C20";
-        ctx.stroke();
-        ctx.strokeStyle = "#A78BFA";
-      }
+      if (ann.type === "text") knob(ann.position.x, ann.position.y, 6);
       // Rotate handle: a knob on a short stem above the top edge.
       const rotateKnob = rotateHandlePoint(ann);
       if (rotateKnob) {
@@ -1423,13 +1519,8 @@ export function OverlayApp() {
         ctx.beginPath();
         ctx.moveTo(topMid.x, topMid.y);
         ctx.lineTo(rotateKnob.x, rotateKnob.y);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(rotateKnob.x, rotateKnob.y, 6, 0, Math.PI * 2);
-        ctx.fillStyle = "#A78BFA";
-        ctx.fill();
-        ctx.strokeStyle = "#1C1C20";
-        ctx.stroke();
+        strokeTwoTone();
+        knob(rotateKnob.x, rotateKnob.y, 6);
       }
       // Bender midpoint handle: drag to adjust the curve (Preview-style).
       if (ann.type === "arrow" && ann.headStyle === "bender") {
@@ -1930,8 +2021,9 @@ export function OverlayApp() {
               points,
             },
           ]);
-          // Select the new mark so Duplicate appears immediately.
-          setSelectedId(id);
+          // Strokes aren't selected: several make one sketch, and the
+          // tool stays ready for the next.
+          setSelectedId(null);
         }
       } else if (dragStart && tool === "arrow") {
         const id = makeId();
@@ -1949,7 +2041,9 @@ export function OverlayApp() {
             ...(headStyle === "bender" ? { bend: 48 } : {}),
           },
         ]);
+        // A new arrow is selected with the Select tool, ready to adjust.
         setSelectedId(id);
+        setTool("select");
       } else if (dragStart && (tool === "rectangle" || tool === "ellipse")) {
         const id = makeId();
         commit([
@@ -1965,7 +2059,9 @@ export function OverlayApp() {
             filled,
           },
         ]);
+        // A new shape is selected with the Select tool, ready to adjust.
         setSelectedId(id);
+        setTool("select");
       } else {
         return;
       }
@@ -2495,30 +2591,34 @@ export function OverlayApp() {
       .catch(() => setStatusText("Save failed"));
   }, [exportScreenshot]);
 
-  // Image copy needs a secure page and Chrome's async clipboard.
-  const copyAvailable =
-    window.isSecureContext &&
-    typeof ClipboardItem !== "undefined" &&
-    typeof navigator.clipboard?.write === "function";
-
-  const copyScreenshot = useCallback(() => {
+  // Premium: Link shares the screenshot as a 7-day link and copies it. The
+  // worker uploads it (the page can't reach the API) and adds it to Saved.
+  const [linking, setLinking] = useState(false);
+  const shareScreenshotLink = useCallback(() => {
+    if (linking) return;
     const canvas = exportScreenshot();
     if (!canvas) return;
-    // `write` must be called inside the click (user activation), so it gets a
-    // promise of the PNG rather than waiting for the encode first.
-    const png = new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("encode failed"))),
-        "image/png",
-      ),
-    );
-    navigator.clipboard
-      .write([new ClipboardItem({ "image/png": png })])
-      .then(
-        () => setStatusText("Copied to clipboard"),
-        () => setStatusText("Couldn't copy here. Use Save."),
-      );
-  }, [exportScreenshot]);
+    setLinking(true);
+    setStatusText("Making a link…");
+    void chrome.runtime
+      .sendMessage({
+        kind: "premium-share-screenshot",
+        dataUrl: canvas.toDataURL("image/png"),
+      } satisfies ContentToBackgroundMessage)
+      .then(async (result: ScreenshotShareResult | undefined) => {
+        if (!result?.ok) {
+          setStatusText(result?.error ?? "Capann couldn't make a link. Try again.");
+          return;
+        }
+        // Needs the page focused; otherwise the link waits in Saved.
+        const copied = await navigator.clipboard
+          .writeText(result.link.url)
+          .then(() => true, () => false);
+        setStatusText(copied ? "Link copied" : "Link ready. Copy it from Saved.");
+      })
+      .catch(() => setStatusText("Capann couldn't make a link. Try again."))
+      .finally(() => setLinking(false));
+  }, [exportScreenshot, linking]);
 
   /** Chrome's side panel; must be called from the click (user gesture). */
   const openSidePanel = useCallback((section: SidePanelSection) => {
@@ -2528,7 +2628,7 @@ export function OverlayApp() {
   }, []);
   /** "Settings" at the bottom of every panel view. */
   const openSettings = useCallback(() => openSidePanel("settings"), [openSidePanel]);
-  const openRecordings = useCallback(() => openSidePanel("recordings"), [openSidePanel]);
+  const openSaved = useCallback(() => openSidePanel("saved"), [openSidePanel]);
 
   // The frame style is a preference the side panel edits; follow it live.
   const screenshotOpen = uiView === "screenshot";
@@ -2845,10 +2945,26 @@ export function OverlayApp() {
     scheduleSave();
   }, [objects, scheduleSave]);
 
-  // Redraw objects when they change
+  // Redraw objects when they change. Marks added on top of what the layer
+  // shows (a new mark, a duplicate) are drawn alone instead of redrawing all.
   useEffect(() => {
+    const drawn = drawnRef.current;
+    const ctx = objectsCanvasRef.current?.getContext("2d");
+    // Without a canvas nothing is drawn, so nothing counts as shown.
+    drawnRef.current = ctx ? { objects, editingId } : null;
+    if (
+      ctx &&
+      drawn &&
+      editingId === null &&
+      drawn.editingId === null &&
+      objects.length > drawn.objects.length &&
+      drawn.objects.every((object, index) => objects[index] === object)
+    ) {
+      drawAnnotations(ctx, objects.slice(drawn.objects.length));
+      return;
+    }
     redrawObjects();
-  }, [redrawObjects]);
+  }, [redrawObjects, objects, editingId]);
 
   // Update pointer mode when tool or drawMode changes
   useEffect(() => {
@@ -2871,20 +2987,25 @@ export function OverlayApp() {
     };
   }, [timerOn]);
 
-  // Clear status text after timeout
+  // Clear status text after timeout ("Making a link…" stays until it's made).
   useEffect(() => {
-    if (statusText) {
+    if (statusText && !linking) {
       const timer = setTimeout(() => setStatusText(""), 2500);
       return () => clearTimeout(timer);
     }
-  }, [statusText]);
+  }, [statusText, linking]);
 
-  // Handle window resize
+  // Handle window resize. A real resize clears the live layer, so the
+  // selection frame is drawn again after it.
   useEffect(() => {
-    resizeCanvases();
-    window.addEventListener("resize", resizeCanvases);
-    return () => window.removeEventListener("resize", resizeCanvases);
-  }, [resizeCanvases]);
+    const onResize = () => {
+      resizeCanvases();
+      redrawSelection();
+    };
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [resizeCanvases, redrawSelection]);
 
   // Annotations are in page coordinates and the canvases are viewport-sized
   // (learn/canvas.md), so scrolling shifts both layers' transforms and redraws
@@ -3802,8 +3923,17 @@ export function OverlayApp() {
               mode="screenshot"
               hiddenTools={LIVE_ONLY_TOOLS}
               onSavePng={saveScreenshot}
-              onCopy={copyScreenshot}
-              copyAvailable={copyAvailable}
+              // Links are Premium too: absent in the free build, locked (it
+              // opens the side panel's sign-in and upgrade) without Premium.
+              onLink={
+                PREMIUM_ENABLED
+                  ? premiumOn
+                    ? shareScreenshotLink
+                    : () => openSidePanel("screenshot")
+                  : undefined
+              }
+              linkLocked={!premiumOn}
+              linkBusy={linking}
               // Styling is Premium: the free build has no Style button; an
               // unpaid account gets it locked, and the side panel offers
               // sign-in and upgrade instead of the controls.
@@ -4023,8 +4153,8 @@ export function OverlayApp() {
                 )}
                 <p style={{ margin: "4px 0 0", color: "#8B8B93", fontSize: 11 }}>
                   It keeps saving if you close Capann.{" "}
-                  <button type="button" className="capann-text-link" onClick={openRecordings}>
-                    Recordings
+                  <button type="button" className="capann-text-link" onClick={openSaved}>
+                    Saved
                   </button>
                 </p>
               </div>
@@ -4054,8 +4184,8 @@ export function OverlayApp() {
                   >
                     Show in folder
                   </button>
-                  <button type="button" className="capann-text-link" onClick={openRecordings}>
-                    Recordings
+                  <button type="button" className="capann-text-link" onClick={openSaved}>
+                    Saved
                   </button>
                 </p>
               </div>

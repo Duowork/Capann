@@ -33,6 +33,9 @@ export const MAX_SINGLE_UPLOAD_BYTES = 95 * MiB;
 /** The API's default cap on a whole recording (`MAX_RECORDING_BYTES`). */
 export const MAX_RECORDING_BYTES = 2 * 1024 * MiB;
 
+/** The cap on one shared screenshot (a PNG, always sent with `POST /api/upload`). */
+export const MAX_SCREENSHOT_BYTES = 25 * MiB;
+
 // ── Price ─────────────────────────────────────────────────────────────────
 
 /**
@@ -78,8 +81,16 @@ export function multipartPartRoute(partNumber: number): string {
   return `${API_ROUTES.multipart}/${partNumber}`;
 }
 
-/** Public playback of a recording: `/r/<uuid>.<ext>`. */
+/** Public playback of a recording or screenshot: `/r/<uuid>.<ext>`. */
 export const RECORDING_ROUTE_PREFIX = "/r/";
+
+/** What a link holds: a screenshot (`.png`) or a recording (`.webm`, `.mp4`). */
+export type LinkKind = "screenshot" | "recording";
+
+/** Reads a link's kind from its address (`/r/<uuid>.png` is a screenshot). */
+export function linkKind(url: string): LinkKind {
+  return /\.png(?:[?#]|$)/i.test(url) ? "screenshot" : "recording";
+}
 
 // ── Sign-in and link recovery ─────────────────────────────────────────────
 
@@ -189,7 +200,10 @@ export interface DayCheckoutRequest {
 
 // ── Links and uploads ─────────────────────────────────────────────────────
 
-/** A shared recording. Returned by both upload routes and listed by `/api/links/list`. */
+/**
+ * A shared recording or screenshot (`linkKind(url)` tells which). Returned by
+ * both upload routes and listed by `/api/links/list`.
+ */
 export interface LinkInfo {
   id: string;
   url: string;

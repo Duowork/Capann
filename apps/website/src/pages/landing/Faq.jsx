@@ -35,12 +35,12 @@ const QUESTIONS = [
   {
     id: 'links',
     title: 'How long do shared links last?',
-    content: 'Seven days. Video files you save to your device never expire.',
+    content: 'Seven days, then each link clears itself. Share a quick screenshot or recording and move on: nothing lingers, and there’s nothing to tidy up. Files you save to your device are yours to keep.',
   },
   {
     id: 'watch',
-    title: 'Can other people watch a shared recording?',
-    content: 'Yes. Anyone with the link can watch, without installing Capann or creating an account.',
+    title: 'Can other people open a shared screenshot or recording?',
+    content: 'Yes. Anyone with the link can see the screenshot or watch the recording, without installing Capann or creating an account.',
   },
   {
     id: 'scroll',

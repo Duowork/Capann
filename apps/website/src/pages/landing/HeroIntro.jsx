@@ -19,8 +19,9 @@ export default function HeroIntro() {
           <div className="lp-hero__text">
             <p className="lp-hero__lead" style={{ marginBottom: 10 }}>
               Capann lets you draw, point, highlight, and record walkthroughs
-              directly on any webpage. Free to use. Premium is {MONTHLY_LABEL} a
-              month or flexible days payment.
+              directly on any webpage. Quick screenshots and recordings, made to
+              share and let go. Free to use. Premium is {MONTHLY_LABEL} a month
+              or flexible days payment.
             </p>
 
             <BrowserSupport />

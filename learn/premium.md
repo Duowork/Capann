@@ -8,8 +8,8 @@ ever being lost.
 Everything here exists only in the premium build. `PREMIUM_ENABLED`
 (`src/shared/features.ts`) gates the build and `premiumActive(account)` a
 feature (premium build, signed in, paid); `scripts/build.mjs` adds the website
-connection to the premium manifest and the Screenshot and Links tabs to the
-side panel (every build has the panel, with Settings). The free build shows
+connection to the premium manifest and the Screenshot tab and links to the
+side panel (every build has the panel, with Saved and Settings). The free build shows
 one link to the pricing page and makes no network calls.
 
 What a paid account gets:
@@ -17,7 +17,8 @@ What a paid account gets:
 | Feature | Without Premium | Where |
 |---|---|---|
 | Recordings as 7-day links | Saved to the computer | this note |
-| Session playback: **Play** on a link opens it in a modal HTML5 player | — | side panel Links tab (`sidepanel/player-dialog.tsx`), website `/view-my-links` (`RecordingPlayer.jsx`) |
+| Session playback: **Play** on a link opens it in a modal HTML5 player (**View** shows a screenshot's link) | — | side panel Saved tab (`sidepanel/player-dialog.tsx`), website `/view-my-links` (`RecordingPlayer.jsx`) |
+| Screenshot links: **Link** in the screenshot editor shares the PNG as a 7-day link | — (Link shows a lock) | `premium-share-screenshot` (`background/premium.ts`), `uploadScreenshot` (`@capann/api-client`) |
 | Marks scroll with the page | Marks stay fixed on screen | [Canvas and memory](canvas.md#how-scrolling-works) |
 | Screenshot styling | Plain screenshot, no frame | [Screenshots](screenshot.md#the-frame-style) |
 | Browser AI: page and annotated-page descriptions, playback transcripts, summaries with a call to action | — | not built yet |
@@ -45,7 +46,7 @@ different powers. The design follows from those limits.
 | Content script (`premium-panel.tsx`) | Draw UI in the page, use the page's clipboard | Call the API (it is subject to the page's CORS) | Account row, share card, "Save a copy?" dialog, auto-copy |
 | Service worker (`background/premium.ts`) | Call the API, `chrome.storage`, `chrome.downloads`, receive website messages | Stay alive: Chrome stops it after ~30 s idle; no DOM, no `XMLHttpRequest` | Account, sign-in, upgrade, website hand-off, relaying status, link history |
 | Offscreen document (`offscreen/share.ts`) | Hold the recording `Blob`, call the API, report upload progress | Use `chrome.storage` (offscreen documents only get `chrome.runtime`) | Upload, the local-copy decision |
-| Side panel, Links tab (`sidepanel/links-panel.tsx`) | Everything an extension page can | — | Links list with countdowns, playback, link recovery |
+| Side panel, Saved tab (`sidepanel/links-panel.tsx`) | Everything an extension page can | — | Links list with countdowns, playback, link recovery |
 
 Two consequences shape everything else:
 
@@ -183,7 +184,7 @@ user accepts.
 The side panel merges the server's list into the local history every time it
 syncs, so the fallback gets better over time. Links are pruned at expiry.
 
-**My links** opens the side panel on its Links tab. `chrome.sidePanel.open()`
+**My links** opens the side panel on its Saved tab. `chrome.sidePanel.open()`
 must be called in response to a user gesture, and Chrome carries the gesture
 from a content-script click into the worker's message handler only until the
 first `await`. So `openSidePanel` (background/side-panel.ts) calls it

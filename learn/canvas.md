@@ -157,7 +157,7 @@ placement uses the image as its viewport. See [Screenshots](screenshot.md).
 | Live canvas | `OverlayApp.tsx` | viewport × dpr | while the overlay is mounted |
 | PNG composite | `savePng` | viewport × dpr | one export, then garbage-collected |
 | Screenshot stage | `screenshot.tsx` | viewport × dpr | while a screenshot is edited |
-| Screenshot export | `renderScreenshot` | frame × capture ratio | one Copy or Save |
+| Screenshot export | `renderScreenshot` | frame × capture ratio | one Link or Save |
 | Zoom lens snapshot | `OverlayApp.tsx` (an image, not a canvas) | viewport × capture ratio | while the Zoom tool is active; replaced on each retake |
 | Side panel preview | `style-panel.tsx` | panel width × dpr | while the Screenshot tab shows a screenshot's style |
 | Recording compositor | `recorder.ts` | captured tab video size (no dpr factor) | one recording |
@@ -178,9 +178,34 @@ image's own ratio keeps crops and exports exact.
   or similar page-length values.
 - **Resize, don't add.** Setting `width`/`height` reallocates and clears the
   bitmap; that is fine on window resize, but do not do it per frame.
-- **Redraw from data.** Clearing and redrawing a few dozen vector objects is
+- **Redraw from data.** Clearing and redrawing the visible vector objects is
   cheap (well under a frame). Caching pixels to avoid it usually costs more
   memory than it saves time.
+- **Draw only what can be seen, and only when it changed.** Measured on a
+  2× display with 330 marks, redrawing everything on each scroll frame cost
+  3.7 ms (10.8 ms with 990), and the zoom lens, redrawing every mark into
+  itself each frame, used about a third of a CPU core with the pointer still.
+  So:
+  - `drawAnnotations` (`render.ts`) skips marks outside the area the canvas
+    shows (worked out from the context's transform), using each mark's
+    painted bounds: its box plus room for line width, arrow heads, a
+    comment's tail and shadow, and rotation. The lens passes its own circle's
+    area. Scrolling now costs about 1 ms however many marks the page holds.
+  - Bounds (`cachedBounds`, `geometry.ts`), stroke paths (`render.ts`),
+    comment wrapping (`text-bubble.ts`), and text widths (`free-text.ts`) are
+    kept instead of worked out on every frame. Comments' placement is not
+    kept: an automatically placed bubble follows the viewport.
+  - Hit tests rule out strokes and arrows by their bounds before measuring
+    the distance to every point.
+  - The laser, spotlight, and lens loop skips any frame in which nothing it
+    shows changed (pointer, scroll, size, lens settings, snapshot, marks, a
+    fading trail, or something clearing the live layer through `clearLive`).
+  - New marks added on top are drawn alone; `resizeCanvases` redraws only
+    when the bitmap was wiped or the view moved.
+- **Never change a mark in place.** These caches are keyed by the mark
+  object (`WeakMap`), which is safe because every edit makes a new object.
+  Mutating a stored mark's points or position would leave stale bounds and
+  paths behind: copy it instead, as every tool already does.
 - **Count canvases.** Each additional full-viewport canvas adds another
   `viewport × dpr² × 4` bytes. Prefer drawing on an existing layer.
 - **Release temporaries.** Short-lived canvases (exports) should go out of scope

@@ -13,7 +13,8 @@
  * the API's CORS allows. Nothing is retried: POST routes send emails and spend
  * single-use tokens. Recording uploads are not here: they need upload progress,
  * which only XMLHttpRequest reports, so they live in the extension's offscreen
- * uploader.
+ * uploader. A screenshot is small enough to send in one plain request
+ * (`uploadScreenshot`).
  */
 
 import { Fetchfully, HttpError } from "fetchfully";
@@ -25,6 +26,7 @@ import type {
   CancelPlanResponse,
   CheckoutResponse,
   DayCheckoutRequest,
+  LinkInfo,
   LinkListResponse,
   MagicLinkPurpose,
   MagicLinkRequest,
@@ -268,4 +270,45 @@ export function listLinks(
   options: RequestOptions = {},
 ): Promise<LinkListResponse> {
   return apiFetch(apiUrl, API_ROUTES.links, { ...options, token });
+}
+
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * Shares a screenshot (a PNG Blob) as a 7-day link. Plain `fetch`, because the
+ * body is binary: errors are read the same way as every other route's.
+ */
+export async function uploadScreenshot(
+  apiUrl: string,
+  token: string,
+  png: Blob,
+  options: RequestOptions = {},
+): Promise<LinkInfo> {
+  const timeout = AbortSignal.timeout(UPLOAD_TIMEOUT_MS);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  let response: Response;
+  try {
+    response = await fetch(new URL(API_ROUTES.upload, apiUrl), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "image/png" },
+      body: png,
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      signal,
+    });
+  } catch {
+    if (options.signal?.aborted) throw options.signal.reason;
+    throw new ApiError(0, "NETWORK", NO_CONNECTION);
+  }
+  const text = await response.text().catch(() => "");
+  if (!response.ok) {
+    const retryAfter = Number(response.headers.get("retry-after")) || undefined;
+    throw apiErrorFrom(response.status, text, retryAfter);
+  }
+  try {
+    return JSON.parse(text) as LinkInfo;
+  } catch {
+    throw new ApiError(response.status, "SERVER", SERVER_TROUBLE);
+  }
 }

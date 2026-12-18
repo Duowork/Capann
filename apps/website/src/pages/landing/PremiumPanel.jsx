@@ -57,7 +57,7 @@ export default function PremiumPanel() {
           </div>
           <figcaption>
             <p className="lp-ill__t">Play it back in one click</p>
-            <p className="lp-ill__x">Watch any shared recording right from your list of links.</p>
+            <p className="lp-ill__x">Open any shared screenshot or recording right from your list of links.</p>
           </figcaption>
         </figure>
         <figure className="lp-ill lp-ill--b lp-ill--line" data-theme="light" style={{ '--tilt': '6deg' }}>
@@ -72,7 +72,7 @@ export default function PremiumPanel() {
           </span>
           <figcaption>
             <p className="lp-ill__t">Share a link, not a file</p>
-            <p className="lp-ill__x">Stop recording and the link is copied. Anyone can watch, no Capann or account needed.</p>
+            <p className="lp-ill__x">Stop recording, or press Link on a screenshot, and the link is copied. It clears itself after 7 days.</p>
           </figcaption>
         </figure>
         <figure className="lp-ill lp-ill--d lp-ill--line" data-theme="light" style={{ '--tilt': '-5deg' }}>

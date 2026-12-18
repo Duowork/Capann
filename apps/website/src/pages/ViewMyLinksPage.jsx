@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ArrowSquareOut, Play } from '@phosphor-icons/react'
+import { ArrowSquareOut, Image, Play } from '@phosphor-icons/react'
 import { ApiError, listLinks } from '@capann/api-client'
-import { RETENTION_DAYS } from '@capann/contract'
+import { RETENTION_DAYS, linkKind } from '@capann/contract'
 import Button from '../components/ui/Button.jsx'
 import { Notice } from '../components/ui/Feedback.jsx'
 import { API_URL } from '../premium/config.js'
@@ -14,10 +14,14 @@ import { usePrivatePage } from '../premium/usePrivatePage.js'
 
 // /view-my-links?token=… — link recovery, emailed from the side panel's
 // "Lost a link?". The links token lasts 15 minutes and is reusable, so loading
-// on page load (and on reload) is fine. One LinkRow per recording, newest
-// first; Play (or the row's date or address) opens the recording on its own
-// page, `?play=<id>` (RecordingPlayer), and leaving it puts focus back on that
-// row's Play.
+// on page load (and on reload) is fine. One LinkRow per link, screenshots and
+// recordings, newest first; Play or View (or the row's date or address) opens
+// it on its own page, `?play=<id>` (RecordingPlayer), and leaving it puts
+// focus back on that row's button.
+
+/** "screenshot" or "recording", from the link's address (`.png` is a screenshot). */
+const noun = (item) => linkKind(item.url)
+const titleOf = (item) => `${noun(item) === 'screenshot' ? 'Screenshot' : 'Recording'} from ${formatUploaded(item.uploadedAt)}`
 
 const EXPIRED_TOKEN = 'This link expired. Request a new one from Capann’s side panel (Lost a link?).'
 const TICK_MS = 30_000
@@ -28,8 +32,10 @@ function retentionDays(seconds) {
   return days > 0 ? days : RETENTION_DAYS
 }
 
-function copyMessage(copied, uploaded) {
-  return copied ? `Link to the recording from ${uploaded} copied.` : 'Couldn’t copy the link. Open it and copy the address instead.'
+function copyMessage(copied, item) {
+  return copied
+    ? `Link to the ${noun(item)} from ${formatUploaded(item.uploadedAt)} copied.`
+    : 'Couldn’t copy the link. Open it and copy the address instead.'
 }
 
 /** Current time, refreshed every `intervalMs` and whenever the tab becomes visible. */
@@ -50,10 +56,12 @@ function useClock(intervalMs) {
   return now
 }
 
-/** One shared recording. An expired one is greyed and has no actions. */
+/** One shared screenshot or recording. An expired one is greyed and has no actions. */
 function LinkRow({ item, remainingMs, onPlay, onCopied }) {
   const live = remainingMs > 0
   const uploaded = formatUploaded(item.uploadedAt)
+  const screenshot = noun(item) === 'screenshot'
+  const verb = screenshot ? 'View' : 'Play'
   const size = formatSize(item.size)
   const address = item.url.replace(/^https?:\/\//, '')
   const labelId = `link-${item.id}-label`
@@ -71,12 +79,12 @@ function LinkRow({ item, remainingMs, onPlay, onCopied }) {
   return (
     <li className="lr">
       <span id={labelId} hidden>
-        Recording from {uploaded}
+        {titleOf(item)}
       </span>
       <div className="lr__main">
         <div className="lr__l1">
           {live ? (
-            <button type="button" className="lr__date" onClick={play} aria-label={`Play the recording from ${uploaded}`}>
+            <button type="button" className="lr__date" onClick={play} aria-label={`${verb} the ${noun(item)} from ${uploaded}`}>
               {date}
             </button>
           ) : (
@@ -87,12 +95,14 @@ function LinkRow({ item, remainingMs, onPlay, onCopied }) {
         <div className="lr__l2">
           {size && (
             <>
+              <span className="lr__size">{screenshot ? 'Screenshot' : 'Recording'}</span>
+              <span aria-hidden="true">·</span>
               <span className="lr__size">{size}</span>
               <span aria-hidden="true">·</span>
             </>
           )}
           {live ? (
-            <button type="button" className="lr__url" onClick={play} aria-label={`Play ${address}`}>
+            <button type="button" className="lr__url" onClick={play} aria-label={`${verb} ${address}`}>
               {url}
             </button>
           ) : (
@@ -103,10 +113,10 @@ function LinkRow({ item, remainingMs, onPlay, onCopied }) {
 
       {live && (
         <div className="lr__actions">
-          <Button size="sm" icon={Play} onClick={play} data-play={item.id} aria-describedby={labelId}>
-            Play
+          <Button size="sm" icon={screenshot ? Image : Play} onClick={play} data-play={item.id} aria-describedby={labelId}>
+            {verb}
           </Button>
-          <CopyLinkButton url={item.url} onResult={(copied) => onCopied(copyMessage(copied, uploaded))} aria-describedby={labelId} />
+          <CopyLinkButton url={item.url} onResult={(copied) => onCopied(copyMessage(copied, item))} aria-describedby={labelId} />
           <Button
             variant="secondary"
             size="sm"
@@ -169,7 +179,7 @@ export default function ViewMyLinksPage() {
   const serverNow = now + (ready ? state.skewMs : 0)
   const remaining = (item) => Date.parse(item.expiresAt) - serverNow
   const playing = (playId && items.find((item) => item.id === playId)) || null
-  const playingTitle = playing ? `Recording from ${formatUploaded(playing.uploadedAt)}` : ''
+  const playingTitle = playing ? titleOf(playing) : ''
 
   usePrivatePage(playing ? `${playingTitle} · Capann` : 'Your links · Capann')
 
@@ -244,7 +254,6 @@ export default function ViewMyLinksPage() {
   }
 
   if (playing) {
-    const uploaded = formatUploaded(playing.uploadedAt)
     return (
       <PremiumPage column="player">
         <RecordingPlayer
@@ -254,7 +263,7 @@ export default function ViewMyLinksPage() {
           remainingMs={remaining(playing)}
           backTo={{ search: listSearch }}
           onBack={backToList}
-          onCopied={(copied) => announce(copyMessage(copied, uploaded))}
+          onCopied={(copied) => announce(copyMessage(copied, playing))}
         />
         <StatusLine quiet>{announcement}</StatusLine>
       </PremiumPage>
@@ -270,8 +279,8 @@ export default function ViewMyLinksPage() {
       {ready && (
         <Lead>
           {liveCount > 0
-            ? `${liveCount} live ${liveCount === 1 ? 'link' : 'links'} for ${state.data.email}, newest first. Shared recordings stay up for ${days} days.`
-            : `No live links for ${state.data.email}. Shared recordings stay up for ${days} days.`}
+            ? `${liveCount} live ${liveCount === 1 ? 'link' : 'links'} for ${state.data.email}, newest first. Each link lasts ${days} days, then clears itself.`
+            : `No live links for ${state.data.email}. Each link lasts ${days} days, then clears itself.`}
         </Lead>
       )}
 
@@ -303,7 +312,7 @@ export default function ViewMyLinksPage() {
       )}
 
       {items.length > 0 && (
-        <ul className="cp-hlist pm-links" aria-label="Your shared recordings">
+        <ul className="cp-hlist pm-links" aria-label="Your shared screenshots and recordings">
           {items.map((item) => (
             <LinkRow key={item.id} item={item} remainingMs={remaining(item)} onPlay={openPlayer} onCopied={announce} />
           ))}
