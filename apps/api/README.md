@@ -109,6 +109,21 @@ npm run deploy
 Then set up Bachs (below), and verify your sending domain in Resend so
 `EMAIL_FROM` is accepted.
 
+### Email fallback
+
+When Resend's quota is used up (`daily_quota_exceeded` or
+`monthly_quota_exceeded`), sign-in emails go through Cloudflare Email Sending
+instead, once it is set up:
+
+```bash
+npx wrangler email sending enable <domain>   # a domain in this Cloudflare account
+```
+
+Then uncomment `"send_email": [{ "name": "EMAIL" }]` in `wrangler.jsonc`, and
+set the `EMAIL_FALLBACK_FROM` var if the fallback's domain isn't `EMAIL_FROM`'s.
+Without the binding, a used-up quota is a 502 as before. Sending to any address
+needs the Workers Paid plan.
+
 ### Bachs
 
 1. Create two products. Customers see their names at checkout.

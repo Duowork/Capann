@@ -12,7 +12,7 @@
     "ALLOWED_ORIGINS": "",
     // Resend's test sender: it only delivers to the Resend account's own address.
     // Replace it with an address on a domain verified in Resend before launch.
-    "EMAIL_FROM": "Capann <onboarding@resend.dev>",
+    "EMAIL_FROM": "Capann <login@capann.duowork.tech>",
     "EMAIL_TRANSPORT": "resend",
     // The products in Bachs (`prod_…`): Premium monthly, and Pay-per-day (one-time).
     // Sandbox and live have different ones; these are the sandbox's. Empty: that
@@ -33,6 +33,14 @@
     // `npx wrangler r2 bucket create capann-recordings`
     { "binding": "RECORDINGS", "bucket_name": "capann-recordings" }
   ],
+
+  // Fallback sender: Cloudflare Email Sending, used when Resend's quota is used
+  // up. To switch it on, set up the sending domain in Cloudflare
+  // (`npx wrangler email sending enable <domain>`; the domain must be in this
+  // Cloudflare account), then uncomment the binding. Its sender is
+  // EMAIL_FALLBACK_FROM (a var), or EMAIL_FROM when that is on the same domain.
+  // Sending to any address needs the Workers Paid plan.
+  // "send_email": [{ "name": "EMAIL" }],
 
   "durable_objects": {
     "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }]

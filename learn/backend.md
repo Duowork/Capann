@@ -89,7 +89,12 @@ Rules worth knowing:
 1. The extension sends `POST /api/auth/magic-link { email }`.
 2. The Worker normalizes the email (trim, lowercase — one person must always be
    one string), checks the per-IP and per-email limits, signs a `login` token,
-   and emails `${SITE_URL}/verify?token=…` through Resend.
+   and emails `${SITE_URL}/verify?token=…` through Resend (`email.ts`). When
+   Resend answers that the plan's quota is used up (`daily_quota_exceeded` or
+   `monthly_quota_exceeded`, 429; the free plan allows 100 a day and 3,000 a
+   month) and the `EMAIL` binding exists, the same email goes through
+   Cloudflare Email Sending instead. Any other Resend failure is a 502, with
+   no fallback, so a misconfiguration shows instead of hiding.
 3. The website's `/verify` page posts the token to `/api/auth/verify`. The
    Worker claims the token's id in the Durable Object (second use → 401) and
    returns a 30-day `session` token with `paid` read from KV.
@@ -286,15 +291,14 @@ recovery, the rate limit, cancellation, and CORS. It does **not** cover the
   turned Premium on and cancelling it turned Premium off. Still to see with real
   events: a renewal and a Pay-per-day purchase. Live needs its own products, key,
   and webhook endpoint.
-- **Sign-in email only reaches the Resend account's owner** while `EMAIL_FROM` is
-  Resend's test sender. `duowork.tech` is verified in a different Resend account, so
-  this one needs `capann.duowork.tech` verified before `EMAIL_FROM` can move to it.
+- **The email fallback is off.** Cloudflare Email Sending only sends from a domain
+  in the Cloudflare account, and `duowork.tech` isn't one. To switch it on: put a
+  domain in Cloudflare, `npx wrangler email sending enable <domain>`, set
+  `EMAIL_FALLBACK_FROM` if it isn't `EMAIL_FROM`'s domain, and uncomment the
+  `send_email` binding in `wrangler.jsonc`. Sending to anyone needs Workers Paid.
 - **Pay-per-day is off on the website** until `VITE_CAPANN_PAY_PER_DAY=on`. Turn it
   on once payments are live and the Premium extension can be installed.
 - **The website's production config.** `apps/website/.env.production` (gitignored)
   needs the Chrome Web Store extension ID in `VITE_CAPANN_EXTENSION_IDS` before
   sign-in can hand off a session in production, and `VITE_CAPANN_INSTALL_URL`
   once the listing exists.
-- **Sign-in emails only reach us.** `EMAIL_FROM` is Resend's test sender, which
-  delivers only to the Resend account's own address. It needs an address on a
-  domain verified in Resend.

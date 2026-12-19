@@ -21,6 +21,17 @@ export interface Env {
   EMAIL_FROM: string;
   /** "resend" in production; "console" logs links instead of sending (local dev only). */
   EMAIL_TRANSPORT: string;
+  /**
+   * Cloudflare Email Sending: sends instead of Resend once Resend's daily or
+   * monthly quota is used up. Absent until a sending domain is set up in
+   * Cloudflare and the `send_email` binding is added to wrangler.jsonc.
+   */
+  EMAIL?: SendEmail;
+  /**
+   * The fallback's sender, on a domain set up in Cloudflare Email Sending.
+   * Defaults to EMAIL_FROM.
+   */
+  EMAIL_FALLBACK_FROM?: string;
   /** The Premium product in Bachs (`prod_…`). Sandbox and live have different ones. */
   BACHS_PRODUCT_ID: string;
   /** The Pay-per-day product in Bachs, without a billing cycle. */

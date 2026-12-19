@@ -61,6 +61,81 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+interface Email {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+/** Resend's answers when the plan's daily or monthly quota is used up. */
+const QUOTA_ERRORS = new Set(["daily_quota_exceeded", "monthly_quota_exceeded"]);
+
+const SEND_FAILED = (): HttpError =>
+  new HttpError(502, "EMAIL_FAILED", "We couldn't send the email. Try again shortly.");
+
+/** "Capann <login@example.com>" or a bare address, as Cloudflare's binding takes it. */
+function sender(from: string): string | EmailAddress {
+  const match = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from);
+  return match?.[1] ? { name: match[1], email: match[2]! } : (match?.[2] ?? from.trim());
+}
+
+async function sendWithCloudflare(env: Env, binding: SendEmail, email: Email): Promise<void> {
+  try {
+    await binding.send({
+      from: sender(env.EMAIL_FALLBACK_FROM || env.EMAIL_FROM),
+      to: email.to,
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+    });
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    console.error(`[capann] fallback email send failed: ${String(code ?? error)}`);
+    throw SEND_FAILED();
+  }
+}
+
+/**
+ * Resend sends. When its quota is used up (100 a day and 3,000 a month on the
+ * free plan) and Cloudflare Email Sending is bound, the email goes through
+ * Cloudflare instead, so sign-in keeps working until the quota resets.
+ */
+async function sendEmail(env: Env, email: Email): Promise<void> {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "content-type": "application/json",
+      // Resend refuses requests without one.
+      "user-agent": "capann-api",
+    },
+    body: JSON.stringify({
+      from: env.EMAIL_FROM,
+      to: [email.to],
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+    }),
+  });
+  if (response.ok) return;
+
+  const body = await response.text();
+  let name: unknown;
+  try {
+    name = (JSON.parse(body) as { name?: unknown }).name;
+  } catch {
+    // Not JSON: not a quota answer.
+  }
+  if (response.status === 429 && typeof name === "string" && QUOTA_ERRORS.has(name) && env.EMAIL) {
+    console.warn(`[capann] Resend ${name}; sending through Cloudflare Email Sending`);
+    await sendWithCloudflare(env, env.EMAIL, email);
+    return;
+  }
+  console.error(`[capann] email send failed: ${response.status} ${body}`);
+  throw SEND_FAILED();
+}
+
 export async function sendMagicLink(
   env: Env,
   to: string,
@@ -89,16 +164,5 @@ export async function sendMagicLink(
 </body></html>`;
   const text = `${copy.heading}\n\n${copy.note}\n\n${link}\n\nIf you didn't ask for this, you can ignore this email.`;
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${env.RESEND_API_KEY}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: copy.subject, html, text }),
-  });
-  if (!response.ok) {
-    console.error(`[capann] email send failed: ${response.status} ${await response.text()}`);
-    throw new HttpError(502, "EMAIL_FAILED", "We couldn't send the email. Try again shortly.");
-  }
+  await sendEmail(env, { to, subject: copy.subject, html, text });
 }

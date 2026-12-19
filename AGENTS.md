@@ -761,6 +761,7 @@ own `package.json`, `tsconfig.json`, and tests. It shares nothing with the
 extension at runtime except `@capann/contract`, which defines every request and
 response shape, error code, route path, and limit the two agree on.
 
+- **Email**: sign-in links go through Resend (`apps/api/src/email.ts`); when Resend's daily or monthly quota is used up, through Cloudflare Email Sending instead (the `EMAIL` binding, off until a sending domain is in Cloudflare). See `learn/backend.md`.
 - **Identity**: no accounts. A user is an email address proven by short-lived HS256 tokens
   with a purpose claim (`login`, `links`, `session`, `upload`); each route accepts only its purposes.
 - **State**: KV `sub:<email>` (the address's subscriptions and days by id, written by the
