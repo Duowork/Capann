@@ -41,7 +41,7 @@ function ScrollToTop({ keepFirst }) {
 }
 
 /** `prerendered`: the page arrived as HTML (main.jsx hydrates it). */
-export default function ({ prerendered = false }) {
+export default function App({ prerendered = false }) {
   return (
     <BrowserRouter basename={BASENAME}>
       <SiteRoutes prerendered={prerendered} />

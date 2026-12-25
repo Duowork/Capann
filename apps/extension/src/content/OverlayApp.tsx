@@ -141,6 +141,7 @@ import {
   isBenderHandle,
   resizeAnnotation,
   shapeContains,
+  simplifyStroke,
   translateAnnotation,
 } from "./geometry";
 import { drawAnnotation, drawAnnotations, drawTextHover, redrawAll } from "./render";
@@ -722,6 +723,7 @@ export function OverlayApp() {
     editingId: string | null;
   } | null>(null);
   const saveTimerRef = useRef(0);
+  const saveIdleRef = useRef(0);
   const editorRef = useRef<TextEditor | null>(null);
   // The free-text composer; at most one of it and `editorRef` is open.
   const freeEditorRef = useRef<FreeTextComposer | null>(null);
@@ -801,11 +803,30 @@ export function OverlayApp() {
     // A screenshot's annotations are not the page's: never persist them.
     if (tabId < 0 || parkedDocRef.current) return;
     window.clearTimeout(saveTimerRef.current);
+    // A save still waiting for an idle moment holds older marks: this one replaces it.
+    window.cancelIdleCallback(saveIdleRef.current);
     saveTimerRef.current = window.setTimeout(() => {
-      const state: TabAnnotationState = { objects, space: docSpace };
-      void chrome.storage.session.set({ [storageKey()]: state });
+      // Copying the marks into storage takes a moment with many of them,
+      // so it waits for a gap between frames (at most a second).
+      saveIdleRef.current = window.requestIdleCallback(
+        () => {
+          const state: TabAnnotationState = { objects, space: docSpace };
+          void chrome.storage.session.set({ [storageKey()]: state });
+        },
+        { timeout: 1000 },
+      );
     }, 350);
   }, [tabId, objects, docSpace, storageKey]);
+
+  // Two viewport-sized bitmaps cost tens of MB, and this overlay is in every
+  // tab. They exist only while something is, or could be, drawn: marks on the
+  // page, draw mode (also in an annotated recording, whose view is "record"),
+  // or a view that draws.
+  const canvasesNeeded =
+    objects.length > 0 ||
+    drawModeEnabled ||
+    uiView === "annotate" ||
+    uiView === "screenshot";
 
   const resizeCanvases = useCallback(() => {
     const objectsCanvas = objectsCanvasRef.current;
@@ -813,8 +834,9 @@ export function OverlayApp() {
     if (!objectsCanvas || !liveCanvas) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    // Zero size frees the bitmap; growing back counts as a resize and redraws.
+    const width = canvasesNeeded ? window.innerWidth : 0;
+    const height = canvasesNeeded ? window.innerHeight : 0;
 
     // Only on a real size change: assigning width or height wipes a canvas,
     // and this runs whenever `objects` changes, so it used to erase the live
@@ -855,7 +877,7 @@ export function OverlayApp() {
         objectsCtx,
         editingId ? objects.filter((object) => object.id !== editingId) : objects,
       );
-  }, [editingId, objects]);
+  }, [canvasesNeeded, editingId, objects]);
 
   const redrawObjects = useCallback(() => {
     const objectsCanvas = objectsCanvasRef.current;
@@ -2018,7 +2040,7 @@ export function OverlayApp() {
               color,
               strokeWidth,
               createdAt: Date.now(),
-              points,
+              points: simplifyStroke(points),
             },
           ]);
           // Strokes aren't selected: several make one sketch, and the

@@ -51,6 +51,17 @@ Two practical multipliers on top of that:
   the page itself and with video decoding, and running out degrades the whole
   tab, not just Capann.
 
+## The canvases exist only when needed
+
+The overlay is in every tab, and blank canvases still cost memory: about 28 MB
+a tab, measured at 1440×813 on a 2× display. So `resizeCanvases` gives both
+canvases a size of 0 × 0, which frees the bitmaps, unless `canvasesNeeded`
+(`OverlayApp.tsx`) is true: there are marks, draw mode is on (also in an
+annotated recording), or Mark screen or the screenshot editor is open. Growing
+back counts as a resize, so everything is redrawn from the data. A new feature
+that draws on these canvases in any other state must be added to
+`canvasesNeeded`, or it will silently draw nothing.
+
 ## Hard limits
 
 Chrome refuses canvases beyond roughly **32 767 px on a side** or about
@@ -153,8 +164,8 @@ placement uses the image as its viewport. See [Screenshots](screenshot.md).
 
 | Canvas | Where | Size | Lifetime |
 |---|---|---|---|
-| Objects canvas | `OverlayApp.tsx` | viewport × dpr | while the overlay is mounted |
-| Live canvas | `OverlayApp.tsx` | viewport × dpr | while the overlay is mounted |
+| Objects canvas | `OverlayApp.tsx` | viewport × dpr | while `canvasesNeeded`; 0 × 0 otherwise |
+| Live canvas | `OverlayApp.tsx` | viewport × dpr | while `canvasesNeeded`; 0 × 0 otherwise |
 | PNG composite | `savePng` | viewport × dpr | one export, then garbage-collected |
 | Screenshot stage | `screenshot.tsx` | viewport × dpr | while a screenshot is edited |
 | Screenshot export | `renderScreenshot` | frame × capture ratio | one Link or Save |
@@ -202,6 +213,14 @@ image's own ratio keeps crops and exports exact.
     fading trail, or something clearing the live layer through `clearLive`).
   - New marks added on top are drawn alone; `resizeCanvases` redraws only
     when the bitmap was wiped or the view moved.
+- **Keep what is saved small.** Every change copies the page's whole document
+  into `chrome.storage.session`, which cost about 58 ms with 330 long strokes.
+  A finished pencil or highlighter stroke keeps only the points it needs
+  (`simplifyStroke`, `geometry.ts`): rounded to 0.1 px, and without the points
+  within 0.3 px of the line through their neighbours, so a stroke keeps about
+  a quarter of its points and looks the same. The same 330 strokes then save
+  in about 23 ms, and the save waits for an idle moment (`requestIdleCallback`,
+  at most a second) so it doesn't land in the middle of drawing.
 - **Never change a mark in place.** These caches are keyed by the mark
   object (`WeakMap`), which is safe because every edit makes a new object.
   Mutating a stored mark's points or position would leave stale bounds and

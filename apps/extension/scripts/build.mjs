@@ -5,8 +5,10 @@
  * Compiles TypeScript + React (JSX) to browser-compatible JavaScript.
  *
  * Usage:
- * - `npm run build`: Production build to dist/
+ * - `npm run build`: Production build to dist/ (minified, production React,
+ *   no source maps), which is what ships
  * - `npm run watch`: Development mode with auto-rebuild on file changes
+ *   (readable code, React's development checks, inline source maps)
  *
  * Key features:
  * - TypeScript → JavaScript compilation
@@ -101,11 +103,15 @@ const options = {
   bundle: true,
   format: 'iife',
   target: 'chrome116',
-  sourcemap: 'inline',
+  // Every tab loads the content script, so anything but a watch build is the
+  // small one: React's development build costs several MB of memory per tab.
+  minify: !watch,
+  sourcemap: watch ? 'inline' : false,
   logLevel: 'info',
   jsx: 'automatic',
   jsxDev: false,
   define: {
+    'process.env.NODE_ENV': JSON.stringify(watch ? 'development' : 'production'),
     __CAPANN_EDITION__: JSON.stringify(edition),
     __CAPANN_UNLOCKED__: JSON.stringify(unlocked),
     __CAPANN_API_URL__: JSON.stringify(apiUrl),

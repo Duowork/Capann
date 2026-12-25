@@ -181,6 +181,47 @@ export function annotationBounds(ann: AnnotationObject): Bounds {
   };
 }
 
+/** How far (px) a kept stroke may stray from the points it replaces. */
+const STROKE_TOLERANCE = 0.3;
+
+/**
+ * The points a finished pencil or highlighter stroke keeps: rounded to a
+ * tenth of a pixel, and without the points that lie within STROKE_TOLERANCE
+ * of the line through their neighbours (Ramer-Douglas-Peucker). Strokes are
+ * drawn as straight segments, so the line looks the same, but a long stroke
+ * keeps a fraction of its pointer events and the tab's save gets cheaper.
+ * The first and last points always stay, so a dot stays a dot.
+ */
+export function simplifyStroke(points: Point[]): Point[] {
+  const rounded = points.map((p) => ({
+    x: Math.round(p.x * 10) / 10,
+    y: Math.round(p.y * 10) / 10,
+  }));
+  if (rounded.length < 3) return rounded;
+  const keep = new Uint8Array(rounded.length);
+  keep[0] = 1;
+  keep[rounded.length - 1] = 1;
+  const spans: Array<[number, number]> = [[0, rounded.length - 1]];
+  while (spans.length) {
+    const [from, to] = spans.pop()!;
+    const a = rounded[from]!;
+    const b = rounded[to]!;
+    let far = -1;
+    let farthest = STROKE_TOLERANCE;
+    for (let i = from + 1; i < to; i++) {
+      const d = distanceToSegment(rounded[i]!, a, b);
+      if (d > farthest) {
+        farthest = d;
+        far = i;
+      }
+    }
+    if (far < 0) continue;
+    keep[far] = 1;
+    spans.push([from, far], [far, to]);
+  }
+  return rounded.filter((_, i) => keep[i]);
+}
+
 // Marks are never changed in place (an edit makes a new object), so a mark's
 // bounds hold for as long as the object exists.
 const boundsCache = new WeakMap<AnnotationObject, Bounds>();

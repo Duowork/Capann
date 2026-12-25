@@ -446,6 +446,7 @@ under [Repository Layout](#repository-layout).
 - Annotations are stored in **page coordinates** and scroll with the page: pointer input goes through `pagePoint`, drawing goes through `setPageTransform`, and a scroll listener redraws both layers (`src/content/page-space.ts`). Only window scroll is tracked. Laser, spotlight, and the zoom lens stay in screen space (`setScreenTransform`)
 - **Screen space (without Premium)**: the same functions ignore the scroll (`setScrollWithPage(false)`, `pageScroll()` = 0,0), so marks stay fixed on screen. The space is per document; see [the document space](#capture-invariant-do-not-break)
 - **Image space**: while a screenshot is edited, `setImageSpace` makes the same functions map to the screenshot's own pixels, shown scaled to fit. Composers position through `screenPoint` and scale with `spaceScale`, and comment placement keeps bubbles inside the image
+- **Zero-sized until needed**: both canvases are 0 × 0 while the tab has no marks, draw mode is off, and neither Mark screen nor the screenshot editor is open (`canvasesNeeded` in `OverlayApp.tsx`), since blank ones cost about 28 MB a tab. Anything new that draws on them in another state must be added there
 - Bottom canvas: persisted annotations; top canvas: current stroke/shape and selection frames
 - Top canvas only receives pointer events (`pointer-events: auto`) while a capturing tool is active, so the page stays usable otherwise
 - Capturing tools: pencil, highlighter, arrow, rectangle, ellipse, text (comment), write (free text), eraser, select. Laser, spotlight, and zoom are non-capturing and must never block clicks.
@@ -662,6 +663,7 @@ The drag position is owned by `OverlayApp`, not the shell. Each view mounts a di
 - **React 19**: UI component library for shell, controls, and overlay
 - **esbuild**: Fast bundling with JSX automatic runtime (dev & production)
 - Outputs to `dist/` directory
+- **Builds are production, watch is development**: every `build*` script minifies, uses production React, and leaves out source maps, because the content script loads in every tab (0.42 MB instead of 5 MB). Only `watch*` gives readable code, React's development checks, and inline source maps, so debug with it and never ship its output
 - Type checking via `tsc --noEmit` before bundling
 
 Five entry points, all bundled as IIFE targeting `chrome116`:
