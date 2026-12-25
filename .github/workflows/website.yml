@@ -54,7 +54,7 @@ jobs:
           [ -n "$VITE_CAPANN_EXTENSION_IDS" ] || echo "::warning::VITE_CAPANN_EXTENSION_IDS is not set; /verify will not find the extension, so Premium sign-in cannot finish."
           [ -n "$VITE_CAPANN_INSTALL_URL" ] || echo "::notice::VITE_CAPANN_INSTALL_URL is not set; install links point to /#pricing."
           [ "$VITE_CAPANN_MONTHLY" = on ] || echo "::notice::VITE_CAPANN_MONTHLY is not on; the monthly plan shows Coming soon."
-          [ "$VITE_CAPANN_PAY_PER_DAY" = on ] || echo "::notice::VITE_CAPANN_PAY_PER_DAY is not on; Pay-per-day is shown but can't be bought."
+          [ "$VITE_CAPANN_PAY_PER_DAY" = on ] || echo "::notice::VITE_CAPANN_PAY_PER_DAY is not on; Pay-per-day shows Coming soon."
 
       - run: npm run website:lint
       - run: npm run typecheck -w @capann/website

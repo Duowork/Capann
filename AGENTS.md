@@ -195,9 +195,9 @@ ends, and is told so before paying anything, so nothing is ever refunded. The
 website asks Capann first (`capann-day-checkout`): a signed-in Premium build checks
 out its own address, and one with a subscription is refused (`already-paid`), shown
 as a note. Otherwise the card asks for an email and sends a checkout link, as for
-the monthly plan below, with the days (`&days=N`). The website's button is a
-placeholder until `VITE_CAPANN_PAY_PER_DAY=on` (the monthly plan has the same
-switch, `VITE_CAPANN_MONTHLY=on`; without it the card says "Coming soon"), which waits for live Bachs keys and
+the monthly plan below, with the days (`&days=N`). The website's button says
+"Coming soon" until `VITE_CAPANN_PAY_PER_DAY=on` (the monthly plan has the same
+switch, `VITE_CAPANN_MONTHLY=on`), which waits for live Bachs keys and
 a Premium listing in the Web Store.
 
 **Cancelling.** The side panel's Settings tab says what is paid for (the session's

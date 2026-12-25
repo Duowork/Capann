@@ -53,7 +53,7 @@ const dayWords = (days) => `${days} days`
  * address with a subscription gets a note instead of a checkout (days can only
  * be bought once it has ended).
  * Without MONTHLY_OPEN it doesn't suggest the subscription.
- * Until PAY_PER_DAY_OPEN the button is a placeholder, like before.
+ * Until PAY_PER_DAY_OPEN the button is a disabled "Coming soon".
  */
 function PayPerDayPlan() {
   const [days, setDays] = useState(DEFAULT_DAYS)
@@ -83,12 +83,9 @@ function PayPerDayPlan() {
           {payLabel}
         </EmailCheckout>
       ) : (
-        <>
-          <Button variant="secondary" block href="#pricing">
-            {payLabel}
-          </Button>
-          {note && <p className="cp-plan__note">{note}</p>}
-        </>
+        <Button variant="secondary" block disabled>
+          Coming soon
+        </Button>
       )}
       <p className="cp-sr" aria-live="polite">
         {full && MONTHLY_OPEN ? `${MAX_DAYS} days is ${price}. Premium monthly is ${MONTHLY_LABEL}. Subscribe, or pay for ${MAX_DAYS} days.` : ''}
