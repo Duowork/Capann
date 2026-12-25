@@ -302,6 +302,8 @@ recovery, the rate limit, cancellation, and CORS. It does **not** cover the
   domain in Cloudflare, `npx wrangler email sending enable <domain>`, set
   `EMAIL_FALLBACK_FROM` if it isn't `EMAIL_FROM`'s domain, and uncomment the
   `send_email` binding in `wrangler.jsonc`. Sending to anyone needs Workers Paid.
+- **The monthly plan is off on the website** until `VITE_CAPANN_MONTHLY=on`. Turn it
+  on once the Premium build is in the Web Store.
 - **Pay-per-day is off on the website** until `VITE_CAPANN_PAY_PER_DAY=on`. Turn it
   on once payments are live and the Premium extension can be installed.
 - **The website's production config.** `apps/website/.env.production` (gitignored)

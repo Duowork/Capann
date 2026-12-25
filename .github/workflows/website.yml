@@ -4,7 +4,8 @@
 #   - Settings → Pages → Source: "GitHub Actions"; custom domain capann.duowork.tech;
 #     Enforce HTTPS. (No CNAME file is needed: the domain is a Pages setting.)
 #   - Settings → Secrets and variables → Actions → Variables: VITE_CAPANN_API_URL,
-#     VITE_CAPANN_EXTENSION_IDS, VITE_CAPANN_INSTALL_URL, VITE_CAPANN_PAY_PER_DAY
+#     VITE_CAPANN_EXTENSION_IDS, VITE_CAPANN_INSTALL_URL, VITE_CAPANN_MONTHLY
+#     ("on" sells the monthly plan), VITE_CAPANN_PAY_PER_DAY
 #     ("on" sells Pay-per-day). They are public (Vite puts every VITE_ value in the
 #     browser bundle), so they are variables, not secrets.
 name: Website
@@ -35,6 +36,7 @@ jobs:
       VITE_CAPANN_API_URL: ${{ vars.VITE_CAPANN_API_URL }}
       VITE_CAPANN_EXTENSION_IDS: ${{ vars.VITE_CAPANN_EXTENSION_IDS }}
       VITE_CAPANN_INSTALL_URL: ${{ vars.VITE_CAPANN_INSTALL_URL }}
+      VITE_CAPANN_MONTHLY: ${{ vars.VITE_CAPANN_MONTHLY }}
       VITE_CAPANN_PAY_PER_DAY: ${{ vars.VITE_CAPANN_PAY_PER_DAY }}
     steps:
       - uses: actions/checkout@v7
@@ -51,6 +53,7 @@ jobs:
           [ -n "$VITE_CAPANN_API_URL" ] || echo "::notice::VITE_CAPANN_API_URL is not set; the site uses https://capann-api.usecapann.workers.dev."
           [ -n "$VITE_CAPANN_EXTENSION_IDS" ] || echo "::warning::VITE_CAPANN_EXTENSION_IDS is not set; /verify will not find the extension, so Premium sign-in cannot finish."
           [ -n "$VITE_CAPANN_INSTALL_URL" ] || echo "::notice::VITE_CAPANN_INSTALL_URL is not set; install links point to /#pricing."
+          [ "$VITE_CAPANN_MONTHLY" = on ] || echo "::notice::VITE_CAPANN_MONTHLY is not on; the monthly plan shows Coming soon."
           [ "$VITE_CAPANN_PAY_PER_DAY" = on ] || echo "::notice::VITE_CAPANN_PAY_PER_DAY is not on; Pay-per-day is shown but can't be bought."
 
       - run: npm run website:lint

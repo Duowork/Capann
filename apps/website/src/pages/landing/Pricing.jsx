@@ -4,7 +4,7 @@ import Button from '../../components/ui/Button.jsx'
 import RangeSlider from '../../components/ui/RangeSlider.jsx'
 import { CheckList, PlanCard } from '../../components/ui/Plan.jsx'
 import { getCapannLink } from '../../components/frame/links.js'
-import { PAY_PER_DAY_OPEN } from '../../premium/config.js'
+import { MONTHLY_OPEN, PAY_PER_DAY_OPEN } from '../../premium/config.js'
 import { EmailCheckout, MonthlyCheckout } from './EmailCheckout.jsx'
 import { formatUsd, MONTHLY_LABEL, MONTHLY_PRICE } from './prices.js'
 import { useCheckout } from './use-checkout.js'
@@ -52,6 +52,7 @@ const dayWords = (days) => `${days} days`
  * when it is signed in here, otherwise a checkout link by email, and an
  * address with a subscription gets a note instead of a checkout (days can only
  * be bought once it has ended).
+ * Without MONTHLY_OPEN it doesn't suggest the subscription.
  * Until PAY_PER_DAY_OPEN the button is a placeholder, like before.
  */
 function PayPerDayPlan() {
@@ -61,12 +62,12 @@ function PayPerDayPlan() {
   const price = formatUsd(total)
   const full = days === MAX_DAYS
   const monthlySaves = MAX_DAYS * DAY_PRICE - MONTHLY_PRICE
-  const note = full ? '' : total > MONTHLY_PRICE ? `Premium monthly is cheaper: ${MONTHLY_LABEL} for the whole month.` : `Premium ends after ${dayWords(days)}.`
+  const note = full && MONTHLY_OPEN ? '' : MONTHLY_OPEN && total > MONTHLY_PRICE ? `Premium monthly is cheaper: ${MONTHLY_LABEL} for the whole month.` : `Premium ends after ${dayWords(days)}.`
   const payLabel = `Pay ${price} for ${dayWords(days)}`
 
   const foot = (
     <>
-      {full && (
+      {full && MONTHLY_OPEN && (
         <div className="lp-month-switch">
           <p className="lp-month">
             <b>
@@ -90,7 +91,7 @@ function PayPerDayPlan() {
         </>
       )}
       <p className="cp-sr" aria-live="polite">
-        {full ? `${MAX_DAYS} days is ${price}. Premium monthly is ${MONTHLY_LABEL}. Subscribe, or pay for ${MAX_DAYS} days.` : ''}
+        {full && MONTHLY_OPEN ? `${MAX_DAYS} days is ${price}. Premium monthly is ${MONTHLY_LABEL}. Subscribe, or pay for ${MAX_DAYS} days.` : ''}
       </p>
     </>
   )
@@ -145,10 +146,16 @@ export default function Pricing() {
             unit="a month"
             featured
             foot={
-              <>
-                <MonthlyCheckout>Get Premium</MonthlyCheckout>
-                <p className="cp-plan__note">Billed monthly.</p>
-              </>
+              MONTHLY_OPEN ? (
+                <>
+                  <MonthlyCheckout>Get Premium</MonthlyCheckout>
+                  <p className="cp-plan__note">Billed monthly.</p>
+                </>
+              ) : (
+                <Button block disabled>
+                  Coming soon
+                </Button>
+              )
             }
           >
             <CheckList items={PREMIUM_FEATURES} />

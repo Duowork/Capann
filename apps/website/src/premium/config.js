@@ -27,6 +27,13 @@ export const EXTENSION_IDS = (env.VITE_CAPANN_EXTENSION_IDS || '')
 export const PAY_PER_DAY_OPEN = env.VITE_CAPANN_PAY_PER_DAY === 'on'
 
 /**
+ * Whether the monthly subscription can be bought here: `on`, like Pay-per-day
+ * and for the same reasons. Anything else shows "Coming soon" instead. It only
+ * covers this site's pricing: Capann's own Upgrade is in the Premium build.
+ */
+export const MONTHLY_OPEN = env.VITE_CAPANN_MONTHLY === 'on'
+
+/**
  * Where "Install Capann Premium" points. Until the Web Store listing exists,
  * this falls back to the landing page's pricing section (an in-site path).
  */
