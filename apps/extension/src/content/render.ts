@@ -17,6 +17,7 @@ import type {
   ArrowAnnotation,
   ArrowHeadStyle,
   Point,
+  SectionAnnotation,
   ShapeAnnotation,
   StrokeAnnotation,
   TextAnnotation,
@@ -24,11 +25,16 @@ import type {
 import {
   bubbleFont,
   bubbleOutlinePath,
+  commentDot,
+  dotInset,
+  dotRadius,
   localTail,
   textBubbleLayout,
 } from "./text-bubble";
-import { clearCanvas } from "./page-space";
+import { activeImageSpace, clearCanvas } from "./page-space";
 import { drawFreeText } from "./free-text";
+import { drawLensMark } from "./lens-mark";
+import { drawNumber } from "./number-mark";
 import { boundsIntersect, cachedBounds, shapeRotation } from "./geometry";
 import type { Bounds } from "./geometry";
 
@@ -247,6 +253,12 @@ function drawText(ctx: CanvasRenderingContext2D, ann: TextAnnotation): void {
   if (ann.text.trim()) {
     ctx.save();
     ctx.clip(bodyPath);
+    // The comment's own dot, on the first line.
+    const dot = dotRadius(fontSize);
+    ctx.beginPath();
+    ctx.arc(padding + dot, padding + lineHeight / 2, dot, 0, Math.PI * 2);
+    ctx.fillStyle = commentDot(ann);
+    ctx.fill();
     ctx.fillStyle = "#F5F5F7";
     ctx.font = bubbleFont(fontSize);
     ctx.textAlign = "left";
@@ -254,7 +266,7 @@ function drawText(ctx: CanvasRenderingContext2D, ann: TextAnnotation): void {
     lines.forEach((line, index) => {
       ctx.fillText(
         line,
-        padding,
+        padding + dotInset(fontSize),
         padding + lineHeight * index + lineHeight / 2,
       );
     });
@@ -289,6 +301,73 @@ export function drawTextHover(
   ctx.restore();
 }
 
+type SectionBox = Pick<SectionAnnotation, "start" | "end" | "radius">;
+
+function sectionPath(path: Path2D, { start, end, radius }: SectionBox): void {
+  const width = Math.abs(end.x - start.x);
+  const height = Math.abs(end.y - start.y);
+  path.roundRect(
+    Math.min(start.x, end.x),
+    Math.min(start.y, end.y),
+    width,
+    height,
+    Math.min(radius, width / 2, height / 2),
+  );
+}
+
+/** The block a click would light, or a section being moved or resized. */
+export function drawSectionOutline(ctx: CanvasRenderingContext2D, box: SectionBox): void {
+  const path = new Path2D();
+  sectionPath(path, box);
+  ctx.save();
+  ctx.strokeStyle = "rgba(10,10,12,0.28)";
+  ctx.lineWidth = 4;
+  ctx.stroke(path);
+  ctx.strokeStyle = "#A78BFA";
+  ctx.lineWidth = 2;
+  ctx.stroke(path);
+  ctx.restore();
+}
+
+/**
+ * Dim everything in `area` but the sections. One layer for all of them:
+ * dimming once per section would darken the page twice and put out the
+ * others. On a screenshot it stays inside the image and its round corners.
+ */
+function drawDimLayer(
+  ctx: CanvasRenderingContext2D,
+  sections: SectionAnnotation[],
+  area: Bounds,
+): void {
+  const { left, top } = area;
+  const width = area.right - left;
+  const height = area.bottom - top;
+  ctx.save();
+  const image = activeImageSpace();
+  if (image) {
+    ctx.beginPath();
+    ctx.roundRect(
+      0,
+      0,
+      image.width,
+      image.height,
+      Math.min(image.radius, image.width / 2, image.height / 2),
+    );
+    ctx.clip();
+  }
+  // Each clip keeps what is outside one section; together, outside them all,
+  // so sections that overlap both stay lit.
+  for (const section of sections) {
+    const outside = new Path2D();
+    outside.rect(left, top, width, height);
+    sectionPath(outside, section);
+    ctx.clip(outside, "evenodd");
+  }
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillRect(left, top, width, height);
+  ctx.restore();
+}
+
 export function drawAnnotation(
   ctx: CanvasRenderingContext2D,
   ann: AnnotationObject,
@@ -310,6 +389,16 @@ export function drawAnnotation(
       break;
     case "freetext":
       drawFreeText(ctx, ann);
+      break;
+    case "number":
+      drawNumber(ctx, ann);
+      break;
+    case "lens":
+      drawLensMark(ctx, ann);
+      break;
+    case "section":
+      // Only while it is dragged: the dimming is one layer for all sections.
+      drawSectionOutline(ctx, ann);
       break;
   }
 }
@@ -370,9 +459,19 @@ export function drawAnnotations(
   objects: readonly AnnotationObject[],
   area: Bounds | null = visibleArea(ctx),
 ): void {
-  for (const obj of objects) {
+  const draw = (obj: AnnotationObject) => {
     if (!area || boundsIntersect(paintedBounds(obj), area)) drawAnnotation(ctx, obj);
+  };
+  const sections = objects.filter((obj) => obj.type === "section");
+  if (sections.length === 0 || !area) {
+    for (const obj of objects) if (obj.type !== "section") draw(obj);
+    return;
   }
+  // Marks outside the lit sections are dimmed with the page, except lenses:
+  // one is placed to be looked at.
+  for (const obj of objects) if (obj.type !== "section" && obj.type !== "lens") draw(obj);
+  drawDimLayer(ctx, sections, area);
+  for (const obj of objects) if (obj.type === "lens") draw(obj);
 }
 
 export function redrawAll(

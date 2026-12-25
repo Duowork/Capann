@@ -21,14 +21,22 @@ export type ToolId =
   | "text"
   /** Free text written straight onto the page (no bubble). */
   | "write"
+  /** Each click leaves the next number: 1, 2, 3… */
+  | "number"
   | "select"
   | "laser"
+  /** Dims the page around the cursor, or around chosen sections (SpotlightMode). */
   | "spotlight"
-  /** Magnifier lens that follows the cursor, like the spotlight. */
+  /** Magnifier lens: follows the cursor, or is placed on the page (ZoomMode). */
   | "zoom"
   | "eraser"
   /** Drag over an area to capture it, then mark it up and frame it. */
   | "screenshot";
+
+/** What Spotlight lights: a circle around the cursor, or blocks of the page. */
+export type SpotlightMode = "cursor" | "section";
+/** Whether the zoom lens follows the cursor or a click leaves it on the page. */
+export type ZoomMode = "follow" | "fixed";
 
 export type ArrowHeadStyle = "triangle" | "chevron" | "stick" | "bender";
 
@@ -88,6 +96,42 @@ export interface TextAnnotation extends AnnotationBase {
    * tip (every comment before tip dragging existed, and fresh comments).
    */
   bubble?: Point;
+  /**
+   * Color of the dot before the text, different for each comment. Absent on
+   * comments saved before dots existed; they get one from their id.
+   */
+  dot?: string;
+}
+
+/** A numbered circle (the Number tool). `color` is the circle's fill. */
+export interface NumberAnnotation extends AnnotationBase {
+  type: "number";
+  /** Center of the circle. */
+  position: Point;
+  value: number;
+  radius: number;
+}
+
+/**
+ * A lit section of the page (Spotlight's Section mode). Every section of a
+ * document is drawn together, as one dim layer with all of them cut out.
+ */
+export interface SectionAnnotation extends AnnotationBase {
+  type: "section";
+  start: Point;
+  end: Point;
+  /** Corner radius of the block it was made from. */
+  radius: number;
+}
+
+/** A zoom lens left on the page. Its picture is frozen when it is placed. */
+export interface LensAnnotation extends AnnotationBase {
+  type: "lens";
+  /** Center of the lens. */
+  position: Point;
+  radius: number;
+  /** What the lens shows, already magnified: a square data URL. */
+  image: string;
 }
 
 /** Typeface families for free text. System fonts only: nothing is downloaded. */
@@ -108,7 +152,10 @@ export type AnnotationObject =
   | ArrowAnnotation
   | ShapeAnnotation
   | TextAnnotation
-  | FreeTextAnnotation;
+  | FreeTextAnnotation
+  | NumberAnnotation
+  | SectionAnnotation
+  | LensAnnotation;
 
 /**
  * Where a tab's marks live: "page" scrolls with the page (Premium), "screen"
@@ -416,6 +463,7 @@ export const TOOL_LABELS: Record<ToolId, string> = {
   ellipse: "Ellipse",
   text: "Comment",
   write: "Text",
+  number: "Number",
   select: "Select",
   laser: "Laser pointer",
   spotlight: "Spotlight",
@@ -437,10 +485,11 @@ export const TOOL_CAPTIONS: Record<ToolId, string> = {
   ellipse: "Drag to draw a circle",
   text: "Click to add a comment bubble",
   write: "Click anywhere and type",
+  number: "Click to number things in order",
   select: "Move, resize, or rotate a mark",
   laser: "Point with a fading red trail",
-  spotlight: "Dim everything but the cursor",
-  zoom: "Magnify what's under the cursor",
+  spotlight: "Dim everything but what you point at",
+  zoom: "Magnify any part of the page",
   eraser: "Drag over marks to remove them",
   screenshot: "Drag over an area to capture it",
 };

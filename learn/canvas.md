@@ -124,8 +124,8 @@ without Premium, a page-space document keeps scrolling until it is empty
 (cleared, or never drawn), so a lapsed subscription never strands marks off
 screen. Comment placement uses the screen as its viewport in screen space.
 
-Some things stay in screen space on purpose: the laser trail, spotlight, and
-zoom lens (`setScreenTransform`), the screen mask, and the panel. The comment composer is a
+Some things stay in screen space on purpose: the laser trail, and the spotlight
+and zoom lens that follow the cursor (`setScreenTransform`), the screen mask, and the panel. The comment composer is a
 `position: fixed` DOM element, so it is repositioned (layout in page
 coordinates, minus scroll) on every scroll.
 
@@ -187,6 +187,9 @@ image's own ratio keeps crops and exports exact.
 
 - **Size to what is visible.** Never size a canvas from `document.scrollHeight`
   or similar page-length values.
+- **Show the canvas at the size of its bitmap.** Both canvases are `100vw` ×
+  `100vh`, matching `innerWidth` × `innerHeight`. `100%` leaves out a visible
+  scrollbar, which squeezed every mark by about 1%.
 - **Resize, don't add.** Setting `width`/`height` reallocates and clears the
   bitmap; that is fine on window resize, but do not do it per frame.
 - **Redraw from data.** Clearing and redrawing the visible vector objects is
@@ -211,7 +214,8 @@ image's own ratio keeps crops and exports exact.
   - The laser, spotlight, and lens loop skips any frame in which nothing it
     shows changed (pointer, scroll, size, lens settings, snapshot, marks, a
     fading trail, or something clearing the live layer through `clearLive`).
-  - New marks added on top are drawn alone; `resizeCanvases` redraws only
+  - New marks added on top are drawn alone, unless a lit section exists (its
+    dimming covers the marks, so everything is redrawn); `resizeCanvases` redraws only
     when the bitmap was wiped or the view moved.
 - **Keep what is saved small.** Every change copies the page's whole document
   into `chrome.storage.session`, which cost about 58 ms with 330 long strokes.

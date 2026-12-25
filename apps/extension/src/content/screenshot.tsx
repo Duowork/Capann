@@ -24,7 +24,7 @@ import {
   type FrameLayout,
   type ScreenshotStyle,
 } from "../shared/screenshot-style";
-import { drawAnnotation } from "./render";
+import { drawAnnotations } from "./render";
 
 /** A rectangle in viewport CSS pixels. */
 export interface ViewportRect {
@@ -522,6 +522,6 @@ export function renderScreenshot(
   drawFrame(ctx, shot.image, shot.source, layout, style, r);
   // Annotations live in the screenshot's own space, offset by the frame.
   ctx.setTransform(r, 0, 0, r, layout.image.x * r, layout.image.y * r);
-  for (const object of objects) drawAnnotation(ctx, object);
+  drawAnnotations(ctx, objects);
   return canvas;
 }

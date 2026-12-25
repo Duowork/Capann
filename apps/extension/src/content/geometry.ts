@@ -13,7 +13,16 @@
  * 🤖 Co-authored by Claude (because Romeo is nice!)
  */
 
-import type { AnnotationObject, ArrowAnnotation, Point, ShapeAnnotation, TextAnnotation } from "../shared/types";
+import type {
+  AnnotationObject,
+  ArrowAnnotation,
+  Point,
+  SectionAnnotation,
+  ShapeAnnotation,
+  TextAnnotation,
+} from "../shared/types";
+import { LENS_RADIUS } from "./lens-mark";
+import { resizeNumber } from "./number-mark";
 import {
   clampFontSize,
   clampWidth,
@@ -92,10 +101,17 @@ export function moveCommentTip(ann: TextAnnotation, tip: Point): TextAnnotation 
 
 /**
  * Text bubbles keep their tail anchored to the page, so they don't rotate.
- * Free text stays upright too, so it always reads as typed.
+ * Free text and numbers stay upright so they always read, a section follows
+ * the page's layout, and a lens shows the page the right way up.
  */
 export function isRotatable(ann: AnnotationObject): boolean {
-  return ann.type !== "text" && ann.type !== "freetext";
+  return (
+    ann.type !== "text" &&
+    ann.type !== "freetext" &&
+    ann.type !== "number" &&
+    ann.type !== "section" &&
+    ann.type !== "lens"
+  );
 }
 
 /** Page position of the rotate handle, or null for non-rotatable objects. */
@@ -155,7 +171,16 @@ export function annotationBounds(ann: AnnotationObject): Bounds {
       bottom: Math.max(...ys),
     };
   }
-  if (ann.type === "rectangle" || ann.type === "ellipse") {
+  if (ann.type === "number" || ann.type === "lens") {
+    const { position, radius } = ann;
+    return {
+      left: position.x - radius,
+      top: position.y - radius,
+      right: position.x + radius,
+      bottom: position.y + radius,
+    };
+  }
+  if (ann.type === "rectangle" || ann.type === "ellipse" || ann.type === "section") {
     return {
       left: Math.min(ann.start.x, ann.end.x),
       top: Math.min(ann.start.y, ann.end.y),
@@ -386,11 +411,11 @@ export function isBenderHandle(point: Point, ann: ArrowAnnotation): boolean {
   return !!h && Math.hypot(point.x - h.x, point.y - h.y) <= 12;
 }
 
-export function resizeShape(
-  shape: ShapeAnnotation,
+export function resizeShape<T extends ShapeAnnotation | SectionAnnotation>(
+  shape: T,
   handle: number,
   point: Point,
-): ShapeAnnotation {
+): T {
   const b = annotationBounds(shape);
   const rotation = shapeRotation(shape);
   const pivot = annotationCenter(shape);
@@ -492,14 +517,32 @@ export function resizeText(
   };
 }
 
+/** Radius of a circle whose handle was dragged to `point`; its center stays. */
+function draggedRadius(center: Point, handle: number, point: Point): number {
+  const dx = Math.abs(point.x - center.x);
+  const dy = Math.abs(point.y - center.y);
+  if (handle === 4 || handle === 5) return dy;
+  if (handle === 6 || handle === 7) return dx;
+  return Math.max(dx, dy);
+}
+
 /** Dispatch to the per-type resizer for the 8-handle transformer. */
 export function resizeAnnotation(
   ann: AnnotationObject,
   handle: number,
   point: Point,
 ): AnnotationObject {
-  if (ann.type === "rectangle" || ann.type === "ellipse")
+  if (ann.type === "rectangle" || ann.type === "ellipse" || ann.type === "section")
     return resizeShape(ann, handle, point);
+  if (ann.type === "number")
+    return resizeNumber(ann, draggedRadius(ann.position, handle, point));
+  if (ann.type === "lens") {
+    const radius = draggedRadius(ann.position, handle, point);
+    return {
+      ...ann,
+      radius: Math.min(LENS_RADIUS.max, Math.max(LENS_RADIUS.min, radius)),
+    };
+  }
   if (ann.type === "arrow") return resizeArrow(ann, handle, point);
   if (ann.type === "text") return resizeText(ann, handle, point);
   if (ann.type === "freetext") return resizeFreeText(ann, handle, point);
@@ -519,8 +562,10 @@ export function translateAnnotation(
       position: move(ann.position),
       ...(ann.bubble ? { bubble: move(ann.bubble) } : null),
     };
-  if (ann.type === "freetext") return { ...ann, position: move(ann.position) };
+  if (ann.type === "freetext" || ann.type === "number" || ann.type === "lens")
+    return { ...ann, position: move(ann.position) };
   if (
+    ann.type === "section" ||
     ann.type === "arrow" ||
     ann.type === "rectangle" ||
     ann.type === "ellipse"
@@ -578,6 +623,25 @@ export function hitTest(point: Point, ann: AnnotationObject): boolean {
       return distanceToPolyline(point, ann.points) <= tolerance;
     case "arrow":
       return distanceToPolyline(point, arrowPolyline(ann)) <= tolerance;
+    case "number":
+    case "lens":
+      return distance(point, ann.position) <= ann.radius + 4;
+    case "section": {
+      // Only its edge: the marks (and other sections) inside stay reachable.
+      const b = cachedBounds(ann);
+      return (
+        point.x >= b.left - tolerance &&
+        point.x <= b.right + tolerance &&
+        point.y >= b.top - tolerance &&
+        point.y <= b.bottom + tolerance &&
+        !(
+          point.x > b.left + tolerance &&
+          point.x < b.right - tolerance &&
+          point.y > b.top + tolerance &&
+          point.y < b.bottom - tolerance
+        )
+      );
+    }
     case "rectangle": {
       const left = Math.min(ann.start.x, ann.end.x);
       const right = Math.max(ann.start.x, ann.end.x);

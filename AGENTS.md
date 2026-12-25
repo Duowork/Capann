@@ -131,11 +131,12 @@ code and differ only in `capann.config.json`:
 - **Arrow**: Drag-to-draw arrows with adjustable size and four head styles — triangle, chevron, stick, and **bender** (curved connector)
 - **Shapes**: Rectangle and ellipse with an optional fill
 - **Text** (tool id `write`; annotation type `freetext`): Click anywhere and type straight onto the page, no bubble. Color from the palette, size from the slider, and a Font row (Sans, Serif, Mono, Hand; system fonts only). Click a text with the Text tool to edit it; selecting one lets the palette, slider, and Font row restyle it
-- **Comment** (tool id `text`; Phosphor chat-circle icon): Click to place a Figma-style comment bubble; click it again with the Comment tool to edit
+- **Comment** (tool id `text`; Phosphor chat-circle icon): Click to place a Figma-style comment bubble; click it again with the Comment tool to edit. A small dot in a Material color sits left of the text (`TextAnnotation.dot`), a different one for each new comment (`nextDotColor`)
+- **Number** (tool id `number`): Each click leaves the next number, 1, 2, 3… (the highest in the document plus one), a red disc with white text. It keeps its own color (`numberColor`), so it stays red whatever the other tools use, and the size slider sets its size. The tool stays active between clicks
 - **Select**: A new rectangle, ellipse, arrow, Text or Comment is selected as soon as it is finished, and the tool switches to Select so its box is ready to use; pencil and highlighter strokes aren't selected and keep their tool. Otherwise hit-test the topmost annotation, then move it, resize it with handles (the frame and handles are neutral, never violet: a grey hairline over a faint dark halo and white knobs, `SELECTION_*` in `OverlayApp.tsx`, so they read on light and dark pages), or rotate it with the knob above the box (Shift snaps to 15°). Shapes store an optional `rotation`; strokes and arrows are rotated by moving their points. Text notes do not rotate
 - **Laser Pointer**: Fading cursor trail that doesn't block page interaction
-- **Spotlight**: Dims everything except a soft circle around the cursor without blocking clicks
-- **Zoom lens** (tool id `zoom`): A round magnifier that follows the cursor like the spotlight, at 1.5×/2×/3× with S/M/L lens sizes; click-through. It shows a snapshot of the tab (retaken after scrolling, resizing, or clicking the page) with annotations redrawn on top as vectors
+- **Spotlight**: Two modes (the "Light up" row). **Cursor** dims everything except a soft circle around the cursor without blocking clicks. **Section** dims the page and lights blocks of its layout: hovering outlines the block under the pointer (`sectionAt`, `page-sections.ts`), a click lights it, more clicks add more, and clicking a lit one turns it off. Lit sections are marks (type `section`) that keep the box they were clicked at
+- **Zoom lens** (tool id `zoom`): A round magnifier at 1.5×/2×/3× with S/M/L lens sizes, in two modes (the "Lens" row). **Follow** moves with the cursor like the spotlight and is click-through. **Fixed** previews under the cursor and a click leaves the lens there as a mark (type `lens`) holding its own frozen picture; it is selected at once, like a shape. The live lens shows a snapshot of the tab (retaken after scrolling, resizing, or clicking the page) with annotations redrawn on top as vectors
 - **Eraser**: Remove individual annotations, with a ring cursor matching its reach
 - **Draw mode toggle**: Clicking the active tool deselects it, returning pointer events to the page while annotations stay visible
 
@@ -160,7 +161,7 @@ code and differ only in `capann.config.json`:
 - **Camera bubble**: Optional circular webcam preview, rendered by the recording chip, at the bottom right until it is dragged: it can be dropped anywhere and glides to the nearest screen corner. Hovering reveals an S/M/L size control (M default), and it is part of the tab capture. The chip's controls are drawn above it, so a bubble in a left corner never covers them
 - **Countdown**: Start dims the page and counts down on the toolbar's glass (`countdown.tsx`) before anything is captured: 5 seconds by default, or 3 or 10 from Settings. Cancel or `Esc` stops it. The capture sequence only begins at zero, so the countdown is never in the video and the stream ID is minted after it. The countdown is also when Capann gets ready (`record-arm`): the camera, microphone, and encoder start then, so recording begins about 0.2 s after zero instead of seconds after it
 - **Settings**: "Settings" at the bottom of every panel view opens the side panel's Settings tab (every build). It holds the countdown, a three-step slider (3s / 5s / 10s), and with Premium **Keep a copy** (Ask / Always / Never: whether a recording that becomes a link is also saved to Downloads); annotation settings will join them. The countdown is saved in `chrome.storage.local` (`capann_settings`, `src/shared/settings.ts`) and Keep a copy in Premium's prefs (`capann_prefs`, written by the worker); the page follows changes live. Settings are choices made once: what a control was last set to is remembered instead (below)
-- **Remembered choices**: the panel opens the way it was left, on any page and after a restart: Mark screen's tool (never Screenshot), color, size, arrow head, fill, font, and zoom lens; the Record view's camera, microphone, and tab audio toggles; and the camera bubble's size and corner. `src/content/remembered.ts` (`useRememberedChoices`, one `chrome.storage.local` key, `capann_remembered`) applies them when the page loads and again whenever the panel opens with no recording running, so a choice made in another tab carries over; nothing is written before the first load, so a page's defaults never overwrite them. Mark screen (Annotate screen) during a recording, the timer, and the mask are not remembered
+- **Remembered choices**: the panel opens the way it was left, on any page and after a restart: Mark screen's tool (never Screenshot), color, size, arrow head, fill, font, the Number tool's color, the Spotlight and Zoom modes, and zoom lens; the Record view's camera, microphone, and tab audio toggles; and the camera bubble's size and corner. `src/content/remembered.ts` (`useRememberedChoices`, one `chrome.storage.local` key, `capann_remembered`) applies them when the page loads and again whenever the panel opens with no recording running, so a choice made in another tab carries over; nothing is written before the first load, so a page's defaults never overwrite them. Mark screen (Annotate screen) during a recording, the timer, and the mask are not remembered
 - **Recording chip**: A separate in-page chip that stays visible for the whole recording (elapsed time, pause/resume, stop & save, discard, camera preview); intentionally recorded. On a free recording its time turns red for the last 30 seconds and never reads past the limit
 - **Audio**: Optional microphone mixed with captured tab audio, with tab audio routed back to speakers so the presenter still hears it
 - **Overlay hiding**: `#capann-host` (annotations + panel) is hidden for the duration of a capture; `#capann-recording-host` stays visible
@@ -290,14 +291,17 @@ meant to appear in the recording.
 | Path | How it hides | Restores to |
 |---|---|---|
 | Recording | `captureHidden` → host style + subtree wrapper (kept visible, panel unmounted, when **Annotate screen** is on) | — |
-| PNG export | `captureTab`: local host style | `overlayVisible` (`!captureHidden \|\| annotateWhileRecording`) |
-| Screenshot tool | `captureTab`: local host style | `overlayVisible` |
-| Zoom lens snapshot | `captureTab`: local host style (a brief blink, also in an annotated recording) | `overlayVisible` |
+| PNG export | `captureTab`: host opacity | opacity cleared; `visibility` still follows `overlayVisible` (`!captureHidden \|\| annotateWhileRecording`) |
+| Screenshot tool | `captureTab`: host opacity | same |
+| Zoom lens snapshot | `captureTab`: host opacity (a brief blink, also in an annotated recording) | same |
 | Recording chip | never hidden — separate `#capann-recording-host` | — |
 | Cancel dialog | not in a capture at all: never shown while its tab is recorded, closed on `recording-prepare-hide` (before the stream ID is minted); separate `#capann-dialog-host`, made only while open | — |
 
 `captureTab` in `OverlayApp.tsx` is the one implementation of the one-shot
-hide: hide the host synchronously, wait two frames, capture, restore. Captures
+hide: make the host transparent synchronously, wait two frames and then 100 ms
+(`HIDE_SETTLE_MS`; two frames alone let the overlay into about 1 capture in 20),
+capture, restore. It uses opacity, not `visibility`, so the overlay still takes
+clicks meant for it and never undoes a recording's hide. Captures
 are chained so two can never overlap (an overlapping one would restore the
 host while the other is still reading pixels). Add new capture paths there.
 
@@ -380,6 +384,9 @@ src/content/               Content script injected into tabs (React, Shadow DOM)
   text-bubble.ts           Shared text-bubble layout, wrapping, tails, fonts
   free-text.ts             Free text (Text tool): fonts, layout, resize, DOM composer
   zoom-lens.ts             Zoom lens drawing (snapshot + vector annotations)
+  lens-mark.ts             A fixed lens: its stored picture, decoding, drawing
+  number-mark.ts           Number marks: size, next number, drawing
+  page-sections.ts         Finds the block of the page's layout under the pointer
   screenshot.tsx           Screenshot selector, framed stage, full-resolution export
   page-space.ts            Page <-> viewport coordinates and canvas transforms for scrolling;
                            screen space without Premium; image space for the screenshot editor
@@ -449,7 +456,8 @@ under [Repository Layout](#repository-layout).
 - **Zero-sized until needed**: both canvases are 0 × 0 while the tab has no marks, draw mode is off, and neither Mark screen nor the screenshot editor is open (`canvasesNeeded` in `OverlayApp.tsx`), since blank ones cost about 28 MB a tab. Anything new that draws on them in another state must be added there
 - Bottom canvas: persisted annotations; top canvas: current stroke/shape and selection frames
 - Top canvas only receives pointer events (`pointer-events: auto`) while a capturing tool is active, so the page stays usable otherwise
-- Capturing tools: pencil, highlighter, arrow, rectangle, ellipse, text (comment), write (free text), eraser, select. Laser, spotlight, and zoom are non-capturing and must never block clicks.
+- Capturing tools: pencil, highlighter, arrow, rectangle, ellipse, text (comment), write (free text), number, eraser, select, plus spotlight in Section mode and zoom in Fixed mode (`capturesPointer`). Laser, cursor spotlight, and Follow zoom are non-capturing and must never block clicks.
+- **Draw a document only through `drawAnnotations`** (canvas, Save PNG, screenshot export, all of them): the marks, then one dim layer with every lit section cut out, then fixed lenses above it. Drawing objects one by one would dim the page once per section
 
 **Text Bubbles**:
 - Clicking with the text tool opens a DOM composer in the Shadow DOM, anchored to the click point
@@ -463,7 +471,7 @@ under [Repository Layout](#repository-layout).
 
 **Free text**: a `freetext` annotation is lines typed as-is (no wrapping) at a top-left `position`, in one of four system font stacks (`free-text.ts`). The composer is a transparent textarea using the same layout, so text does not move on commit. Resizing scales the font; free text does not rotate.
 
-**PNG Export**: `savePng` captures through `captureTab` (hide the shadow host synchronously, wait two animation frames, capture, restore to `overlayVisible`), then draws annotations **exactly once** onto the screenshot, offset by the scroll via `setPageTransform`. The screenshot is annotation-free by construction; if the hide step is ever missing, the capture already contains the annotations and they get drawn a second time.
+**PNG Export**: `savePng` captures through `captureTab` (hide the shadow host synchronously, wait for it to be painted, capture, restore), then draws annotations **exactly once** onto the screenshot, offset by the scroll via `setPageTransform`. The screenshot is annotation-free by construction; if the hide step is ever missing, the capture already contains the annotations and they get drawn a second time.
 
 **Storage**: `chrome.storage.session`, keyed by tab ID (`capann_tab_<id>`): `{ objects, space }`. Cleared on browser close and immediately on Clear. Preserve the "survives reload, not restart" behavior unless explicitly asked otherwise. Settings (`capann_settings`), the screenshot style, and the panel's remembered choices (`capann_remembered`) are in `chrome.storage.local`, so they survive a restart.
 
@@ -632,9 +640,9 @@ There is no separate collapsed circular button any more. `CapannShell` is one dr
 The drag position is owned by `OverlayApp`, not the shell. Each view mounts a different `CapannShell`, so shell-local position state would be discarded on every view switch and snap the panel home. Holding it in the parent keeps the panel where the user put it across chooser → Annotate → Record; closing the panel clears it, and the next open docks top-right again.
 
 **Annotate body** (`annotate-controls.tsx`):
-1. **Main tools** (7-col grid, last slot empty): pencil, highlighter, arrow, rectangle, ellipse, Text (free text). Active tool gets `--accent-violet` at ~18% fill with a violet icon. Clicking the active tool turns draw mode off.
+1. **Main tools** (7-col grid): pencil, highlighter, arrow, rectangle, ellipse, Text (free text), Number. Active tool gets `--accent-violet` at ~18% fill with a violet icon. Clicking the active tool turns draw mode off.
 2. **Extra tools** (same 7-col grid): Comment, select, laser, spotlight, zoom, eraser, Screenshot. In the screenshot editor, laser, spotlight, zoom, and Screenshot are hidden (`LIVE_ONLY_TOOLS`).
-3. **Contextual options**, only when relevant (one shared `OptionRow`): arrow head style (triangle / chevron / stick / bender), shape fill toggle, Font (Text tool or a selected text, each choice shown in its own face), and Zoom (1.5× / 2× / 3×) plus Lens size (S / M / L).
+3. **Contextual options**, only when relevant (one shared `OptionRow`): arrow head style (triangle / chevron / stick / bender), shape fill toggle, Font (Text tool or a selected text, each choice shown in its own face), Light up (Cursor / Section) for Spotlight, and Lens (Follow / Fixed), Zoom (1.5× / 2× / 3×) plus Lens size (S / M / L).
 4. **Color swatches**: `#EF4444`, `#0A0A0C`, `#FACC15`, `#22C55E`, `#FFFFFF`, plus a custom color picker. Black (`#0A0A0C`) is the default for a new install. Active swatch gets a ring in `--text-primary`.
 5. **Size slider**: track `rgba(255,255,255,0.12)`, fill `--accent-violet`.
 6. **Timer and mask chips** (owned by `OverlayApp`, not the controls): 5/10/15-minute countdown and Screen/Blackout/Whiteout cycling.
@@ -708,7 +716,7 @@ To exercise Premium locally, run the API (`npm run api:dev -- --port 8799`, with
 - **Marks are immutable**: every edit makes a new annotation object. Bounds, stroke paths, and text layout are cached per object, and the renderer skips marks off screen (`drawAnnotations`); see `learn/canvas.md`
 - **Transient state stays transient**: previews, selection frames, and drag state belong in React state or refs, never in the saved schema
 - **Event handling**: pointer events captured on the top canvas, converted to annotation objects
-- **Pointer discipline**: only capturing tools may set `pointer-events: auto`. Laser, spotlight, and zoom must remain click-through.
+- **Pointer discipline**: only capturing tools may set `pointer-events: auto`. Laser, the cursor spotlight, and Follow zoom must remain click-through; ask `capturesPointer`, since it depends on the mode too.
 - **Shadow DOM isolation**: all UI injected via shadow root to prevent CSS conflicts
 - **Type safety**: strong typing for annotations, tools, recording status, and every message
 - **Styling**: inline styles (no CSS framework) using the tokens above
@@ -750,7 +758,8 @@ Manual checks worth running for any non-trivial change:
 - One-time camera/microphone grant page
 - PNG export composited with annotations
 - Free text (Text tool) with Sans/Serif/Mono/Hand fonts, color, and size
-- Zoom lens (1.5×/2×/3×, S/M/L) that follows the cursor and stays click-through
+- Zoom lens (1.5×/2×/3×, S/M/L) that follows the cursor and stays click-through, or is fixed in place as a mark
+- Number tool, colored comment dots, and a spotlight on chosen sections of the page
 - Screenshot: drag-to-select, annotate on a frozen image, frame style in the side panel (Premium), Copy/Save
 - Premium gates on annotation: scrolling marks (screen space without Premium) and screenshot styling
 - Session playback: an HTML5 player, a modal on the side panel's Saved tab and a page of its own on the website's `/view-my-links`

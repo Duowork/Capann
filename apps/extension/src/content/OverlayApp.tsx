@@ -116,11 +116,14 @@ import type {
   RecordingStatus,
   ScreenshotEditingResponse,
   ScreenshotShareResult,
+  SectionAnnotation,
   SidePanelSection,
+  SpotlightMode,
   TabAnnotationState,
   TextAnnotation,
   TextFont,
   ToolId,
+  ZoomMode,
 } from "../shared/types";
 import { STORAGE_KEY_PREFIX, TOOL_CAPTIONS, TOOL_LABELS } from "../shared/types";
 import {
@@ -144,13 +147,26 @@ import {
   simplifyStroke,
   translateAnnotation,
 } from "./geometry";
-import { drawAnnotation, drawAnnotations, drawTextHover, redrawAll } from "./render";
+import {
+  drawAnnotation,
+  drawAnnotations,
+  drawSectionOutline,
+  drawTextHover,
+  redrawAll,
+} from "./render";
+import { lensesReady, onLensDecoded } from "./lens-mark";
+import { nextNumber, NUMBER_COLOR, numberRadius } from "./number-mark";
+import { sectionAt } from "./page-sections";
 import {
   clampFontSize,
   clampWidth,
+  commentDot,
   composerMaxHeight,
   bubbleOutlinePath,
+  dotInset,
+  dotRadius,
   localTail,
+  nextDotColor,
   pageViewport,
   placeComment,
   textBubbleLayout,
@@ -178,7 +194,7 @@ import {
   widthForFreeFontSize,
 } from "./free-text";
 import type { FreeTextComposer } from "./free-text";
-import { drawLens, LENS_RADII } from "./zoom-lens";
+import { cropLens, drawLens, LENS_RADII } from "./zoom-lens";
 import type { LensSize, LensSnapshot, ZoomLevel } from "./zoom-lens";
 import {
   fitScreenshot,
@@ -231,6 +247,7 @@ const CAPTURING_TOOLS: ReadonlySet<ToolId> = new Set([
   "ellipse",
   "text",
   "write",
+  "number",
   "eraser",
   "select",
 ]);
@@ -242,6 +259,7 @@ const TOOL_CYCLE_ORDER: ToolId[] = [
   "rectangle",
   "ellipse",
   "write",
+  "number",
   "text",
   "laser",
   "spotlight",
@@ -263,6 +281,23 @@ const LIVE_ONLY_TOOLS: ReadonlySet<ToolId> = new Set([
 ]);
 /** During an annotated recording a screenshot can't open; hide its tool. */
 const NO_SCREENSHOT_TOOLS: ReadonlySet<ToolId> = new Set(["screenshot"]);
+
+/**
+ * Whether the page is covered while a tool is active. Spotlight and Zoom are
+ * click-through while they follow the cursor; lighting a section or leaving a
+ * lens on the page takes the click.
+ */
+function capturesPointer(
+  tool: ToolId,
+  spotlightMode: SpotlightMode,
+  zoomMode: ZoomMode,
+): boolean {
+  return (
+    CAPTURING_TOOLS.has(tool) ||
+    (tool === "spotlight" && spotlightMode === "section") ||
+    (tool === "zoom" && zoomMode === "fixed")
+  );
+}
 
 /** Chrome allows about two captureVisibleTab calls per second. */
 const LENS_RETAKE_GAP_MS = 650;
@@ -289,12 +324,34 @@ interface ParkedDocument {
   selectedId: string | null;
 }
 
+/** The lit section under `point`, the last one added first. */
+function findLitSection(
+  point: Point,
+  objects: AnnotationObject[],
+): SectionAnnotation | undefined {
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const object = objects[i]!;
+    if (object.type !== "section") continue;
+    const b = annotationBounds(object);
+    if (point.x >= b.left && point.x <= b.right && point.y >= b.top && point.y <= b.bottom)
+      return object;
+  }
+  return undefined;
+}
+
 /** Waits until the browser has painted twice, so a style change is on screen. */
 function twoFrames(): Promise<void> {
   return new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   );
 }
+
+/**
+ * How long a capture waits after the hidden overlay's frames. Two frames mean
+ * the hide was drawn, not that it reached the surface Chrome captures: without
+ * this, the overlay was still in some captures.
+ */
+const HIDE_SETTLE_MS = 100;
 
 const LASER_TRAIL_MS = 450;
 
@@ -662,6 +719,10 @@ export function OverlayApp() {
   // Free text (the Text tool). Color and size come from the shared palette
   // and slider; the font is the one setting of its own.
   const [textFont, setTextFont] = useState<TextFont>("sans");
+  // The Number tool keeps its own color: red until it is given another.
+  const [numberColor, setNumberColor] = useState(NUMBER_COLOR);
+  const [spotlightMode, setSpotlightMode] = useState<SpotlightMode>("cursor");
+  const [zoomMode, setZoomMode] = useState<ZoomMode>("follow");
   // Zoom lens settings, kept for the session like the other tool settings.
   const [zoomLevel, setZoomLevel] = useState<ZoomLevel>(2);
   const [lensSize, setLensSize] = useState<LensSize>("M");
@@ -735,11 +796,10 @@ export function OverlayApp() {
   const parkedDocRef = useRef<ParkedDocument | null>(null);
   // Zoom lens: the latest page snapshot, and settings for the rAF loop.
   const lensSnapshotRef = useRef<LensSnapshot | null>(null);
+  /** Where a lens is to be placed once there is a snapshot for it. */
+  const pendingLensRef = useRef<Point | null>(null);
   const lensSettingsRef = useRef({ zoom: 2, radius: LENS_RADII.M as number });
   lensSettingsRef.current = { zoom: zoomLevel, radius: LENS_RADII[lensSize] };
-  // Latest overlay visibility for capture restores (see captureTab).
-  const overlayVisibleRef = useRef(overlayVisible);
-  overlayVisibleRef.current = overlayVisible;
   // Captures run one at a time, so one can never restore the overlay while
   // another is still reading pixels.
   const captureChainRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -901,7 +961,8 @@ export function OverlayApp() {
     const liveCanvas = liveCanvasRef.current;
     if (!liveCanvas) return;
 
-    const capturing = drawModeEnabled && CAPTURING_TOOLS.has(tool);
+    const capturing =
+      drawModeEnabled && capturesPointer(tool, spotlightMode, zoomMode);
     liveCanvas.style.pointerEvents = capturing ? "auto" : "none";
     setCanvasCursor(
       liveCanvas,
@@ -923,7 +984,9 @@ export function OverlayApp() {
 
     const needsRaf =
       drawModeEnabled &&
-      (tool === "laser" || tool === "spotlight" || tool === "zoom");
+      (tool === "laser" ||
+        (tool === "spotlight" && spotlightMode === "cursor") ||
+        tool === "zoom");
     if (needsRaf && !rafHandleRef.current) {
       const renderLiveOverlay = () => {
         const liveCanvas = liveCanvasRef.current;
@@ -1062,7 +1125,16 @@ export function OverlayApp() {
       rafHandleRef.current = 0;
       clearLive();
     }
-  }, [drawModeEnabled, tool, strokeWidth, color, clearLive, selectedId]);
+  }, [
+    drawModeEnabled,
+    tool,
+    spotlightMode,
+    zoomMode,
+    strokeWidth,
+    color,
+    clearLive,
+    selectedId,
+  ]);
 
   const makeId = useCallback(() => {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1180,6 +1252,7 @@ export function OverlayApp() {
         text,
         fontSize: editor.fontSize,
         width: editor.width,
+        dot: nextDotColor(current),
       };
       // The composer was placed inside the visible area; committed notes are
       // placed against the whole page. If those differ (the note was flipped or
@@ -1379,6 +1452,16 @@ export function OverlayApp() {
       const bodyPath = document.createElementNS(svgNS, "path");
       bodyPath.setAttribute("class", "text-composer-body");
       svg.append(bodyPath);
+      // A new comment gets its dot when it is sent; an existing one keeps it.
+      if (current) {
+        const radius = dotRadius(fontSize);
+        const dot = document.createElementNS(svgNS, "circle");
+        dot.setAttribute("cx", `${TEXT_BUBBLE.padding + radius}`);
+        dot.setAttribute("cy", `${TEXT_BUBBLE.padding + lineHeight / 2}`);
+        dot.setAttribute("r", `${radius}`);
+        dot.setAttribute("fill", commentDot(current));
+        svg.append(dot);
+      }
 
       const input = document.createElement("textarea");
       input.className = "text-composer-input";
@@ -1390,6 +1473,8 @@ export function OverlayApp() {
       input.style.fontSize = `${fontSize}px`;
       input.style.lineHeight = `${lineHeight}px`;
       input.style.padding = `${TEXT_BUBBLE.padding}px`;
+      // Room for the dot the committed comment shows, so the text stays put.
+      input.style.paddingLeft = `${TEXT_BUBBLE.padding + dotInset(fontSize)}px`;
 
       const send = document.createElement("button");
       send.type = "button";
@@ -1469,17 +1554,9 @@ export function OverlayApp() {
 
   const getSelectedHandle = useCallback(
     (point: Point, ann: AnnotationObject) => {
-      // Freeform transformer: 8 handles for every resizable type
-      // (rectangle, ellipse, arrow, text, free text). Strokes move but don't
-      // resize.
-      if (
-        ann.type !== "rectangle" &&
-        ann.type !== "ellipse" &&
-        ann.type !== "arrow" &&
-        ann.type !== "text" &&
-        ann.type !== "freetext"
-      )
-        return -1;
+      // Freeform transformer: 8 handles for every resizable type. Strokes
+      // move but don't resize.
+      if (ann.type === "pencil" || ann.type === "highlighter") return -1;
       return handleAtPoint(point, ann);
     },
     [],
@@ -1522,13 +1599,7 @@ export function OverlayApp() {
       ctx.rect(b.left, b.top, b.right - b.left, b.bottom - b.top);
       strokeTwoTone();
       ctx.restore();
-      if (
-        ann.type === "rectangle" ||
-        ann.type === "ellipse" ||
-        ann.type === "arrow" ||
-        ann.type === "text" ||
-        ann.type === "freetext"
-      ) {
+      if (ann.type !== "pencil" && ann.type !== "highlighter") {
         for (const corner of handlesForAnnotation(ann)) knob(corner.x, corner.y, 5);
       }
       // Comment tip: a knob on the tail's point. Dragging it re-aims the
@@ -1621,6 +1692,81 @@ export function OverlayApp() {
     redrawSelection();
   }, [redrawSelection, resetDrag]);
 
+  /** Spotlight's Section mode: light the block clicked, or put it out again. */
+  const toggleSection = useCallback(
+    (clientX: number, clientY: number) => {
+      const point = pagePoint(clientX, clientY);
+      const lit = findLitSection(point, objects);
+      if (lit) {
+        commit(objects.filter((object) => object.id !== lit.id));
+      } else {
+        const block = sectionAt(clientX, clientY);
+        if (!block) return;
+        commit([
+          ...objects,
+          {
+            id: makeId(),
+            type: "section",
+            color: "#000000",
+            strokeWidth: 1,
+            createdAt: Date.now(),
+            start: pagePoint(block.left, block.top),
+            end: pagePoint(block.right, block.bottom),
+            radius: block.radius,
+          },
+        ]);
+      }
+      setSelectedId(null);
+    },
+    [commit, makeId, objects],
+  );
+
+  /**
+   * Zoom's Fixed mode: leave the lens at `cursor` (viewport px). The picture
+   * comes from the lens's snapshot; without one that matches the scroll yet,
+   * the click waits for it (pendingLensRef, served by the snapshot effect).
+   */
+  const placeLens = useCallback(
+    (cursor: Point) => {
+      const snapshot = lensSnapshotRef.current;
+      if (
+        !snapshot ||
+        snapshot.scrollX !== window.scrollX ||
+        snapshot.scrollY !== window.scrollY
+      ) {
+        pendingLensRef.current = cursor;
+        return;
+      }
+      pendingLensRef.current = null;
+      const { zoom, radius } = lensSettingsRef.current;
+      const current = objectsRef.current;
+      const image = cropLens(cursor, zoom, radius, snapshot, current);
+      if (!image) return;
+      const id = makeId();
+      commit([
+        ...current,
+        {
+          id,
+          type: "lens",
+          color: "#FFFFFF",
+          strokeWidth: 1,
+          createdAt: Date.now(),
+          position: pagePoint(cursor.x, cursor.y),
+          radius,
+          image,
+        },
+      ]);
+      // A new lens is selected with the Select tool, like a new shape.
+      setSelectedId(id);
+      setTool("select");
+    },
+    [commit, makeId],
+  );
+  const placeLensRef = useRef(placeLens);
+  useLayoutEffect(() => {
+    placeLensRef.current = placeLens;
+  }, [placeLens]);
+
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (!drawModeEnabled) return;
@@ -1699,6 +1845,35 @@ export function OverlayApp() {
         return;
       }
 
+      if (tool === "number") {
+        // The tool stays, ready for the next number.
+        commit([
+          ...objects,
+          {
+            id: makeId(),
+            type: "number",
+            color: numberColor,
+            strokeWidth,
+            createdAt: Date.now(),
+            position: point,
+            value: nextNumber(objects),
+            radius: numberRadius(strokeWidth),
+          },
+        ]);
+        setSelectedId(null);
+        return;
+      }
+
+      if (tool === "spotlight") {
+        toggleSection(e.clientX, e.clientY);
+        return;
+      }
+
+      if (tool === "zoom") {
+        placeLens({ x: e.clientX, y: e.clientY });
+        return;
+      }
+
       if (tool === "text") {
         // The composer focuses its textarea while handling this pointerdown.
         // Stop the canvas's default focus action, which would otherwise blur
@@ -1744,6 +1919,11 @@ export function OverlayApp() {
       findFreeText,
       strokeWidth,
       eraseAt,
+      commit,
+      makeId,
+      numberColor,
+      toggleSection,
+      placeLens,
     ],
   );
 
@@ -1769,6 +1949,22 @@ export function OverlayApp() {
           if (ctx && target && target.id !== editingId)
             drawTextHover(ctx, target);
         }
+        return;
+      }
+
+      if (tool === "spotlight") {
+        // Outline what a click would light, or put out.
+        redrawSelection();
+        const ctx = liveCanvasRef.current?.getContext("2d");
+        const lit = findLitSection(point, objects);
+        const block = lit ? null : sectionAt(e.clientX, e.clientY);
+        if (ctx && lit) drawSectionOutline(ctx, lit);
+        else if (ctx && block)
+          drawSectionOutline(ctx, {
+            start: pagePoint(block.left, block.top),
+            end: pagePoint(block.right, block.bottom),
+            radius: block.radius,
+          });
         return;
       }
 
@@ -2136,6 +2332,16 @@ export function OverlayApp() {
         );
         return;
       }
+      if (selected.type === "number") {
+        setObjects((prev) =>
+          prev.map((object) =>
+            object.id === selectedId
+              ? { ...object, radius: numberRadius(width), strokeWidth: width }
+              : object,
+          ),
+        );
+        return;
+      }
       if (
         selected.type === "rectangle" ||
         selected.type === "ellipse" ||
@@ -2154,17 +2360,22 @@ export function OverlayApp() {
   );
 
   /**
-   * Restyle the selected free text, like the size slider does for any
-   * selected object. Free text is the one type whose color and font change
-   * after it is made, because writing it and choosing its look go together.
+   * Restyle the selected free text (or a number's color), like the size
+   * slider does for any selected object. They are the types whose look can
+   * change after they are made, because making them and choosing it go together.
    */
   const restyleSelectedText = useCallback(
     (change: Partial<Pick<FreeTextAnnotation, "color" | "font">>) => {
       const current = objectsRef.current;
       const selected = current.find((object) => object.id === selectedId);
-      if (selected?.type !== "freetext") return;
-      const updated: FreeTextAnnotation = { ...selected, ...change };
-      if (updated.color === selected.color && updated.font === selected.font) return;
+      let updated: AnnotationObject;
+      if (selected?.type === "freetext") {
+        updated = { ...selected, ...change };
+        if (updated.color === selected.color && updated.font === selected.font) return;
+      } else if (selected?.type === "number") {
+        if (!change.color || change.color === selected.color) return;
+        updated = { ...selected, color: change.color };
+      } else return;
       const next = current.map((object) => (object.id === selected.id ? updated : object));
       objectsRef.current = next;
       setPast((past) => [...past, current].slice(-HISTORY_LIMIT));
@@ -2174,12 +2385,18 @@ export function OverlayApp() {
     [selectedId],
   );
 
+  // The palette is the Number tool's while that is active or a number is
+  // selected; the other tools share a color.
+  const numbering =
+    (drawModeEnabled && tool === "number") ||
+    objects.some((object) => object.id === selectedId && object.type === "number");
   const changeColor = useCallback(
     (next: string) => {
-      setColor(next);
+      if (numbering) setNumberColor(next);
+      else setColor(next);
       restyleSelectedText({ color: next });
     },
-    [restyleSelectedText],
+    [numbering, restyleSelectedText],
   );
 
   const changeFont = useCallback(
@@ -2265,6 +2482,9 @@ export function OverlayApp() {
       16,
       16,
     ) as AnnotationObject;
+    // A copy is a new number or comment: the next value, a dot of its own.
+    if (copy.type === "number") copy.value = nextNumber(objects);
+    if (copy.type === "text") copy.dot = nextDotColor(objects);
     // translateAnnotation preserves the fresh id (it only shifts coords).
     commit([...objects, { ...copy, id }]);
     setSelectedId(id);
@@ -2381,12 +2601,12 @@ export function OverlayApp() {
    *
    * ORDERING IS LOAD-BEARING (the capture invariant in AGENTS.md):
    *
-   *   1. hide the shadow host       -> synchronous style, not React state
-   *   2. wait two animation frames  -> the compositor paints it hidden
+   *   1. hide the shadow host       -> synchronous opacity, not React state
+   *   2. wait two frames, and 100ms -> the compositor paints it hidden
    *   3. capture the tab            -> pixels contain the page only
-   *   4. restore the host           -> to `overlayVisible`, never blindly
+   *   4. clear the opacity          -> `visibility` still follows `overlayVisible`
    *
-   * The hide is deliberately local (host style) rather than `captureHidden`:
+   * The hide is deliberately local (host opacity) rather than `captureHidden`:
    * that flag belongs to the recorder and must survive this unchanged. Sharing
    * it is exactly what broke export once (see the fusion note above).
    *
@@ -2399,9 +2619,18 @@ export function OverlayApp() {
     const run = async (): Promise<string> => {
       const host =
         shadowRoot?.host instanceof HTMLElement ? shadowRoot.host : null;
-      if (host) host.style.visibility = "hidden";
+      // Transparent, not `visibility: hidden`: it still takes the pointer, so a
+      // click during a capture never lands on the page underneath. Opacity
+      // makes the host a stacking context, hence the z-index. `visibility` is
+      // left to the recording, so a capture can never undo its hide.
+      if (host) {
+        host.style.opacity = "0";
+        host.style.position = "relative";
+        host.style.zIndex = "2147483647";
+      }
       try {
         await twoFrames();
+        await new Promise((resolve) => window.setTimeout(resolve, HIDE_SETTLE_MS));
         const response = (await chrome.runtime.sendMessage({
           kind: "capture-visible-tab",
         } satisfies ContentToBackgroundMessage)) as CaptureVisibleTabResponse;
@@ -2412,9 +2641,11 @@ export function OverlayApp() {
             : "Capture failed",
         );
       } finally {
-        // Restore to whatever the recorder currently wants.
-        if (host)
-          host.style.visibility = overlayVisibleRef.current ? "visible" : "hidden";
+        if (host) {
+          host.style.opacity = "";
+          host.style.position = "";
+          host.style.zIndex = "";
+        }
       }
     };
     const next = captureChainRef.current.then(run, run);
@@ -2441,6 +2672,7 @@ export function OverlayApp() {
     try {
       const dataUrl = await captureTab();
       const screenshot = await loadImage(dataUrl);
+      await lensesReady(objectsRef.current);
       const dpr = window.devicePixelRatio || 1;
       const composite = document.createElement("canvas");
       composite.width = Math.round(window.innerWidth * dpr);
@@ -2452,7 +2684,7 @@ export function OverlayApp() {
       setPageTransform(ctx);
       // Exactly once. The screenshot above is annotation-free by construction;
       // drawing here a second time would duplicate every object.
-      for (const obj of objectsRef.current) drawAnnotation(ctx, obj);
+      drawAnnotations(ctx, objectsRef.current);
 
       const filename = `capann-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
       await chrome.runtime.sendMessage({
@@ -2496,6 +2728,7 @@ export function OverlayApp() {
           (selectedShape.type === "rectangle" ||
             selectedShape.type === "ellipse" ||
             selectedShape.type === "arrow" ||
+            selectedShape.type === "number" ||
             selectedShape.type === "text")
         ? selectedShape.strokeWidth
         : strokeWidth;
@@ -2506,7 +2739,11 @@ export function OverlayApp() {
     selectedShape?.type === "freetext" ? selectedShape.font : textFont;
   // Free text's color can be changed after it's written, so show its own.
   const displayedColor =
-    selectedShape?.type === "freetext" ? selectedShape.color : color;
+    selectedShape?.type === "freetext" || selectedShape?.type === "number"
+      ? selectedShape.color
+      : numbering
+        ? numberColor
+        : color;
 
   useEffect(() => {
     redrawSelection();
@@ -2567,8 +2804,14 @@ export function OverlayApp() {
         const oy = rect.y + scroll.y;
         const area = { left: ox, top: oy, right: ox + rect.width, bottom: oy + rect.height };
         const carried = objectsRef.current
-          .filter((object) => boundsIntersect(annotationBounds(object), area))
+          // Every lit section comes, so a dimmed page stays dimmed.
+          .filter(
+            (object) =>
+              object.type === "section" ||
+              boundsIntersect(annotationBounds(object), area),
+          )
           .map((object) => translateAnnotation(object, -ox, -oy));
+        await lensesReady(carried);
         enterScreenshotDoc(carried);
         // The Screenshot tool (and the presenting tools) aren't offered on
         // the screenshot; start with Arrow, the usual first mark.
@@ -2977,6 +3220,8 @@ export function OverlayApp() {
     if (
       ctx &&
       drawn &&
+      // Lit sections are one layer over every mark, so all of it is redrawn.
+      !objects.some((object) => object.type === "section") &&
       editingId === null &&
       drawn.editingId === null &&
       objects.length > drawn.objects.length &&
@@ -3059,11 +3304,14 @@ export function OverlayApp() {
             scale: shotFit.scale,
             width: editShot.width,
             height: editShot.height,
+            radius: frameStyle.radius,
           }
         : null,
     );
     handleScrollRef.current();
-  }, [editShot, shotFit]);
+  }, [editShot, shotFit, frameStyle.radius]);
+  // A placed lens's picture arrives after a reload: draw it.
+  useEffect(() => onLensDecoded(() => handleScrollRef.current()), []);
   // Never leave the page drawing in a screenshot's space.
   useEffect(() => () => setImageSpace(null), []);
 
@@ -3147,12 +3395,13 @@ export function OverlayApp() {
   // `captureTab`, so the overlay is hidden for it) with the annotations drawn
   // on top as vectors. Retaken after scrolling, resizing, or clicking the
   // page, at most about twice a second (Chrome's captureVisibleTab limit).
-  // Each retake hides the overlay for two frames, a brief blink.
+  // Each retake hides the overlay for about 0.15 s, a brief blink.
   const zoomActive =
     drawModeEnabled && tool === "zoom" && overlayVisible && !screenshotOpen;
   useEffect(() => {
     if (!zoomActive) {
       lensSnapshotRef.current = null;
+      pendingLensRef.current = null;
       return;
     }
     let disposed = false;
@@ -3172,13 +3421,16 @@ export function OverlayApp() {
       const width = window.innerWidth;
       try {
         const image = await loadImage(await captureTab());
-        if (!disposed)
+        if (!disposed) {
           lensSnapshotRef.current = {
             image,
             scrollX: scroll.x,
             scrollY: scroll.y,
             ratio: image.naturalWidth / width,
           };
+          // A click on the page that came before its picture.
+          if (pendingLensRef.current) placeLensRef.current(pendingLensRef.current);
+        }
       } catch {
         // Keep the previous snapshot; the next trigger tries again.
       } finally {
@@ -3529,6 +3781,9 @@ export function OverlayApp() {
     textFont,
     zoomLevel,
     lensSize,
+    spotlightMode,
+    zoomMode,
+    numberColor,
     camera: recordOptions.camera,
     microphone: recordOptions.microphone,
     tabAudio: recordOptions.tabAudio,
@@ -3542,6 +3797,9 @@ export function OverlayApp() {
     if (choices.textFont) setTextFont(choices.textFont);
     if (choices.zoomLevel !== undefined) setZoomLevel(choices.zoomLevel);
     if (choices.lensSize) setLensSize(choices.lensSize);
+    if (choices.spotlightMode) setSpotlightMode(choices.spotlightMode);
+    if (choices.zoomMode) setZoomMode(choices.zoomMode);
+    if (choices.numberColor) setNumberColor(choices.numberColor);
     setRecordOptions((options) => {
       const next = {
         camera: choices.camera ?? options.camera,
@@ -3663,6 +3921,10 @@ export function OverlayApp() {
     currentFont: displayedFont,
     onFontChange: changeFont,
     showFontRow,
+    spotlightMode,
+    onSpotlightModeChange: setSpotlightMode,
+    zoomMode,
+    onZoomModeChange: setZoomMode,
     zoomLevel,
     lensSize,
     onZoomLevelChange: setZoomLevel,
@@ -3677,6 +3939,12 @@ export function OverlayApp() {
           inset: 0;
           pointer-events: none;
           z-index: 2147483646;
+        }
+        /* The bitmaps are innerWidth × innerHeight, which counts a visible
+           scrollbar; 100% leaves it out and would squeeze every mark. */
+        .canvas-wrapper canvas {
+          width: 100vw;
+          height: 100vh;
         }
         canvas {
           position: absolute;
@@ -4461,7 +4729,7 @@ export function OverlayApp() {
             onPointerUp={onPointerUp}
             onPointerCancel={cancelPointer}
             onPointerLeave={() => {
-              if (tool === "text") redrawSelection();
+              if (tool === "text" || tool === "spotlight") redrawSelection();
             }}
           />
         </div>

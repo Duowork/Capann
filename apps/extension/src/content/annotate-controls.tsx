@@ -14,11 +14,12 @@ import {
   ChatCircleIcon,
   LockSimpleIcon,
   MagnifyingGlassPlusIcon,
+  NumberCircleOneIcon,
   PaletteIcon,
   SelectionPlusIcon,
   TextTIcon,
 } from "@phosphor-icons/react";
-import type { ArrowHeadStyle, TextFont, ToolId } from "../shared/types";
+import type { ArrowHeadStyle, SpotlightMode, TextFont, ToolId, ZoomMode } from "../shared/types";
 import { TOOL_LABELS } from "../shared/types";
 import { TOOL_ICONS } from "./icons";
 import { SHELL_BUTTON } from "./shell";
@@ -26,9 +27,8 @@ import { TEXT_FONTS } from "./free-text";
 import { LENS_RADII, ZOOM_LEVELS } from "./zoom-lens";
 import type { LensSize, ZoomLevel } from "./zoom-lens";
 
-// Two rows on a seven-column grid. Text (free writing) ends the first row and
-// Comment starts the second, so the two text tools sit next to each other;
-// Screenshot ends the second row.
+// Two rows on a seven-column grid: what is drawn on the page, then Comment and
+// the tools for pointing, picking, and capturing.
 const MAIN_TOOLS: ToolId[] = [
   "pencil",
   "highlighter",
@@ -36,6 +36,7 @@ const MAIN_TOOLS: ToolId[] = [
   "rectangle",
   "ellipse",
   "write",
+  "number",
 ];
 const EXTRA_TOOLS: ToolId[] = [
   "text",
@@ -57,6 +58,16 @@ const HEAD_STYLES: { id: ArrowHeadStyle; label: string }[] = [
   { id: "chevron", label: "Chevron" },
   { id: "stick", label: "Stick" },
   { id: "bender", label: "Bender" },
+];
+
+const SPOTLIGHT_MODES: { id: SpotlightMode; label: string; title: string }[] = [
+  { id: "cursor", label: "Cursor", title: "Light a circle around the cursor" },
+  { id: "section", label: "Section", title: "Click parts of the page to light them" },
+];
+
+const ZOOM_MODES: { id: ZoomMode; label: string; title: string }[] = [
+  { id: "follow", label: "Follow", title: "The lens follows the cursor" },
+  { id: "fixed", label: "Fixed", title: "Click to leave the lens on the page" },
 ];
 
 const SHAPE_TOOLS: ToolId[] = ["rectangle", "ellipse"];
@@ -210,6 +221,8 @@ function ToolIcon({ tool, active }: { tool: ToolId; active: boolean }) {
   if (tool === "write") return <TextTIcon size={16} weight="bold" color={color} />;
   if (tool === "zoom")
     return <MagnifyingGlassPlusIcon size={16} weight="bold" color={color} />;
+  if (tool === "number")
+    return <NumberCircleOneIcon size={16} weight="bold" color={color} />;
   if (tool === "screenshot")
     return <SelectionPlusIcon size={16} weight="bold" color={color} />;
   return (
@@ -301,6 +314,10 @@ export interface AnnotateControlsProps {
   currentFont: TextFont;
   onFontChange: (font: TextFont) => void;
   showFontRow: boolean;
+  spotlightMode: SpotlightMode;
+  onSpotlightModeChange: (mode: SpotlightMode) => void;
+  zoomMode: ZoomMode;
+  onZoomModeChange: (mode: ZoomMode) => void;
   zoomLevel: ZoomLevel;
   lensSize: LensSize;
   onZoomLevelChange: (zoom: ZoomLevel) => void;
@@ -473,6 +490,10 @@ export function AnnotateControls({
   currentFont,
   onFontChange,
   showFontRow,
+  spotlightMode,
+  onSpotlightModeChange,
+  zoomMode,
+  onZoomModeChange,
   zoomLevel,
   lensSize,
   onZoomLevelChange,
@@ -687,9 +708,24 @@ export function AnnotateControls({
         />
       )}
 
-      {/* Zoom lens: magnification and lens size */}
+      {isToolActive("spotlight") && (
+        <OptionRow
+          label="Light up"
+          options={SPOTLIGHT_MODES}
+          value={spotlightMode}
+          onChange={onSpotlightModeChange}
+        />
+      )}
+
+      {/* Zoom lens: how it behaves, magnification, and lens size */}
       {isToolActive("zoom") && (
         <>
+          <OptionRow
+            label="Lens"
+            options={ZOOM_MODES}
+            value={zoomMode}
+            onChange={onZoomModeChange}
+          />
           <OptionRow
             label="Zoom"
             options={ZOOM_LEVELS.map((z) => ({ id: z, label: `${z}×`, title: `${z}× magnification` }))}

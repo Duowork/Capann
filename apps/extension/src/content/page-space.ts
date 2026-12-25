@@ -35,6 +35,8 @@ export interface ImageSpace {
   /** Image size in its own CSS px. */
   width: number;
   height: number;
+  /** Its corner radius in the frame (image px): the dim layer stops there. */
+  radius: number;
 }
 
 let imageSpace: ImageSpace | null = null;

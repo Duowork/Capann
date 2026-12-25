@@ -1,6 +1,6 @@
 # Annotation data and rendering
 
-Annotations are plain objects described by the `AnnotationObject` union in `src/shared/types.ts`. Pencil and highlighter marks contain point arrays; arrows and shapes contain start/end points; comments (`text`) contain the point their tail aims at and the note's text; free text (`freetext`) contains a top-left position, the text, a font size, and a font. The same data is serialized to session storage and used for drawing, export, hit testing, and editing. All positions are **page coordinates** (CSS pixels from the document's top-left), so annotations scroll with the page, or, without Premium, screen coordinates, so they stay fixed on screen; the tab's document records which (`TabAnnotationState.space`). See [Canvas and memory](canvas.md#how-scrolling-works).
+Annotations are plain objects described by the `AnnotationObject` union in `src/shared/types.ts`. Pencil and highlighter marks contain point arrays; arrows and shapes contain start/end points; comments (`text`) contain the point their tail aims at and the note's text; free text (`freetext`) contains a top-left position, the text, a font size, and a font; numbers contain a center, a value, and a radius; lit sections (`section`) contain a box and its corner radius; fixed lenses (`lens`) contain a center, a radius, and a small WebP picture. The same data is serialized to session storage and used for drawing, export, hit testing, and editing. All positions are **page coordinates** (CSS pixels from the document's top-left), so annotations scroll with the page, or, without Premium, screen coordinates, so they stay fixed on screen; the tab's document records which (`TabAnnotationState.space`). See [Canvas and memory](canvas.md#how-scrolling-works).
 
 ## Drawing and editing flow
 
@@ -21,9 +21,19 @@ Two tools write words, and they are deliberately separate types:
 
 Both use a DOM composer for typing and the same layout function for the canvas, so nothing moves on commit. Both commit on `Enter` or click-away, add a line on `Shift+Enter`, cancel on `Esc`, and delete an existing item when emptied (undoable). Only one composer is open at a time; `commitTextInput` flushes whichever it is.
 
-Free text is the one type whose color and font change after it is made: with a text selected, the palette, Font row, and size slider restyle it (each change is one undo step). Other types keep their color, as before.
+A comment also has a dot left of its first line. `TextAnnotation.dot` is optional: comments saved before it existed get a steady color from their id (`commentDot`). The composer leaves the same room, so the text doesn't move on commit.
 
-The zoom lens is not an annotation: it draws only on the live canvas and stores nothing (see [Canvas and memory](canvas.md#other-canvases-in-capann)).
+Free text and numbers can be restyled after they are made: with one selected, the palette and size slider change it (and the Font row, for a text), each change being one undo step. Other types keep their color, as before.
+
+## Numbers, lit sections, and fixed lenses
+
+These are ordinary marks, so undo, storage, scrolling, Select, the eraser, exports, and annotated recordings work as for any other. None of them rotate.
+
+- **Numbers** (`number-mark.ts`) take the highest value in the document plus one, so undoing the last one reuses its number and Clear starts again at 1. Duplicating one gives the next number.
+- **Lit sections** all belong to one dim layer. `drawAnnotations` draws the other marks, then a single black fill with every section cut out, so two sections don't dim the page twice, and marks outside a lit section are dimmed too. Always draw a document through `drawAnnotations`, never object by object. A section is hit only at its edge, so marks inside it stay selectable. It stores the box the block had when it was clicked: it doesn't follow a later layout change.
+- **Fixed lenses** (`lens-mark.ts`) are drawn above the dim layer, and their picture leaves the dimming out, so they stay bright. The picture is frozen when the lens is placed. It has to be decoded before it can be drawn: a finished decode triggers a redraw, and exports wait for `lensesReady`.
+
+The lens and spotlight that follow the cursor are not annotations: they draw only on the live canvas and store nothing (see [Canvas and memory](canvas.md#other-canvases-in-capann)).
 
 ## History and storage
 

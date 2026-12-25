@@ -7,7 +7,7 @@
  * committed.
  */
 
-import type { Point, TextAnnotation } from "../shared/types";
+import type { AnnotationObject, Point, TextAnnotation } from "../shared/types";
 import { activeImageSpace, pageScroll, scrollsWithPage } from "./page-space";
 
 export const TEXT_BUBBLE = {
@@ -25,7 +25,44 @@ export const TEXT_BUBBLE = {
   maxComposerLines: 6,
   fontBaseWidth: 4,
   fontPerWidth: 0.16,
+  dotGap: 8,
 } as const;
+
+/** Material Design's 500 tones, ordered so neighbors differ clearly. */
+const DOT_COLORS = [
+  "#F44336", // red
+  "#FFC107", // amber
+  "#4CAF50", // green
+  "#2196F3", // blue
+  "#E91E63", // pink
+  "#009688", // teal
+  "#FF9800", // orange
+  "#9C27B0", // purple
+] as const;
+
+/** The dot for a new comment: a color not on screen yet, else the least used. */
+export function nextDotColor(objects: AnnotationObject[]): string {
+  const used = objects.filter((object) => object.type === "text").map(commentDot);
+  const count = (color: string) => used.filter((dot) => dot === color).length;
+  return DOT_COLORS.reduce((best, color) => (count(color) < count(best) ? color : best));
+}
+
+/** A comment's dot color. Older comments have none, so their id decides. */
+export function commentDot(ann: TextAnnotation): string {
+  if (ann.dot) return ann.dot;
+  let hash = 0;
+  for (const char of ann.id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return DOT_COLORS[hash % DOT_COLORS.length]!;
+}
+
+export function dotRadius(fontSize: number): number {
+  return Math.round(fontSize * 0.32);
+}
+
+/** How far the dot pushes the text in from the bubble's padding. */
+export function dotInset(fontSize: number): number {
+  return dotRadius(fontSize) * 2 + TEXT_BUBBLE.dotGap;
+}
 
 /**
  * The area a bubble is kept inside, in the same (page) coordinates as the
@@ -431,7 +468,7 @@ export function textBubbleLayout(
   const width = clampWidth(ann.width ?? TEXT_BUBBLE.defaultWidth);
   const fontSize = clampFontSize(ann.fontSize);
   const padding = TEXT_BUBBLE.padding;
-  const contentWidth = Math.max(24, width - padding * 2);
+  const contentWidth = Math.max(24, width - padding * 2 - dotInset(fontSize));
   const lines = wrapBubbleText(ann.text, contentWidth, fontSize);
   const lineHeight = Math.max(
     1,

@@ -13,7 +13,7 @@
 
 import { useEffect, useRef } from "react";
 import { TOOL_LABELS } from "../shared/types";
-import type { ArrowHeadStyle, TextFont, ToolId } from "../shared/types";
+import type { ArrowHeadStyle, SpotlightMode, TextFont, ToolId, ZoomMode } from "../shared/types";
 import { SIZE_MAX, SIZE_MIN } from "./annotate-controls";
 import { TEXT_FONTS } from "./free-text";
 import { LENS_RADII, ZOOM_LEVELS } from "./zoom-lens";
@@ -34,6 +34,10 @@ export interface RememberedChoices {
   textFont: TextFont;
   zoomLevel: ZoomLevel;
   lensSize: LensSize;
+  spotlightMode: SpotlightMode;
+  zoomMode: ZoomMode;
+  /** The Number tool keeps a color of its own. */
+  numberColor: string;
   camera: boolean;
   microphone: boolean;
   tabAudio: boolean;
@@ -41,6 +45,7 @@ export interface RememberedChoices {
   cameraCorner: CameraCorner;
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const HEAD_STYLES: readonly string[] = ["triangle", "chevron", "stick", "bender"];
 const CAMERA_SIZES: readonly string[] = ["S", "M", "L"];
 const CAMERA_CORNERS: readonly string[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
@@ -59,12 +64,20 @@ function validChoices(value: unknown): Partial<RememberedChoices> {
     textFont,
     zoomLevel,
     lensSize,
+    spotlightMode,
+    zoomMode,
+    numberColor,
     cameraSize,
     cameraCorner,
   } = stored;
   if (typeof tool === "string" && tool !== "screenshot" && tool in TOOL_LABELS)
     valid.tool = tool as ToolId;
-  if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)) valid.color = color;
+  if (typeof color === "string" && HEX_COLOR.test(color)) valid.color = color;
+  if (typeof numberColor === "string" && HEX_COLOR.test(numberColor))
+    valid.numberColor = numberColor;
+  if (spotlightMode === "cursor" || spotlightMode === "section")
+    valid.spotlightMode = spotlightMode;
+  if (zoomMode === "follow" || zoomMode === "fixed") valid.zoomMode = zoomMode;
   if (
     typeof strokeWidth === "number" &&
     Number.isFinite(strokeWidth) &&
