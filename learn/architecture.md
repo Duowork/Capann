@@ -30,6 +30,7 @@ Capann is a Manifest V3 Chrome extension. The service worker handles extension l
 - `src/content/free-text.ts`: free text (the Text tool): fonts, layout, resize, and its composer.
 - `src/content/zoom-lens.ts`: the zoom lens, drawn from a tab snapshot plus vector annotations.
 - `src/content/lens-mark.ts`, `number-mark.ts`: fixed lenses and numbers, as marks.
+- `src/content/lens-layer.ts`: the small canvas a moving lens is drawn on.
 - `src/content/page-sections.ts`: finds the block of the page's layout to light up.
 - `src/content/screenshot.tsx`: the Screenshot workflow's area selector, framed stage, and export (see [Screenshots](screenshot.md)).
 - `src/content/page-space.ts`: page-coordinate helpers and canvas transforms that make annotations scroll with the page (see [Canvas and memory](canvas.md)), plus the image space used while a screenshot is edited.

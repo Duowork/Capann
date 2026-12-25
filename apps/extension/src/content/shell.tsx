@@ -144,6 +144,7 @@ export function CapannShell({
   return (
     <section
       ref={panelRef}
+      data-capann-panel=""
       aria-label={`Capann ${label ?? title}`}
       style={{
         position: "fixed",

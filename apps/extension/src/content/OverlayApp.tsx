@@ -156,6 +156,7 @@ import {
 } from "./render";
 import { lensesReady, onLensDecoded } from "./lens-mark";
 import { nextNumber, NUMBER_COLOR, numberRadius } from "./number-mark";
+import { freeLensLayer, hideLensLayer, moveLensLayer } from "./lens-layer";
 import { sectionAt } from "./page-sections";
 import {
   clampFontSize,
@@ -194,8 +195,8 @@ import {
   widthForFreeFontSize,
 } from "./free-text";
 import type { FreeTextComposer } from "./free-text";
-import { cropLens, drawLens, LENS_RADII } from "./zoom-lens";
-import type { LensSize, LensSnapshot, ZoomLevel } from "./zoom-lens";
+import { cropLens, drawLens, LENS_RADII, lensShowsPanel } from "./zoom-lens";
+import type { CoveredArea, LensSize, LensSnapshot, ZoomLevel } from "./zoom-lens";
 import {
   fitScreenshot,
   renderScreenshot,
@@ -352,6 +353,9 @@ function twoFrames(): Promise<void> {
  * this, the overlay was still in some captures.
  */
 const HIDE_SETTLE_MS = 100;
+
+/** How far the panel's shadow reaches around it (shell.tsx), in a capture that keeps it. */
+const PANEL_SHADOW_REACH = 70;
 
 const LASER_TRAIL_MS = 450;
 
@@ -712,6 +716,8 @@ export function OverlayApp() {
   const [timerOn, setTimerOn] = useState(false);
   const [maskOn, setMaskOn] = useState(false);
   const [maskMode, setMaskMode] = useState(0); // 0 = screen, 1 = blackout, 2 = whiteout
+  const maskShownRef = useRef(false);
+  maskShownRef.current = maskOn && maskMode !== 0;
   const [seconds, setSeconds] = useState(754);
   // The tool under the pointer (or keyboard focus) in the panel. The header
   // previews its name and caption; otherwise it shows the active tool.
@@ -798,6 +804,8 @@ export function OverlayApp() {
   const lensSnapshotRef = useRef<LensSnapshot | null>(null);
   /** Where a lens is to be placed once there is a snapshot for it. */
   const pendingLensRef = useRef<Point | null>(null);
+  /** Asks for a new snapshot; `clean` hides the panel for it too. */
+  const retakeLensRef = useRef<(clean: boolean) => void>(() => undefined);
   const lensSettingsRef = useRef({ zoom: 2, radius: LENS_RADII.M as number });
   lensSettingsRef.current = { zoom: zoomLevel, radius: LENS_RADII[lensSize] };
   // Captures run one at a time, so one can never restore the overlay while
@@ -821,6 +829,12 @@ export function OverlayApp() {
 
   const objectsCanvasRef = useRef<HTMLCanvasElement>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement>(null);
+  // A small canvas for a lens on the move (lens-layer.ts), and whether it holds
+  // the placed lens being dragged.
+  const lensCanvasRef = useRef<HTMLCanvasElement>(null);
+  // Every canvas that shows marks or a lens, hidden together for a capture.
+  const marksLayerRef = useRef<HTMLDivElement>(null);
+  const lensDragDrawnRef = useRef(false);
   const timerRef = useRef<number | undefined>(undefined);
 
   // The composer's event listeners outlive a render; keep the latest objects
@@ -915,6 +929,9 @@ export function OverlayApp() {
       }
     }
 
+    if (!canvasesNeeded && lensCanvasRef.current)
+      freeLensLayer(lensCanvasRef.current);
+
     const objectsCtx = objectsCanvas.getContext("2d")!;
     const liveCtx = liveCanvas.getContext("2d")!;
     // Both layers draw in page coordinates; the scroll listener keeps this
@@ -952,8 +969,10 @@ export function OverlayApp() {
   const clearLive = useCallback(() => {
     const liveCanvas = liveCanvasRef.current;
     if (!liveCanvas) return;
-    // The laser, spotlight, or lens was on this layer: draw it again.
+    // The laser, spotlight, or lens was showing: draw it again.
     liveStaleRef.current = true;
+    lensDragDrawnRef.current = false;
+    if (lensCanvasRef.current) hideLensLayer(lensCanvasRef.current);
     clearCanvas(liveCanvas.getContext("2d")!);
   }, []);
 
@@ -988,33 +1007,41 @@ export function OverlayApp() {
         (tool === "spotlight" && spotlightMode === "cursor") ||
         tool === "zoom");
     if (needsRaf && !rafHandleRef.current) {
-      const renderLiveOverlay = () => {
+      const renderLiveOverlay = (wipe: boolean) => {
         const liveCanvas = liveCanvasRef.current;
-        if (!liveCanvas) return;
+        const lensCanvas = lensCanvasRef.current;
+        if (!liveCanvas || !lensCanvas) return;
         const ctx = liveCanvas.getContext("2d")!;
 
-        if (!laserActiveRef.current) {
-          // The lens must not linger where the pointer left the window.
-          if (toolRef.current === "zoom") clearCanvas(ctx);
-          return;
-        }
-
         if (toolRef.current === "zoom") {
-          clearCanvas(ctx);
-          ctx.save();
-          setScreenTransform(ctx);
+          // The lens has its own small layer. The live one is wiped only of
+          // what another tool, or a selection frame, left on it.
+          if (wipe) clearCanvas(ctx);
+          if (!laserActiveRef.current) {
+            // The lens must not linger where the pointer left the window.
+            hideLensLayer(lensCanvas);
+            return;
+          }
+          const cursor = cursorRef.current;
           const { zoom, radius } = lensSettingsRef.current;
+          const { left, top } = moveLensLayer(lensCanvas, cursor, radius);
+          const lensCtx = lensCanvas.getContext("2d")!;
+          clearCanvas(lensCtx);
+          setScreenTransform(lensCtx);
           drawLens(
-            ctx,
-            cursorRef.current,
+            lensCtx,
+            { x: cursor.x - left, y: cursor.y - top },
+            cursor,
             zoom,
             radius,
             lensSnapshotRef.current,
             objectsRef.current,
           );
-          ctx.restore();
           return;
         }
+
+        hideLensLayer(lensCanvas);
+        if (!laserActiveRef.current) return;
 
         const now = performance.now();
         laserTrailRef.current = laserTrailRef.current.filter(
@@ -1077,6 +1104,7 @@ export function OverlayApp() {
       // scroll, size, lens settings, snapshot, marks, a fading laser trail, or
       // a clear of the layer. Otherwise the frame is skipped, so a still
       // pointer costs nothing.
+      let drawnTool: ToolId | null = null;
       const loop = () => {
         rafHandleRef.current = requestAnimationFrame(loop);
         const now = performance.now();
@@ -1109,6 +1137,8 @@ export function OverlayApp() {
           frame.trail === 0
         )
           return;
+        const wipe = liveStaleRef.current || toolRef.current !== drawnTool;
+        drawnTool = toolRef.current;
         liveStaleRef.current = false;
         liveFrameRef.current = {
           key,
@@ -1116,7 +1146,7 @@ export function OverlayApp() {
           objects: objectsRef.current,
           trail,
         };
-        renderLiveOverlay();
+        renderLiveOverlay(wipe);
       };
       liveStaleRef.current = true;
       rafHandleRef.current = requestAnimationFrame(loop);
@@ -1737,8 +1767,15 @@ export function OverlayApp() {
         pendingLensRef.current = cursor;
         return;
       }
-      pendingLensRef.current = null;
       const { zoom, radius } = lensSettingsRef.current;
+      if (lensShowsPanel(cursor, zoom, radius, snapshot)) {
+        // Placed beside the panel: the lens keeps its picture, so it waits for
+        // one without the panel in it.
+        pendingLensRef.current = cursor;
+        retakeLensRef.current(true);
+        return;
+      }
+      pendingLensRef.current = null;
       const current = objectsRef.current;
       const image = cropLens(cursor, zoom, radius, snapshot, current);
       if (!image) return;
@@ -2008,9 +2045,34 @@ export function OverlayApp() {
                   point,
                 )
               : translateAnnotation(selectionDrag.object, dx, dy);
-        clearLive();
-        drawAnnotation(liveCanvas.getContext("2d")!, preview);
-        drawSelection(liveCanvas.getContext("2d")!, preview);
+        const lensCanvas = lensCanvasRef.current;
+        if (selectionDrag.kind === "move" && preview.type === "lens" && lensCanvas) {
+          // Its picture doesn't change on the way: drawn once on its own small
+          // layer, then only moved. Anything that clears the live layer also
+          // drops this one, and the next move draws it again.
+          const drawn = lensDragDrawnRef.current;
+          if (!drawn) clearLive();
+          const { left, top } = moveLensLayer(
+            lensCanvas,
+            screenPoint(preview.position),
+            preview.radius * spaceScale(),
+          );
+          if (!drawn) {
+            const ctx = lensCanvas.getContext("2d")!;
+            const dpr = window.devicePixelRatio || 1;
+            clearCanvas(ctx);
+            setPageTransform(ctx);
+            const { a, d, e: x, f: y } = ctx.getTransform();
+            ctx.setTransform(a, 0, 0, d, x - left * dpr, y - top * dpr);
+            drawAnnotation(ctx, preview);
+            drawSelection(ctx, preview);
+            lensDragDrawnRef.current = true;
+          }
+        } else {
+          clearLive();
+          drawAnnotation(liveCanvas.getContext("2d")!, preview);
+          drawSelection(liveCanvas.getContext("2d")!, preview);
+        }
         // Active-drag cursor: grabbing for moves, edge cursor for resizes.
         setCanvasCursor(
           liveCanvas,
@@ -2614,8 +2676,12 @@ export function OverlayApp() {
    * restore the host while the other is still reading pixels. The chain step
    * starts in a microtask, which still runs before the next paint, so a hide
    * requested from a click handler lands before the frame.
+   *
+   * `keepPanel` hides only the marks and leaves the panel in the picture, so it
+   * doesn't blink. Only for the lens's live picture, which is never saved: the
+   * caller must know where the panel is in it (`LensSnapshot.covered`).
    */
-  const captureTab = useCallback((): Promise<string> => {
+  const captureTab = useCallback((keepPanel = false): Promise<string> => {
     const run = async (): Promise<string> => {
       const host =
         shadowRoot?.host instanceof HTMLElement ? shadowRoot.host : null;
@@ -2623,7 +2689,9 @@ export function OverlayApp() {
       // click during a capture never lands on the page underneath. Opacity
       // makes the host a stacking context, hence the z-index. `visibility` is
       // left to the recording, so a capture can never undo its hide.
-      if (host) {
+      const marks = keepPanel ? marksLayerRef.current : null;
+      if (marks) marks.style.opacity = "0";
+      else if (host) {
         host.style.opacity = "0";
         host.style.position = "relative";
         host.style.zIndex = "2147483647";
@@ -2641,7 +2709,8 @@ export function OverlayApp() {
             : "Capture failed",
         );
       } finally {
-        if (host) {
+        if (marks) marks.style.opacity = "";
+        else if (host) {
           host.style.opacity = "";
           host.style.position = "";
           host.style.zIndex = "";
@@ -3394,12 +3463,18 @@ export function OverlayApp() {
   // Zoom lens snapshot. The lens shows a capture of the page (taken through
   // `captureTab`, so the overlay is hidden for it) with the annotations drawn
   // on top as vectors. Retaken after scrolling, resizing, or clicking the
-  // page, at most about twice a second (Chrome's captureVisibleTab limit).
-  // Each retake hides the overlay for about 0.15 s, a brief blink.
+  // page, or moving the panel, at most about twice a second (Chrome's
+  // captureVisibleTab limit). Each retake hides the marks and the lens for
+  // about 0.15 s. The panel stays, in the picture too, so picking Zoom doesn't
+  // make it blink; it is hidden as well only when a lens is placed beside it,
+  // or when a screen mask (which would cover the page) is on.
   const zoomActive =
     drawModeEnabled && tool === "zoom" && overlayVisible && !screenshotOpen;
   useEffect(() => {
     if (!zoomActive) {
+      // Closed, not just dropped: the pixels go now instead of whenever memory
+      // is next collected.
+      lensSnapshotRef.current?.image.close();
       lensSnapshotRef.current = null;
       pendingLensRef.current = null;
       return;
@@ -3409,6 +3484,7 @@ export function OverlayApp() {
     let lastAt = -Infinity;
     let inFlight = false;
     let pending = false;
+    let clean = false;
     const take = async () => {
       if (disposed) return;
       if (inFlight) {
@@ -3419,14 +3495,35 @@ export function OverlayApp() {
       lastAt = performance.now();
       const scroll = { x: window.scrollX, y: window.scrollY };
       const width = window.innerWidth;
+      const keepPanel = !clean && !maskShownRef.current;
+      clean = false;
+      const covered: CoveredArea[] = keepPanel
+        ? [...(shadowRoot?.querySelectorAll("[data-capann-panel]") ?? [])].map(
+            (element) => {
+              const { left, top, right, bottom } = element.getBoundingClientRect();
+              return {
+                left: left - PANEL_SHADOW_REACH,
+                top: top - PANEL_SHADOW_REACH,
+                right: right + PANEL_SHADOW_REACH,
+                bottom: bottom + PANEL_SHADOW_REACH,
+              };
+            },
+          )
+        : [];
       try {
-        const image = await loadImage(await captureTab());
-        if (!disposed) {
+        // Only the decoded pixels are kept, not the PNG they came in.
+        const image = await createImageBitmap(
+          await loadImage(await captureTab(keepPanel)),
+        );
+        if (disposed) image.close();
+        else {
+          lensSnapshotRef.current?.image.close();
           lensSnapshotRef.current = {
             image,
             scrollX: scroll.x,
             scrollY: scroll.y,
-            ratio: image.naturalWidth / width,
+            ratio: image.width / width,
+            covered,
           };
           // A click on the page that came before its picture.
           if (pendingLensRef.current) placeLensRef.current(pendingLensRef.current);
@@ -3453,6 +3550,10 @@ export function OverlayApp() {
       if (event.target !== host) schedule(400);
     };
     schedule(0);
+    retakeLensRef.current = (wantClean) => {
+      if (wantClean) clean = true;
+      schedule(wantClean ? 0 : 250);
+    };
     window.addEventListener("scroll", onSettle, { passive: true });
     window.addEventListener("resize", onSettle);
     window.addEventListener("click", onClick, true);
@@ -3462,8 +3563,13 @@ export function OverlayApp() {
       window.removeEventListener("scroll", onSettle);
       window.removeEventListener("resize", onSettle);
       window.removeEventListener("click", onClick, true);
+      retakeLensRef.current = () => undefined;
     };
   }, [zoomActive, captureTab, shadowRoot]);
+  // The panel is in the lens's picture: moving it, or changing the mask, dates it.
+  useEffect(() => {
+    retakeLensRef.current(false);
+  }, [panelPosition, maskOn, maskMode]);
 
   // Handle window pointer move for laser/spotlight/zoom
   useEffect(() => {
@@ -4530,6 +4636,7 @@ export function OverlayApp() {
         {/* Timer chip (bottom-left) — independent of the active view */}
         {uiView !== "closed" && timerOn && (
           <div
+            data-capann-panel=""
             style={{
               position: "fixed",
               left: "56px",
@@ -4604,6 +4711,7 @@ export function OverlayApp() {
             view, but off while a screenshot is open (it would cover it) */}
         {uiView !== "closed" && !screenshotOpen && maskOn && (
           <div
+            data-capann-panel=""
             style={{
               position: "fixed",
               left: timerOn ? "220px" : "56px",
@@ -4720,7 +4828,7 @@ export function OverlayApp() {
           <ScreenshotStage shot={editShot} style={frameStyle} fit={shotFit} />
         )}
 
-        <div className="canvas-wrapper">
+        <div ref={marksLayerRef} className="canvas-wrapper">
           <canvas ref={objectsCanvasRef} />
           <canvas
             ref={liveCanvasRef}
@@ -4731,6 +4839,12 @@ export function OverlayApp() {
             onPointerLeave={() => {
               if (tool === "text" || tool === "spotlight") redrawSelection();
             }}
+          />
+          <canvas
+            ref={lensCanvasRef}
+            width={0}
+            height={0}
+            style={{ pointerEvents: "none", willChange: "transform" }}
           />
         </div>
       </div>

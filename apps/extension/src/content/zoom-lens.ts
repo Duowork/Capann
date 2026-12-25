@@ -24,12 +24,34 @@ export const LENS_RADII = { S: 70, M: 100, L: 140 } as const;
 export type LensSize = keyof typeof LENS_RADII;
 
 export interface LensSnapshot {
-  image: CanvasImageSource;
+  /** Decoded pixels only; closed as soon as the lens is done with them. */
+  image: ImageBitmap;
   /** Window scroll when the snapshot was taken. */
   scrollX: number;
   scrollY: number;
   /** Snapshot pixels per viewport CSS pixel. */
   ratio: number;
+  /** Where Capann's own panel is in the picture (viewport CSS px, with its shadow). */
+  covered: CoveredArea[];
+}
+
+export type CoveredArea = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+/** Whether a lens at `cursor` would show some of Capann's panel. */
+export function lensShowsPanel(
+  cursor: Point,
+  zoom: number,
+  radius: number,
+  snapshot: LensSnapshot,
+): boolean {
+  const reach = radius / zoom;
+  return snapshot.covered.some(
+    (area) =>
+      cursor.x + reach > area.left &&
+      cursor.x - reach < area.right &&
+      cursor.y + reach > area.top &&
+      cursor.y - reach < area.bottom,
+  );
 }
 
 /**
@@ -86,19 +108,21 @@ function drawMagnified(
 }
 
 /**
- * Draw the lens at `cursor` (viewport CSS px). `ctx` must be in screen
- * transform (`setScreenTransform`). Annotations are in page coordinates.
+ * Draw the lens for `cursor` (viewport CSS px), centered on `at` in the
+ * canvas's own CSS px. `ctx` must be in screen transform
+ * (`setScreenTransform`). Annotations are in page coordinates.
  */
 export function drawLens(
   ctx: CanvasRenderingContext2D,
+  at: Point,
   cursor: Point,
   zoom: number,
   radius: number,
   snapshot: LensSnapshot | null,
   objects: AnnotationObject[],
 ): void {
-  drawLensFrame(ctx, cursor, radius, () =>
-    drawMagnified(ctx, cursor, cursor, zoom, radius, snapshot, objects),
+  drawLensFrame(ctx, at, radius, () =>
+    drawMagnified(ctx, at, cursor, zoom, radius, snapshot, objects),
   );
 }
 

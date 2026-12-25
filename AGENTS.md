@@ -293,7 +293,7 @@ meant to appear in the recording.
 | Recording | `captureHidden` → host style + subtree wrapper (kept visible, panel unmounted, when **Annotate screen** is on) | — |
 | PNG export | `captureTab`: host opacity | opacity cleared; `visibility` still follows `overlayVisible` (`!captureHidden \|\| annotateWhileRecording`) |
 | Screenshot tool | `captureTab`: host opacity | same |
-| Zoom lens snapshot | `captureTab`: host opacity (a brief blink, also in an annotated recording) | same |
+| Zoom lens snapshot | `captureTab(true)`: only the marks and the lens; the panel stays in the picture so it doesn't blink (`LensSnapshot.covered` says where). Placing a lens that would show the panel, or a screen mask being on, hides the whole host instead | same |
 | Recording chip | never hidden — separate `#capann-recording-host` | — |
 | Cancel dialog | not in a capture at all: never shown while its tab is recorded, closed on `recording-prepare-hide` (before the stream ID is minted); separate `#capann-dialog-host`, made only while open | — |
 
@@ -385,6 +385,7 @@ src/content/               Content script injected into tabs (React, Shadow DOM)
   free-text.ts             Free text (Text tool): fonts, layout, resize, DOM composer
   zoom-lens.ts             Zoom lens drawing (snapshot + vector annotations)
   lens-mark.ts             A fixed lens: its stored picture, decoding, drawing
+  lens-layer.ts            Small moving canvas for the lens under the cursor or being dragged
   number-mark.ts           Number marks: size, next number, drawing
   page-sections.ts         Finds the block of the page's layout under the pointer
   screenshot.tsx           Screenshot selector, framed stage, full-resolution export

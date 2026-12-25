@@ -169,7 +169,8 @@ placement uses the image as its viewport. See [Screenshots](screenshot.md).
 | PNG composite | `savePng` | viewport × dpr | one export, then garbage-collected |
 | Screenshot stage | `screenshot.tsx` | viewport × dpr | while a screenshot is edited |
 | Screenshot export | `renderScreenshot` | frame × capture ratio | one Link or Save |
-| Zoom lens snapshot | `OverlayApp.tsx` (an image, not a canvas) | viewport × capture ratio | while the Zoom tool is active; replaced on each retake |
+| Lens layer | `lens-layer.ts` | one lens plus 40 px around it, × dpr | sized on first use; 0 × 0 when the others are |
+| Zoom lens snapshot | `OverlayApp.tsx` (an `ImageBitmap`, not a canvas) | viewport × capture ratio | while the Zoom tool is active; closed on each retake and when the tool is left |
 | Side panel preview | `style-panel.tsx` | panel width × dpr | while the Screenshot tab shows a screenshot's style |
 | Recording compositor | `recorder.ts` | captured tab video size (no dpr factor) | one recording |
 | Camera preview | `recorder.ts` | 480 × 270 | one recording |
@@ -187,6 +188,9 @@ image's own ratio keeps crops and exports exact.
 
 - **Size to what is visible.** Never size a canvas from `document.scrollHeight`
   or similar page-length values.
+- **The lens's live picture may contain the panel.** Hiding the panel for it
+  made Zoom flicker when picked. So never save or export from it without
+  checking `lensShowsPanel`; `placeLens` asks for a clean one when needed.
 - **Show the canvas at the size of its bitmap.** Both canvases are `100vw` ×
   `100vh`, matching `innerWidth` × `innerHeight`. `100%` leaves out a visible
   scrollbar, which squeezed every mark by about 1%.
@@ -214,6 +218,11 @@ image's own ratio keeps crops and exports exact.
   - The laser, spotlight, and lens loop skips any frame in which nothing it
     shows changed (pointer, scroll, size, lens settings, snapshot, marks, a
     fading trail, or something clearing the live layer through `clearLive`).
+  - A lens on the move has its own small canvas (`lens-layer.ts`), moved with a
+    CSS transform. Drawing it on the live canvas showed the whole screen's
+    bitmap again every frame: about 17% of the GPU, against 12% now and 8% for
+    a plain element following the pointer. A placed lens being dragged is drawn
+    once and then only moved (17% to 8%). `clearLive` hides this layer too.
   - New marks added on top are drawn alone, unless a lit section exists (its
     dimming covers the marks, so everything is redrawn); `resizeCanvases` redraws only
     when the bitmap was wiped or the view moved.
