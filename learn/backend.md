@@ -129,6 +129,12 @@ signature over the timestamp and the **raw** body (parsing first would change th
 bytes), refuses anything signed more than five minutes ago, and updates
 `sub:<email>`. Access follows the subscription, never the checkout redirect.
 
+Bachs returns the buyer to `/upgraded?checkout_id=…`. When `checkout.completed`
+says a checkout was paid, the webhook also writes `checkout:<id>` to KV for a day,
+and `GET /api/checkout/status?checkout_id=…` answers `{ paid }` from it. That page
+may be in a browser without Capann, so the route needs no session; it says only yes
+or no, and gives no access.
+
 Webhooks arrive at least once and in any order, so applying one has rules:
 
 - **Older than the stored state: ignored.** Each subscription remembers when its

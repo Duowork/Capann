@@ -67,6 +67,7 @@ export const API_ROUTES = {
   session: "/api/auth/session",
   checkout: "/api/checkout",
   dayCheckout: "/api/checkout/days",
+  checkoutStatus: "/api/checkout/status",
   cancelPlan: "/api/plan/cancel",
   bachsWebhook: "/api/webhooks/bachs",
   upload: "/api/upload",
@@ -196,6 +197,16 @@ export interface CheckoutResponse {
 export interface DayCheckoutRequest {
   /** A whole number within `PAY_PER_DAY`'s limits. */
   days: number;
+}
+
+/**
+ * `GET /api/checkout/status?checkout_id=…`, without a session: whether a
+ * checkout has been paid, for the page it returns to (`UPGRADED_PATH`; Bachs
+ * adds `checkout_id`). True once Bachs' webhook has said so, for a day. False
+ * means not yet, or an unknown checkout. It gives no access and names no one.
+ */
+export interface CheckoutStatusResponse {
+  paid: boolean;
 }
 
 // ── Links and uploads ─────────────────────────────────────────────────────

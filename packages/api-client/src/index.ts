@@ -25,6 +25,7 @@ import type {
   ApiErrorCode,
   CancelPlanResponse,
   CheckoutResponse,
+  CheckoutStatusResponse,
   DayCheckoutRequest,
   LinkInfo,
   LinkListResponse,
@@ -258,6 +259,16 @@ export function startDayCheckout(
     token,
     json: { days } satisfies DayCheckoutRequest,
   });
+}
+
+/** Whether a checkout has been paid, for the website's `/upgraded`. Needs no session. */
+export function checkoutStatus(
+  apiUrl: string,
+  checkoutId: string,
+  options: RequestOptions = {},
+): Promise<CheckoutStatusResponse> {
+  const query = new URLSearchParams({ checkout_id: checkoutId });
+  return apiFetch(apiUrl, `${API_ROUTES.checkoutStatus}?${query}`, options);
 }
 
 /**

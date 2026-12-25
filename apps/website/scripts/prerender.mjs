@@ -4,7 +4,8 @@
 // dist/use-cases/design-review.html: the built index.html with the page's
 // markup in #root, and its own title, description, canonical URL, and Open
 // Graph and X tags. GitHub Pages serves /use-cases/design-review from that file
-// (status 200, readable without JS); main.jsx hydrates it. Then removes
+// (status 200, readable without JS); main.jsx hydrates it. APP_PAGES get a plain
+// copy of index.html, so their addresses are 200 too. Then removes
 // dist-ssr/, the SSR build this script imports.
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -12,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const ssrDir = resolve(root, 'dist-ssr')
-const { PAGES, render } = await import(pathToFileURL(resolve(ssrDir, 'entry-server.js')).href)
+const { APP_PAGES, PAGES, render } = await import(pathToFileURL(resolve(ssrDir, 'entry-server.js')).href)
 const template = await readFile(resolve(root, 'dist/index.html'), 'utf8')
 
 const attr = (text) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -50,5 +51,15 @@ for (const { slug, path } of PAGES) {
   await writeFile(file, page)
 }
 
+// The app's other pages: index.html under their own address, so GitHub Pages
+// answers 200. The router draws them in the browser.
+for (const { path, noindex } of APP_PAGES) {
+  const url = `${origin}${path}`
+  let page = set(template, /(<link\s+rel="canonical"\s+href=")[^"]*(")/, attr(url))
+  page = set(page, /(<meta\s+property="og:url"\s+content=")[^"]*(")/, attr(url))
+  if (noindex) page = set(page, /(<meta\s+name="robots"\s+content=")[^"]*(")/, 'noindex, nofollow')
+  await writeFile(resolve(root, `dist${path}.html`), page)
+}
+
 await rm(ssrDir, { recursive: true, force: true })
-console.log(`prerender: wrote ${PAGES.length} pages (${PAGES[0].path}.html …)`)
+console.log(`prerender: wrote ${PAGES.length} pages (${PAGES[0].path}.html …) and ${APP_PAGES.length} app pages`)

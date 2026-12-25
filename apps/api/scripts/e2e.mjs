@@ -343,14 +343,20 @@ const { metadata } = bachs.requests.at(-1).body;
 const DAY = 86400000;
 const five = { ...metadata, capann_days: "5" };
 const pass = (id, daysAgo, extra) => checkoutCompleted({ email, id, metadata: five, at: Date.now() - daysAgo * DAY, ...extra });
+const checkoutPaid = async (id) => (await call("GET", `/api/checkout/status?checkout_id=${id}`)).data.paid;
+ok((await checkoutPaid("chk_first")) === false, "a checkout not paid yet isn't reported paid");
+ok((await checkoutPaid("")) === false && (await checkoutPaid("../sub")) === false, "a checkout id that can't be one isn't paid");
 r = await webhook(pass("chk_free", 0, { status: "no_payment_required" }));
+ok((await checkoutPaid("chk_free")) === false, "a checkout that took no payment isn't reported paid");
 ok(r.data.applied === false && !(await paid()), "a checkout that took no payment gives no days");
 r = await webhook(pass("chk_other", 0, { metadata: {} }));
 ok(r.data.applied === false && !(await paid()), "a checkout for something else gives no days");
+ok((await checkoutPaid("chk_other")) === true, "a paid checkout without days (the subscription's) is reported paid");
 r = await webhook(pass("chk_unreadable", 0, { email: "", metadata: { capann_days: "5" } }));
 ok(r.status === 500, "days without a readable buyer fail, so Bachs retries them");
 r = await webhook(pass("chk_first", 5.1));
 ok(r.data.applied && !(await paid()), "5 days bought 5.1 days ago are over, with no grace period");
+ok((await checkoutPaid("chk_first")) === true, "a paid checkout for days is reported paid");
 // Counted from the purchase these would be over too; they start when the first ones end.
 // Whatever address was typed at checkout, they go to the one it was made for.
 const second = pass("chk_second", 5.05, { email: "someone-else@example.com" });

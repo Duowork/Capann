@@ -1,11 +1,12 @@
 import { PAY_PER_DAY } from "@capann/contract";
-import type { CancelPlanResponse, CheckoutResponse } from "@capann/contract";
+import type { CancelPlanResponse, CheckoutResponse, CheckoutStatusResponse } from "@capann/contract";
 import {
   cancelSubscription,
   createCheckout,
   createDayCheckout,
   parseBachsEvent,
   parseDayPass,
+  parsePaidCheckout,
   verifyBachsSignature,
 } from "../bachs";
 import type { Env } from "../env";
@@ -99,6 +100,22 @@ export async function cancel(request: Request, env: Env): Promise<Response> {
   return json({ paid: plan !== null, plan } satisfies CancelPlanResponse);
 }
 
+/** How long the page checkout returns to can still ask about it. */
+const CHECKOUT_STATUS_TTL_SECONDS = 24 * 60 * 60;
+const checkoutKey = (id: string) => `checkout:${id}`;
+
+/**
+ * GET /api/checkout/status?checkout_id=…
+ * Whether the webhook has reported this checkout paid. No session: the page
+ * checkout returns to may be in a browser without Capann. Only a yes or no, and
+ * nothing depends on it: access follows `sub:<email>`.
+ */
+export async function checkoutStatus(request: Request, env: Env): Promise<Response> {
+  const id = new URL(request.url).searchParams.get("checkout_id") ?? "";
+  const known = /^[\w-]{1,100}$/.test(id) && (await env.SUBSCRIPTIONS.get(checkoutKey(id))) !== null;
+  return json({ paid: known } satisfies CheckoutStatusResponse);
+}
+
 const MAX_WEBHOOK_BYTES = 256 * 1024;
 
 /**
@@ -129,8 +146,16 @@ export async function bachsWebhook(request: Request, env: Env): Promise<Response
   if (!env.BACHS_PRODUCT_ID) throw new Error("BACHS_PRODUCT_ID is not set");
 
   const pass = parseDayPass(body);
-  if (pass) return json({ received: true, applied: await applyDayPass(env, pass) });
-  const event = parseBachsEvent(body, env.BACHS_PRODUCT_ID);
-  const applied = event ? await applySubscriptionEvent(env, event) : false;
+  const event = pass ? null : parseBachsEvent(body, env.BACHS_PRODUCT_ID);
+  let applied = false;
+  if (pass) applied = await applyDayPass(env, pass);
+  else if (event) applied = await applySubscriptionEvent(env, event);
+
+  // After the access itself, so the page never says "paid" before it is stored.
+  const paidCheckout = parsePaidCheckout(body);
+  if (paidCheckout)
+    await env.SUBSCRIPTIONS.put(checkoutKey(paidCheckout), "paid", {
+      expirationTtl: CHECKOUT_STATUS_TTL_SECONDS,
+    });
   return json({ received: true, applied });
 }

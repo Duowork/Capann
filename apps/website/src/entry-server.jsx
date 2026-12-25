@@ -3,11 +3,26 @@
 // is the browser's (Root, a router, SiteRoutes) so main.jsx can hydrate it.
 import { renderToString } from 'react-dom/server'
 import { StaticRouter } from 'react-router'
+import { UPGRADED_PATH, WEBSITE_PATHS } from '@capann/contract'
 import Root from './Root.jsx'
 import { SiteRoutes } from './App.jsx'
 import { BASENAME } from './basename.js'
 import { USE_CASES, toUseCase } from './components/frame/links.js'
 import { loadUseCase } from './content/use-cases/pages.js'
+
+/**
+ * The other pages with an address of their own. They aren't pre-rendered, but
+ * each gets a file too, so opening or reloading one is a 200 instead of
+ * GitHub Pages' 404. `noindex`: pages reached from an email or checkout.
+ */
+export const APP_PAGES = [
+  { path: '/samples' },
+  { path: '/privacy' },
+  { path: '/playground' },
+  { path: WEBSITE_PATHS.login, noindex: true },
+  { path: WEBSITE_PATHS.links, noindex: true },
+  { path: UPGRADED_PATH, noindex: true },
+]
 
 /** Every pre-rendered page: its path, and the slug it shows. */
 export const PAGES = USE_CASES.map(({ slug }) => ({ slug, path: toUseCase(slug) }))

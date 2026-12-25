@@ -6,7 +6,10 @@ import type { RateLimiter } from "./rate-limiter";
  * locally) and must never be committed.
  */
 export interface Env {
-  /** `sub:<email>`: the address's Premium subscriptions (see subscriptions.ts). */
+  /**
+   * `sub:<email>`: the address's Premium subscriptions (see subscriptions.ts).
+   * `checkout:<id>`: a checkout that was paid, for a day (routes/billing.ts).
+   */
   SUBSCRIPTIONS: KVNamespace;
   /** Recordings (`recordings/`) and the per-owner index (`owners/`). */
   RECORDINGS: R2Bucket;

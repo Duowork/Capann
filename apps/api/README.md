@@ -43,6 +43,7 @@ All bodies are JSON unless noted. Errors are
 | `GET /api/auth/session` | session | → same shape, `paid` and `plan` re-read from KV, **same expiry**. Call after checkout |
 | `POST /api/plan/cancel` | session | → `{ paid, plan }` what is left. Cancels the subscription at the end of its paid month (Bachs charges nothing more) and ends days at once, without a refund. `409 NOTHING_TO_CANCEL`, `502 CANCEL_FAILED` (nothing changed); 10 per address per 15 min |
 | `POST /api/checkout` | session | → `{ url }` a new Bachs checkout for the signed-in email. `409 ALREADY_PAID` when the address has a subscription (days bought once don't count); 10 per 15 min |
+| `GET /api/checkout/status?checkout_id=…` | none | → `{ paid }`: whether the webhook has reported this checkout paid (kept for a day). For the website's `/upgraded` |
 | `POST /api/checkout/days` | session | `{ days }` (2–30, whole) → `{ url }` a new Bachs checkout for Pay-per-day, paid once, for the signed-in address. `409 ALREADY_PAID` when it has a subscription: days can be bought once it ends. `400 INVALID_DAYS`; 10 per address per 15 min, with `/api/checkout` |
 | `POST /api/webhooks/bachs` | Bachs signature | Bachs event → `{ received, applied }` |
 | `POST /api/upload` | session + paid | raw video body, `Content-Type: video/webm` or `video/mp4`, or a screenshot, `image/png` (≤ 25 MiB, `MAX_SCREENSHOT_BYTES`; PNG only, never SVG or HTML), `Content-Length` required, ≤ `MAX_UPLOAD_BYTES` → `201 { id, url, size, uploadedAt, expiresAt }` |

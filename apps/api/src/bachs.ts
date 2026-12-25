@@ -179,6 +179,15 @@ export function parseDayPass(body: unknown): DayPass | null {
   return { email, checkoutId, days, at };
 }
 
+/** The id of a checkout this event says was paid, for days or a subscription; otherwise null. */
+export function parsePaidCheckout(body: unknown): string | null {
+  const { type, data } = (body ?? {}) as BachsEvent;
+  const id = data?.checkout_id;
+  return type === "checkout.completed" && data?.payment_status === "paid" && typeof id === "string" && id
+    ? id
+    : null;
+}
+
 // ── Checkout ──────────────────────────────────────────────────────────────
 
 const CHECKOUT_TIMEOUT_MS = 10_000;
